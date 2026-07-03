@@ -38,7 +38,7 @@ Mastering the field means you can **design**, **implement**, **evaluate**, and *
 
 ### 1. MemGPT: Towards LLMs as Operating Systems
 
-**Authors:** Packer et al., 2023
+**Authors:** Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir G. Patil, Ion Stoica, Joseph E. Gonzalez (2023)
 **Paper:** [https://arxiv.org/abs/2310.08560](https://arxiv.org/abs/2310.08560)
 
 **Why learn this**
@@ -64,8 +64,8 @@ This is the foundational paper for treating agent memory like **tiered storage**
 
 ### 2. HiAgent: Hierarchical Working Memory Management for Solving Long-Horizon Agent Tasks
 
-**Authors:** Hu et al., 2025
-**Paper:** [https://arxiv.org/abs/2508.04700](https://arxiv.org/abs/2508.04700)
+**Authors:** Mengkang Hu, Tianxing Chen, Qiguang Chen, Yao Mu, Wenqi Shao, Ping Luo (2024)
+**Paper:** [https://arxiv.org/abs/2408.09559](https://arxiv.org/abs/2408.09559)
 
 **Why learn this**
 
@@ -92,8 +92,8 @@ This is the **primary benchmark comparator** in this thesis. You cannot defend B
 
 ### 3. Agentic Plan Caching: Test-Time Memory for Fast and Cost-Efficient LLM Agents
 
-**Authors:** Zhang et al., 2025/2026
-**Paper:** [https://arxiv.org/abs/2512.03126](https://arxiv.org/abs/2512.03126)
+**Authors:** Qizheng Zhang, Michael Wornow, Gerry Wan, Kunle Olukotun (2025)
+**Paper:** [https://arxiv.org/pdf/2506.14852](https://arxiv.org/pdf/2506.14852)
 
 **Why learn this**
 
@@ -119,8 +119,8 @@ This is the **secondary benchmark comparator**. It teaches a different memory ph
 
 ### 4. Generative Agents: Interactive Simulacra of Human Behavior
 
-**Authors:** Park et al., 2023
-**Paper:** [https://arxiv.org/abs/2304.03442](https://arxiv.org/abs/2304.03442)
+**Authors:** Joon Sung Park, Joseph C. O'Brien, Carrie J. Cai, Meredith Ringel Morris, Percy Liang, Michael S. Bernstein (2023)
+**Paper:** [https://arxiv.org/pdf/2304.03442](https://arxiv.org/pdf/2304.03442)
 
 **Why learn this**
 
@@ -145,8 +145,8 @@ This is the classic paper on **memory streams**, importance scoring, and retriev
 
 ### 5. Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks
 
-**Authors:** Lewis et al., 2020
-**Paper:** [https://arxiv.org/abs/2005.11401](https://arxiv.org/abs/2005.11401)
+**Authors:** Patrick Lewis, Ethan Perez, Aleksandara Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Heinrich Küttler, Mike Lewis, Wen-tau Yih, Tim Rocktäschel, Sebastian Riedel, Douwe Kiela (2020)
+**Paper:** [https://arxiv.org/pdf/2005.11401](https://arxiv.org/pdf/2005.11401)
 
 **Why learn this**
 
