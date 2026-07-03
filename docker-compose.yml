@@ -1,0 +1,14 @@
+services:
+  baham-dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: baham-results-dashboard:latest
+    container_name: baham-results-dashboard
+    ports:
+      - "8044:8000"
+    volumes:
+      - ./outputs:/app/outputs
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped

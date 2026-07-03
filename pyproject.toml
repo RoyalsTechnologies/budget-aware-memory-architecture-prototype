@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "budget-aware-memory-architectures-prototype"
+version = "0.1.0"
+description = "Research prototype for Budget-Aware Memory Architectures for Long-Horizon Agentic Systems."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "fastapi>=0.125,<0.139",
+  "pydantic>=2.9,<3",
+  "httpx>=0.27,<0.29",
+  "uvicorn[standard]>=0.30,<0.50",
+]
+
+[project.scripts]
+baham = "baham.cli:main"
+baham-dashboard = "baham.web.run:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

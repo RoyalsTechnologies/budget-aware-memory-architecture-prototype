@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+import fnmatch
+import json
+import shlex
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .base import ToolSpec
+
+ALLOWED_COMMANDS = frozenset(
+    {
+        "python3",
+        "pip",
+        "pip3",
+        "rg",
+        "git",
+        "npm",
+        "node",
+    }
+)
+
+
+@dataclass(frozen=True)
+class CodingTask:
+    task_id: str
+    goal: str
+    success_checks: list[str]
+    verify_tests: bool = False
+    max_steps: int = 15
+    allow_write: bool = False
+
+
+def _resolve_path(workspace: Path, rel: str) -> Path:
+    root = workspace.resolve()
+    path = (root / rel).resolve()
+    if path != root and root not in path.parents:
+        raise ValueError("Path escapes workspace")
+    return path
+
+
+def load_coding_tasks(path: Path) -> list[CodingTask]:
+    tasks: list[CodingTask] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        tasks.append(CodingTask(**row))
+    return tasks
+
+
+def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, ToolSpec]:
+    ws = workspace.resolve()
+
+    def read_file(args: dict[str, Any]) -> str:
+        rel = str(args.get("path", ""))
+        if not rel:
+            return "path is required"
+        path = _resolve_path(ws, rel)
+        if not path.is_file():
+            return f"File not found: {rel}"
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        start = max(1, int(args.get("start_line", 1)))
+        end = int(args.get("end_line", len(lines) or 1))
+        end = min(len(lines), end)
+        if start > end:
+            return f"Invalid line range: {start}-{end}"
+        selected = lines[start - 1 : end]
+        numbered = [f"{start + i:5d}| {line}" for i, line in enumerate(selected)]
+        text = "\n".join(numbered)
+        limit = int(args.get("max_chars", 12000))
+        return text[:limit]
+
+    def list_files(args: dict[str, Any]) -> str:
+        rel = str(args.get("path", "."))
+        path = _resolve_path(ws, rel)
+        if not path.is_dir():
+            return f"Not a directory: {rel}"
+        entries = sorted(path.iterdir())[:300]
+        return "\n".join(("d" if e.is_dir() else "f") + " " + e.name for e in entries)
+
+    def search_files(args: dict[str, Any]) -> str:
+        pattern = str(args.get("pattern", "**/*"))
+        rel = str(args.get("path", "."))
+        root = _resolve_path(ws, rel)
+        if not root.is_dir():
+            return f"Not a directory: {rel}"
+        matches: list[str] = []
+        for p in root.rglob("*"):
+            if p.is_file() and fnmatch.fnmatch(p.name, pattern):
+                matches.append(str(p.relative_to(ws)))
+            if len(matches) >= 100:
+                break
+        return "\n".join(matches) or "(no matches)"
+
+    def grep(args: dict[str, Any]) -> str:
+        pattern = str(args.get("pattern", ""))
+        if not pattern:
+            return "pattern is required"
+        rel = str(args.get("path", "."))
+        search_root = _resolve_path(ws, rel)
+        cmd = ["rg", "-n", "--max-count", "30", pattern, str(search_root)]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except FileNotFoundError:
+            return "grep tool requires ripgrep (`rg`) on PATH"
+        out = (proc.stdout or proc.stderr or "").strip()
+        return out[:8000] or "(no matches)"
+
+    def edit_file(args: dict[str, Any]) -> str:
+        if not allow_write:
+            return "Write tools disabled. Re-run with --allow-write."
+        rel = str(args.get("path", ""))
+        old = str(args.get("old_string", ""))
+        new = str(args.get("new_string", ""))
+        if not rel or not old:
+            return "path and old_string are required"
+        path = _resolve_path(ws, rel)
+        if not path.is_file():
+            return f"File not found: {rel}"
+        content = path.read_text(encoding="utf-8")
+        if old not in content:
+            return f"old_string not found in {rel}"
+        count = content.count(old)
+        if count > 1 and not args.get("replace_all"):
+            return f"old_string appears {count} times; set replace_all=true or provide more context"
+        if args.get("replace_all"):
+            updated = content.replace(old, new)
+        else:
+            updated = content.replace(old, new, 1)
+        path.write_text(updated, encoding="utf-8")
+        return (
+            f"Edited {rel} ({'all' if args.get('replace_all') else 'one'} occurrence)"
+        )
+
+    def write_file(args: dict[str, Any]) -> str:
+        if not allow_write:
+            return "Write tools disabled. Re-run with --allow-write."
+        rel = str(args.get("path", ""))
+        content = str(args.get("content", ""))
+        if not rel:
+            return "path is required"
+        path = _resolve_path(ws, rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        return f"Wrote {len(content)} chars to {rel}"
+
+    def run_command(args: dict[str, Any]) -> str:
+        command = str(args.get("command", "")).strip()
+        if not command:
+            return "command is required"
+        try:
+            parts = shlex.split(command)
+        except ValueError as e:
+            return f"Invalid command: {e}"
+        if not parts or parts[0] not in ALLOWED_COMMANDS:
+            return f"Command not allowed: {parts[0] if parts else '(empty)'}. Allowed: {', '.join(sorted(ALLOWED_COMMANDS))}"
+        proc = subprocess.run(
+            parts,
+            cwd=ws,
+            capture_output=True,
+            text=True,
+            timeout=int(args.get("timeout", 60)),
+        )
+        out = f"exit_code={proc.returncode}\n"
+        out += (proc.stdout or "")[-4000:]
+        out += (proc.stderr or "")[-2000:]
+        return out[:8000]
+
+    def run_tests(_args: dict[str, Any]) -> str:
+        cmd = ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"]
+        proc = subprocess.run(cmd, cwd=ws, capture_output=True, text=True, timeout=180)
+        summary = f"exit_code={proc.returncode}\n"
+        summary += (proc.stdout or "")[-4000:]
+        summary += (proc.stderr or "")[-2000:]
+        return summary
+
+    def git_status(_args: dict[str, Any]) -> str:
+        proc = subprocess.run(
+            ["git", "status", "--short"],
+            cwd=ws,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return f"exit_code={proc.returncode}\n{(proc.stdout or proc.stderr or '').strip()}"[
+            :4000
+        ]
+
+    tools: dict[str, ToolSpec] = {
+        "read_file": ToolSpec(
+            "read_file",
+            "Read file with line numbers. Use start_line/end_line for partial reads.",
+            {
+                "path": "relative path",
+                "start_line": "optional 1-based",
+                "end_line": "optional",
+                "max_chars": "optional int",
+            },
+            read_file,
+        ),
+        "list_files": ToolSpec(
+            "list_files",
+            "List directory entries.",
+            {"path": "relative dir, default ."},
+            list_files,
+        ),
+        "search_files": ToolSpec(
+            "search_files",
+            "Find files by glob pattern under a directory.",
+            {"pattern": "e.g. *.py", "path": "relative dir"},
+            search_files,
+        ),
+        "grep": ToolSpec(
+            "grep",
+            "Search file contents with ripgrep.",
+            {"pattern": "text/regex", "path": "optional subdir"},
+            grep,
+        ),
+        "run_command": ToolSpec(
+            "run_command",
+            "Run an allowlisted shell command in the workspace.",
+            {
+                "command": "e.g. python3 -m baham.cli --help",
+                "timeout": "optional seconds",
+            },
+            run_command,
+        ),
+        "run_tests": ToolSpec(
+            "run_tests", "Run project unit tests (unittest discover).", {}, run_tests
+        ),
+        "git_status": ToolSpec(
+            "git_status", "Show git working tree status.", {}, git_status
+        ),
+    }
+    if allow_write:
+        tools["edit_file"] = ToolSpec(
+            "edit_file",
+            "Replace old_string with new_string in a file (exact match).",
+            {
+                "path": "relative path",
+                "old_string": "exact text",
+                "new_string": "replacement",
+                "replace_all": "optional bool",
+            },
+            edit_file,
+        )
+        tools["write_file"] = ToolSpec(
+            "write_file",
+            "Write or overwrite a file.",
+            {"path": "relative path", "content": "full file body"},
+            write_file,
+        )
+    return tools
+
+
+def default_coding_goals() -> list[str]:
+    return [
+        "Find how to run the BA-HAM dashboard locally and summarize the backend/frontend stack from project docs.",
+        "Locate the CLI command for empirical evaluation and list required API keys from source or docs.",
+        "Run unit tests and report whether they pass.",
+    ]
