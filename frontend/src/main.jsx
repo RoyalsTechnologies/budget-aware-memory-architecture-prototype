@@ -517,7 +517,7 @@ function App() {
         <Header className="header">
           <div>
             <Title level={3} className="headerTitle"><DashboardOutlined /> BA-HAM Results Dashboard & Playground</Title>
-            <Text className="headerText">Three-way benchmark: HiAgent vs Agentic Plan Caching vs BA-HAM</Text>
+            <Text className="headerText">SOTA vs. BA-HAM Benchmark: Evaluating SOTA Baselines (HiAgent, Agentic Plan Caching) against BA-HAM</Text>
           </div>
           {activeTab === 'dashboard' && (
             <Space>
@@ -698,7 +698,7 @@ function App() {
 
                         <Card title="Run-Level Results">
                           <Paragraph type="secondary">
-                            Filter/sort this table for Chapter Five evidence tables across the three benchmark architectures: HiAgent, Agentic Plan Caching, and BA-HAM. Synthetic pilot runs include budget regimes and stress conditions; real-world empirical runs include real model outputs and raw logs.
+                            Filter/sort this table for Chapter Five evidence tables comparing SOTA baselines (HiAgent, Agentic Plan Caching) against BA-HAM. Synthetic pilot runs include budget regimes and stress conditions; real-world empirical runs include real model outputs and raw logs.
                           </Paragraph>
                           <Table
                             rowKey={(r) => `${r.task_id}-${r.budget_regime}-${r.architecture}`}

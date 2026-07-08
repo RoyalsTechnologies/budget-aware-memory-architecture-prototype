@@ -56,7 +56,7 @@ The utility function is more complete than standard RAG or summary-only designs 
 
 **Procedural vs. episodic insight**
 
-The three-way benchmark exposes a key theoretical result:
+The SOTA vs. BA-HAM benchmark exposes a key theoretical result:
 
 - **HiAgent** improves structure over flat transcripts but remains budget-blind.
 - **Agentic Plan Caching** can help procedural reuse but is weak on factual delayed recall.
@@ -80,7 +80,7 @@ The synthetic benchmark isolates memory logic from LLM stochasticity. That is a 
 
 Repeated seeded variants support confidence intervals and reproducible comparisons without nondeterministic model calls.
 
-**Clear three-way benchmark result**
+**Clear SOTA vs. BA-HAM benchmark result**
 
 From `outputs/thesis_three_way_benchmark`:
 
@@ -92,7 +92,7 @@ From `outputs/thesis_three_way_benchmark`:
 
 Key empirical claims you can defend today:
 
-- BA-HAM is the only non-trivial Pareto-efficient architecture in the three-way benchmark.
+- BA-HAM is the only non-trivial Pareto-efficient architecture in the SOTA vs. BA-HAM benchmark.
 - BA-HAM reduces token cost by **49.4%** relative to HiAgent while improving success and delayed recall.
 - Agentic Plan Caching fails on factual delayed-recall tasks, showing that plan-only memory is insufficient for long-horizon factual retention.
 
@@ -183,7 +183,7 @@ Do not frame the work as “yet another agent memory prompt trick.”
 
 Frame it as a **systems-and-evaluation contribution**:
 
-> We identify budget-blindness and safety-blindness as unresolved vulnerabilities in long-horizon agent memory. We propose BA-HAM, a mathematically formalized budget-aware hierarchical memory architecture, and provide a reproducible three-way benchmark against HiAgent and Agentic Plan Caching. The results show that budget-aware utility control improves the quality-cost trade-off while preserving delayed recall and robustness under memory contamination.
+> We identify budget-blindness and safety-blindness as unresolved vulnerabilities in long-horizon agent memory. We propose BA-HAM, a mathematically formalized budget-aware hierarchical memory architecture, and provide a reproducible SOTA vs. BA-HAM benchmark against HiAgent and Agentic Plan Caching. The results show that budget-aware utility control improves the quality-cost trade-off while preserving delayed recall and robustness under memory contamination.
 
 ### Recommended venues
 
@@ -197,7 +197,7 @@ Frame it as a **systems-and-evaluation contribution**:
 1. Problem: long-horizon memory cost, recall, and contamination
 2. Gap: HiAgent is structured but budget-blind; APC is procedural but recall-weak
 3. Method: BA-HAM tiers + utility controller
-4. Evaluation: three-way benchmark, budget regimes, stress conditions
+4. Evaluation: SOTA vs. BA-HAM benchmark, budget regimes, stress conditions
 5. Results: Pareto dominance and 49.4% token reduction vs HiAgent
 6. Reproducibility: Docker dashboard + isolated reproduction buttons
 7. Limits: simulation scope, lexical retrieval, broader real-world benchmarks still needed
@@ -222,7 +222,7 @@ For the current repository state, the first claim is well supported. The second 
 
 ## Quick Reproduction Commands
 
-Three-way benchmark run:
+SOTA vs. BA-HAM benchmark run:
 
 ```bash
 PYTHONPATH=src python3 -m baham.cli run --out outputs/thesis_three_way_benchmark

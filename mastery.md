@@ -253,7 +253,7 @@ Then intentionally break the system:
 
 ### Stage 2: Build your own benchmark, not just use ours
 
-A master can explain `thesis_three_way_benchmark`.
+A master can explain the `thesis_three_way_benchmark` (the SOTA vs. BA-HAM benchmark).
 An expert asks: **“What task would falsify my claim?”**
 
 Create one new task family that targets a weakness you suspect:
@@ -263,7 +263,7 @@ Create one new task family that targets a weakness you suspect:
 - a task where APC should win on cost but lose on delayed recall
 - a task with adversarial memory contamination at step 1 and evaluation at step 30+
 
-Add it to `data/tasks/` or extend `src/baham/tasks.py`, then rerun only the three benchmark architectures.
+Add it to `data/tasks/` or extend `src/baham/tasks.py`, then rerun only the SOTA vs. BA-HAM benchmark architectures.
 
 **Expert skill gained:** benchmark design, not benchmark consumption.
 
