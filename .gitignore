@@ -6,6 +6,7 @@
 *.key
 credentials.json
 secrets/
+*.pdf
 
 # Python
 .venv/

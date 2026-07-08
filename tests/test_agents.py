@@ -71,6 +71,49 @@ class CodingToolsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _resolve_path(PROJECT_ROOT, "../../../etc/passwd")
 
+    def test_view_outline(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d)
+            code = (
+                "class Foo:\n"
+                "    def bar(self):\n"
+                "        pass\n"
+                "\n"
+                "async def baz():\n"
+                "    pass\n"
+            )
+            (ws / "sample.py").write_text(code, encoding="utf-8")
+            tools = coding_tools(ws)
+            outline = tools["view_outline"].fn({"path": "sample.py"})
+            self.assertIn("class Foo", outline)
+            self.assertIn("def bar", outline)
+            self.assertIn("async def baz", outline)
+
+    def test_grep_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d)
+            (ws / "sample.txt").write_text(
+                "secret target string here\n", encoding="utf-8"
+            )
+            tools = coding_tools(ws)
+            # Mock subprocess.run to raise FileNotFoundError to trigger fallback
+            with patch("subprocess.run", side_effect=FileNotFoundError):
+                out = tools["grep"].fn({"pattern": "target", "ignore_case": True})
+                self.assertIn("secret target string here", out)
+                self.assertIn("sample.txt", out)
+
+    def test_search_files_ignores_noise(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d)
+            # Create a noise dir and a regular file
+            (ws / "node_modules").mkdir()
+            (ws / "node_modules" / "bad.py").write_text("pass", encoding="utf-8")
+            (ws / "good.py").write_text("pass", encoding="utf-8")
+            tools = coding_tools(ws)
+            matches = tools["search_files"].fn({"pattern": "*.py"})
+            self.assertIn("good.py", matches)
+            self.assertNotIn("bad.py", matches)
+
 
 class CodingAgentScoringTest(unittest.TestCase):
     def test_score_answer(self):
@@ -152,12 +195,69 @@ class OandaClientTest(unittest.TestCase):
             active_account="101-001-100000-001",
             accounts=["101-001-100000-001"],
         )
-        client = OandaClient(config)
+        client = OandaClient(config, mock=False)
         client._post = MagicMock(
             side_effect=AssertionError("should not post in dry run")
         )
         result = client.create_market_order("EUR_USD", 100, dry_run=True)
         self.assertTrue(result["dry_run"])
+        client.close()
+
+    def test_mock_client_simulation(self):
+        client = OandaClient(mock=True)
+        self.assertTrue(client.mock)
+
+        # Test list_accounts
+        accounts = client.list_accounts()
+        self.assertIn("accounts", accounts)
+        self.assertGreater(len(accounts["accounts"]), 0)
+
+        # Test account_summary
+        summary = client.account_summary()
+        self.assertIn("account", summary)
+        self.assertEqual(summary["account"]["balance"], "100000.00")
+
+        # Test pricing
+        prices = client.pricing(["EUR_USD", "USD_JPY"])
+        self.assertIn("prices", prices)
+        self.assertEqual(len(prices["prices"]), 2)
+        self.assertEqual(prices["prices"][0]["instrument"], "EUR_USD")
+
+        # Test candles
+        candles = client.candles("EUR_USD", count=5, granularity="M5")
+        self.assertIn("candles", candles)
+        self.assertEqual(len(candles["candles"]), 5)
+        self.assertEqual(candles["instrument"], "EUR_USD")
+
+        # Test list_instruments
+        instruments = client.list_instruments()
+        self.assertIn("instruments", instruments)
+        self.assertGreater(len(instruments["instruments"]), 0)
+
+        # Test create_market_order (dry_run)
+        dry_order = client.create_market_order("EUR_USD", 500, dry_run=True)
+        self.assertTrue(dry_order["dry_run"])
+
+        # Test create_market_order (live mock execution)
+        live_order = client.create_market_order("EUR_USD", 1000, dry_run=False)
+        self.assertNotIn("dry_run", live_order)
+        self.assertIn("orderFillTransaction", live_order)
+
+        # Test open_trades
+        trades = client.open_trades()
+        self.assertIn("trades", trades)
+        self.assertEqual(len(trades["trades"]), 1)
+        trade_id = trades["trades"][0]["id"]
+
+        # Test open_positions
+        positions = client.open_positions()
+        self.assertIn("positions", positions)
+        self.assertEqual(len(positions["positions"]), 1)
+
+        # Test close_trade
+        close_res = client.close_trade(trade_id)
+        self.assertIn("orderFillTransaction", close_res)
+        self.assertEqual(len(client.open_trades()["trades"]), 0)
         client.close()
 
 

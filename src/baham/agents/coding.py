@@ -12,13 +12,17 @@ from .base import ToolSpec
 
 ALLOWED_COMMANDS = frozenset(
     {
+        "python",
         "python3",
         "pip",
         "pip3",
+        "pytest",
         "rg",
         "git",
         "npm",
         "node",
+        "tsc",
+        "vitest",
     }
 )
 
@@ -82,17 +86,40 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
         return "\n".join(("d" if e.is_dir() else "f") + " " + e.name for e in entries)
 
     def search_files(args: dict[str, Any]) -> str:
-        pattern = str(args.get("pattern", "**/*"))
+        pattern = str(args.get("pattern", "*"))
         rel = str(args.get("path", "."))
         root = _resolve_path(ws, rel)
         if not root.is_dir():
             return f"Not a directory: {rel}"
         matches: list[str] = []
-        for p in root.rglob("*"):
-            if p.is_file() and fnmatch.fnmatch(p.name, pattern):
-                matches.append(str(p.relative_to(ws)))
+        ignore_dirs = {
+            ".git",
+            "node_modules",
+            ".venv",
+            "venv",
+            "__pycache__",
+            "dist",
+            "build",
+        }
+
+        def _walk(dir_path: Path):
             if len(matches) >= 100:
-                break
+                return
+            try:
+                for p in sorted(dir_path.iterdir()):
+                    if p.is_dir():
+                        if p.name in ignore_dirs:
+                            continue
+                        _walk(p)
+                    elif p.is_file():
+                        if fnmatch.fnmatch(p.name, pattern):
+                            matches.append(str(p.relative_to(ws)))
+                        if len(matches) >= 100:
+                            return
+            except Exception:
+                pass
+
+        _walk(root)
         return "\n".join(matches) or "(no matches)"
 
     def grep(args: dict[str, Any]) -> str:
@@ -104,10 +131,110 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
         cmd = ["rg", "-n", "--max-count", "30", pattern, str(search_root)]
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            out = (proc.stdout or proc.stderr or "").strip()
+            return out[:8000] or "(no matches)"
         except FileNotFoundError:
-            return "grep tool requires ripgrep (`rg`) on PATH"
-        out = (proc.stdout or proc.stderr or "").strip()
-        return out[:8000] or "(no matches)"
+            # Pure-Python fallback using re and rglob
+            import re
+
+            try:
+                rx = re.compile(
+                    pattern, re.IGNORECASE if args.get("ignore_case") else 0
+                )
+            except re.error as e:
+                return f"Invalid regex pattern: {e}"
+
+            matches = []
+            count = 0
+            ignore_dirs = {
+                ".git",
+                "node_modules",
+                ".venv",
+                "venv",
+                "__pycache__",
+                "dist",
+                "build",
+            }
+
+            def _walk_grep(dir_path: Path):
+                nonlocal count
+                if count >= 30:
+                    return
+                try:
+                    for p in sorted(dir_path.iterdir()):
+                        if p.is_dir():
+                            if p.name in ignore_dirs:
+                                continue
+                            _walk_grep(p)
+                        elif p.is_file():
+                            try:
+                                content = p.read_text(
+                                    encoding="utf-8", errors="replace"
+                                )
+                                for line_num, line in enumerate(
+                                    content.splitlines(), 1
+                                ):
+                                    if rx.search(line):
+                                        rel_path = p.relative_to(ws)
+                                        matches.append(
+                                            f"{rel_path}:{line_num}:{line.strip()}"
+                                        )
+                                        count += 1
+                                        if count >= 30:
+                                            return
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
+            _walk_grep(search_root)
+            return "\n".join(matches)[:8000] or "(no matches)"
+
+    def view_outline(args: dict[str, Any]) -> str:
+        rel = str(args.get("path", ""))
+        if not rel:
+            return "path is required"
+        path = _resolve_path(ws, rel)
+        if not path.is_file():
+            return f"File not found: {rel}"
+        if not rel.endswith(".py"):
+            return "Only Python (.py) files are supported for outline view"
+
+        import ast
+
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+            tree = ast.parse(content)
+        except Exception as e:
+            return f"Failed to parse Python file: {e}"
+
+        outline = []
+
+        class OutlineVisitor(ast.NodeVisitor):
+            def __init__(self):
+                self.indent = 0
+
+            def visit_ClassDef(self, node: ast.ClassDef):
+                outline.append(
+                    f"{'  ' * self.indent}class {node.name} (lines {node.lineno}-{node.end_lineno if hasattr(node, 'end_lineno') else '?'})"
+                )
+                self.indent += 1
+                self.generic_visit(node)
+                self.indent -= 1
+
+            def visit_FunctionDef(self, node: ast.FunctionDef):
+                outline.append(
+                    f"{'  ' * self.indent}def {node.name} (lines {node.lineno}-{node.end_lineno if hasattr(node, 'end_lineno') else '?'})"
+                )
+
+            def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef):
+                outline.append(
+                    f"{'  ' * self.indent}async def {node.name} (lines {node.lineno}-{node.end_lineno if hasattr(node, 'end_lineno') else '?'})"
+                )
+
+        visitor = OutlineVisitor()
+        visitor.visit(tree)
+        return "\n".join(outline) or "(no classes or functions found)"
 
     def edit_file(args: dict[str, Any]) -> str:
         if not allow_write:
@@ -215,9 +342,19 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
         ),
         "grep": ToolSpec(
             "grep",
-            "Search file contents with ripgrep.",
-            {"pattern": "text/regex", "path": "optional subdir"},
+            "Search file contents with ripgrep (or pure-Python fallback).",
+            {
+                "pattern": "text/regex",
+                "path": "optional subdir",
+                "ignore_case": "optional bool",
+            },
             grep,
+        ),
+        "view_outline": ToolSpec(
+            "view_outline",
+            "Show a nested outline of classes and functions in a Python file with line numbers.",
+            {"path": "relative path to a .py file"},
+            view_outline,
         ),
         "run_command": ToolSpec(
             "run_command",

@@ -10,9 +10,12 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from baham.evaluation import run_experiment
 from baham.models import Architecture
+from baham.agents.coding_agent import run_coding_agent
+from baham.agents.forex import run_forex_agent
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
@@ -279,6 +282,86 @@ def logs(
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+class AgentRunRequest(BaseModel):
+    agent_type: str = Field(..., description="coding or forex")
+    goal: str = Field(..., description="The goal/task for the agent")
+    architecture: str = Field(
+        "baham", description="baham, hiagent, or agentic_plan_caching"
+    )
+    budget_regime: str = Field("balanced", description="strict, balanced, or generous")
+    model: str | None = Field(None, description="LLM model name")
+    max_steps: int = Field(10, description="Max steps for the agent run")
+    allow_write: bool = Field(False, description="Allow file writes for coding agent")
+    verify_tests: bool = Field(False, description="Verify tests for coding agent")
+    allow_orders: bool = Field(False, description="Allow live orders for forex agent")
+    max_units: int = Field(1000, description="Max units per order for forex agent")
+
+
+@app.post("/api/agent/run")
+def run_agent(req: AgentRunRequest) -> dict[str, Any]:
+    try:
+        if req.agent_type == "coding":
+            result = run_coding_agent(
+                goal=req.goal,
+                architecture=req.architecture,
+                budget_regime=req.budget_regime,
+                model=req.model,
+                max_steps=req.max_steps,
+                allow_write=req.allow_write,
+                verify_tests=req.verify_tests,
+            )
+            return {
+                "agent_type": "coding",
+                "goal": result.goal,
+                "architecture": result.architecture,
+                "budget_regime": result.budget_regime,
+                "success": result.success,
+                "final_answer": result.final_answer,
+                "steps": result.steps,
+                "token_cost": result.token_cost,
+                "logs": [log.__dict__ for log in result.logs],
+                "extra": {
+                    "score": result.score,
+                    "checks_passed": result.checks_passed,
+                    "checks_total": result.checks_total,
+                    "tests_passed": result.tests_passed,
+                    "files_changed": result.files_changed,
+                },
+            }
+        elif req.agent_type == "forex":
+            result = run_forex_agent(
+                goal=req.goal,
+                architecture=req.architecture,
+                budget_regime=req.budget_regime,
+                model=req.model,
+                max_steps=req.max_steps,
+                allow_orders=req.allow_orders,
+                max_units=req.max_units,
+            )
+            return {
+                "agent_type": "forex",
+                "goal": result.goal,
+                "architecture": result.architecture,
+                "budget_regime": result.budget_regime,
+                "success": result.success,
+                "final_answer": result.final_answer,
+                "steps": result.steps,
+                "token_cost": result.token_cost,
+                "logs": [log.__dict__ for log in result.logs],
+                "extra": {
+                    "allow_orders": req.allow_orders,
+                    "max_units": req.max_units,
+                },
+            }
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid agent_type. Must be 'coding' or 'forex'",
+            )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
 
 
 if FRONTEND_DIST.exists():

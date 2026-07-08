@@ -13,28 +13,46 @@ from .base import AgentRunResult, RealMemoryAgent, ToolSpec
 def forex_tools(
     client: OandaClient, *, allow_orders: bool = False, max_units: int = 1000
 ) -> dict[str, ToolSpec]:
+    """Generate the toolset for the Forex trading agent, wrapped in robust error handling."""
+
     def account_summary(_args: dict[str, Any]) -> str:
-        return json.dumps(client.account_summary(), indent=2)[:6000]
+        try:
+            return json.dumps(client.account_summary(), indent=2)[:6000]
+        except Exception as e:
+            return f"Error retrieving account summary: {e}"
 
     def get_prices(args: dict[str, Any]) -> str:
         instruments = args.get("instruments") or ["EUR_USD", "GBP_USD", "USD_JPY"]
         if isinstance(instruments, str):
             instruments = [i.strip() for i in instruments.split(",") if i.strip()]
-        return json.dumps(client.pricing(instruments), indent=2)[:6000]
+        try:
+            return json.dumps(client.pricing(instruments), indent=2)[:6000]
+        except Exception as e:
+            return f"Error retrieving prices: {e}"
 
     def get_candles(args: dict[str, Any]) -> str:
         instrument = str(args.get("instrument", "EUR_USD"))
         count = int(args.get("count", 10))
         granularity = str(args.get("granularity", "H1"))
-        return json.dumps(
-            client.candles(instrument, count=count, granularity=granularity), indent=2
-        )[:6000]
+        try:
+            return json.dumps(
+                client.candles(instrument, count=count, granularity=granularity),
+                indent=2,
+            )[:6000]
+        except Exception as e:
+            return f"Error retrieving candles: {e}"
 
     def open_trades(_args: dict[str, Any]) -> str:
-        return json.dumps(client.open_trades(), indent=2)[:4000]
+        try:
+            return json.dumps(client.open_trades(), indent=2)[:4000]
+        except Exception as e:
+            return f"Error retrieving open trades: {e}"
 
     def open_positions(_args: dict[str, Any]) -> str:
-        return json.dumps(client.open_positions(), indent=2)[:4000]
+        try:
+            return json.dumps(client.open_positions(), indent=2)[:4000]
+        except Exception as e:
+            return f"Error retrieving open positions: {e}"
 
     def place_market_order(args: dict[str, Any]) -> str:
         instrument = str(args.get("instrument", "EUR_USD"))
@@ -44,8 +62,28 @@ def forex_tools(
         if abs(units) > max_units:
             return f"Rejected: |units|={abs(units)} exceeds max_units={max_units}"
         dry_run = not allow_orders
-        result = client.create_market_order(instrument, units, dry_run=dry_run)
-        return json.dumps(result, indent=2)
+        try:
+            result = client.create_market_order(instrument, units, dry_run=dry_run)
+            return json.dumps(result, indent=2)
+        except Exception as e:
+            return f"Error placing market order: {e}"
+
+    def close_trade(args: dict[str, Any]) -> str:
+        trade_id = str(args.get("trade_id", ""))
+        if not trade_id:
+            return "trade_id is required"
+        units = str(args.get("units", "ALL"))
+        try:
+            result = client.close_trade(trade_id, units=units)
+            return json.dumps(result, indent=2)
+        except Exception as e:
+            return f"Error closing trade: {e}"
+
+    def list_instruments(_args: dict[str, Any]) -> str:
+        try:
+            return json.dumps(client.list_instruments(), indent=2)[:4000]
+        except Exception as e:
+            return f"Error listing instruments: {e}"
 
     return {
         "account_summary": ToolSpec(
@@ -75,6 +113,21 @@ def forex_tools(
             "Place market order on practice account (dry-run unless --live-orders).",
             {"instrument": "e.g. EUR_USD", "units": "int, +buy/-sell"},
             place_market_order,
+        ),
+        "close_trade": ToolSpec(
+            "close_trade",
+            "Close an open trade by its ID.",
+            {
+                "trade_id": "string ID of the trade to close",
+                "units": "optional, default ALL",
+            },
+            close_trade,
+        ),
+        "list_instruments": ToolSpec(
+            "list_instruments",
+            "List tradeable instruments for the account.",
+            {},
+            list_instruments,
         ),
     }
 
