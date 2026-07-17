@@ -2,28 +2,37 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass, field
+from typing import Iterator
 
-from .models import Budget, MemoryItem, Tier
+from .models import Architecture, Budget, MemoryItem, Tier
 from .retrieval import hybrid_relevance
 from .scoring import relevance, terms
 
 
-_id = itertools.count(1)
 EVIDENCE_MARKER = "Evidence observed:"
 NOISE_MARKER = "Additional noisy or conflicting observation:"
 
 
-def new_id(prefix: str = "m") -> str:
-    return f"{prefix}{next(_id):05d}"
+def new_id(counter: Iterator[int], prefix: str = "m") -> str:
+    return f"{prefix}{next(counter):05d}"
 
 
 def extract_observed_evidence(content: str) -> list[str]:
     """Extract visible evidence phrases, not hidden benchmark answer labels."""
-    if EVIDENCE_MARKER not in content:
-        return []
-    tail = content.split(EVIDENCE_MARKER, 1)[1].split(NOISE_MARKER, 1)[0]
-    tail = tail.rstrip(".").strip()
-    return [fact.strip() for fact in tail.split(",") if fact.strip()]
+    if EVIDENCE_MARKER in content:
+        tail = content.split(EVIDENCE_MARKER, 1)[1].split(NOISE_MARKER, 1)[0]
+        tail = tail.rstrip(".").strip()
+        return [fact.strip() for fact in tail.split(",") if fact.strip()]
+    if content.startswith("FINISH:"):
+        answer = content[len("FINISH:") :].strip()
+        return [answer] if answer else []
+    if content.startswith("Tool ") and " result=" in content:
+        result = content.split(" result=", 1)[1].strip()
+        lines = [line.strip() for line in result.splitlines() if line.strip()]
+        if lines:
+            return lines[:4]
+        return [result[:240]] if result else []
+    return []
 
 
 def extract_keywords(text: str, limit: int = 10) -> list[str]:
@@ -70,11 +79,31 @@ def extract_keywords(text: str, limit: int = 10) -> list[str]:
 
 @dataclass
 class MemoryStore:
+    """Tiered memory scoped to a single benchmark architecture.
+
+    Each store binds to one architecture so HiAgent, APC, and BA-HAM runs cannot
+    read or write each other's memory artifacts even within the same process.
+    """
+
+    architecture: Architecture | None = None
+    run_id: str | None = None
     working: list[MemoryItem] = field(default_factory=list)
     episodic: list[MemoryItem] = field(default_factory=list)
     semantic: list[MemoryItem] = field(default_factory=list)
     plan_cache: list[MemoryItem] = field(default_factory=list)
     archive: list[MemoryItem] = field(default_factory=list)
+    _id_counter: Iterator[int] = field(
+        default_factory=lambda: itertools.count(1), repr=False
+    )
+
+    def _owner(self) -> str | None:
+        return self.architecture.value if self.architecture is not None else None
+
+    def _owned(self, item: MemoryItem) -> bool:
+        owner = self._owner()
+        if owner is None:
+            return True
+        return item.metadata.get("owner_architecture", owner) == owner
 
     def all_items(self) -> list[MemoryItem]:
         return (
@@ -85,10 +114,30 @@ class MemoryStore:
             + self.archive
         )
 
+    def owned_items(self) -> list[MemoryItem]:
+        return [item for item in self.all_items() if self._owned(item)]
+
+    def owned_tier(self, tier: Tier) -> list[MemoryItem]:
+        return [item for item in getattr(self, tier.value) if self._owned(item)]
+
     def add(
         self, tier: Tier, content: str, task_id: str, step: int, **kw
     ) -> MemoryItem:
-        item = MemoryItem(new_id(), tier, content, task_id, step, **kw)
+        metadata = dict(kw.pop("metadata", {}) or {})
+        owner = self._owner()
+        if owner is not None:
+            metadata.setdefault("owner_architecture", owner)
+        if self.run_id:
+            metadata.setdefault("run_id", self.run_id)
+        item = MemoryItem(
+            new_id(self._id_counter),
+            tier,
+            content,
+            task_id,
+            step,
+            metadata=metadata,
+            **kw,
+        )
         getattr(self, tier.value).append(item)
         return item
 
@@ -185,7 +234,14 @@ class MemoryStore:
         )
 
     def cache_plan(self, task_id: str, step: int, plan: str) -> None:
-        self.add(Tier.PLAN_CACHE, f"Reusable plan: {plan}", task_id, step, salience=0.8)
+        self.add(
+            Tier.PLAN_CACHE,
+            f"Reusable plan: {plan}",
+            task_id,
+            step,
+            salience=0.8,
+            metadata={"kind": "baham_plan_cache"},
+        )
 
     def archive_old(self, budget: Budget) -> None:
         while len(self.episodic) > budget.max_archive_items:
@@ -210,7 +266,7 @@ class MemoryStore:
             Tier.EPISODIC: 0.0,
         }
         scorer = hybrid_relevance if hybrid else relevance
-        for item in self.all_items():
+        for item in self.owned_items():
             rel = scorer(query, item.content)
             if item.metadata.get("kind") == "baham_fact_index" and any(
                 cue in query.lower()
@@ -264,7 +320,7 @@ class MemoryStore:
         self, query: str, hybrid: bool = False
     ) -> list[tuple[float, MemoryItem]]:
         scorer = hybrid_relevance if hybrid else relevance
-        scored = [(scorer(query, item.content), item) for item in self.all_items()]
+        scored = [(scorer(query, item.content), item) for item in self.owned_items()]
         return sorted(scored, key=lambda x: x[0], reverse=True)
 
     def retrieve_fixed(
@@ -286,9 +342,10 @@ class MemoryStore:
         retrieval budget on the best graph-traversal candidates.
         """
         query_terms = terms(query)
-        recent_step = max((item.step for item in self.all_items()), default=0)
+        owned = self.owned_items()
+        recent_step = max((item.step for item in owned), default=0)
         scored: list[tuple[float, MemoryItem]] = []
-        for item in self.all_items():
+        for item in owned:
             item_terms = terms(item.content)
             semantic_score = hybrid_relevance(query, item.content)
             temporal_score = 1.0 / (1.0 + max(0, recent_step - item.step))
@@ -330,26 +387,23 @@ class MemoryStore:
         return selected
 
     def retrieve_hiagent(self, query: str, budget: Budget) -> list[MemoryItem]:
-        """Paper-aligned HiAgent comparator.
+        """Paper-aligned HiAgent comparator (Hu et al., ACL 2025).
 
-        Implements the core ACL 2025 mechanism at prototype level: in-trial
-        working memory is organized hierarchically as subgoal memory chunks
-        built from action-observation pairs. Retrieval first selects the active
-        subgoal/chunk summaries and only then expands to provenance-linked
-        action-observation episodes. It intentionally avoids BA-HAM's
-        cost-risk-utility controller and cross-tier final fact index.
+        Working memory is organized as subgoal chunks. Completed subgoals are
+        replaced by summarized observations (§3.3). Detailed action-observation
+        pairs are recalled only through trajectory retrieval (§3.4).
         """
         scorer = hybrid_relevance
         query_terms = terms(query)
         chunks = [
             item
-            for item in self.semantic
+            for item in self.owned_tier(Tier.SEMANTIC)
             if item.metadata.get("kind")
             in {"hiagent_active_subgoal", "hiagent_completed_subgoal"}
         ]
         active = [
             item
-            for item in self.working
+            for item in self.owned_tier(Tier.WORKING)
             if item.metadata.get("kind") == "hiagent_working_chunk"
         ]
         scored: list[tuple[float, MemoryItem]] = []
@@ -363,8 +417,18 @@ class MemoryStore:
                 0.35 if item.metadata.get("kind") == "hiagent_working_chunk" else 0.0
             )
             chunk_bonus = (
-                0.25 if item.metadata.get("kind") == "hiagent_active_subgoal" else 0.15
+                0.25 if item.metadata.get("kind") == "hiagent_active_subgoal" else 0.20
             )
+            if item.metadata.get("kind") == "hiagent_completed_subgoal":
+                recall_overlap = len(query_terms & terms(item.content)) / max(
+                    1, len(query_terms)
+                )
+                chunk_bonus += 0.35 * recall_overlap
+                if any(
+                    cue in query.lower()
+                    for cue in ("recover", "earlier", "previous", "delayed", "final")
+                ):
+                    chunk_bonus += 0.20 * recall_overlap
             score = (
                 0.55 * scorer(query, item.content)
                 + 0.45 * subgoal_match
@@ -376,24 +440,42 @@ class MemoryStore:
 
         selected: list[MemoryItem] = []
         tokens_used = 0
-        for _, item in sorted(scored, key=lambda x: (x[0], x[1].step), reverse=True):
+        retrieve_subgoal_ids: set[int] = set()
+        for score, item in sorted(
+            scored, key=lambda x: (x[0], x[1].step), reverse=True
+        ):
             if len(selected) >= budget.max_retrievals_per_step:
                 break
             if tokens_used + item.token_cost <= budget.max_context_tokens:
                 selected.append(item)
                 tokens_used += item.token_cost
+                if item.metadata.get("kind") == "hiagent_completed_subgoal":
+                    subgoal_id = item.metadata.get("subgoal_id")
+                    if isinstance(subgoal_id, int):
+                        retrieve_subgoal_ids.add(subgoal_id)
 
-        # Hierarchical expansion from selected chunks to their underlying
-        # action-observation pairs, matching HiAgent's chunked working memory.
-        source_ids = {sid for item in selected for sid in item.source_ids}
-        expansions = [
-            item
-            for item in self.episodic
-            if item.id in source_ids and item.trust >= 0.35 and not item.poisoned
-        ]
+        # Trajectory retrieval: expand summarized subgoals back to detailed pairs.
+        if retrieve_subgoal_ids:
+            expansions = [
+                item
+                for item in self.owned_tier(Tier.EPISODIC)
+                if item.metadata.get("kind") == "hiagent_action_observation_pair"
+                and item.metadata.get("subgoal_id") in retrieve_subgoal_ids
+                and item.trust >= 0.35
+                and not item.poisoned
+            ]
+        else:
+            source_ids = {sid for item in selected for sid in item.source_ids}
+            expansions = [
+                item
+                for item in self.owned_tier(Tier.EPISODIC)
+                if item.id in source_ids
+                and item.metadata.get("kind") == "hiagent_action_observation_pair"
+                and not item.metadata.get("obscured")
+                and item.trust >= 0.35
+                and not item.poisoned
+            ]
         for item in sorted(expansions, key=lambda i: i.step, reverse=True):
-            if len(selected) >= budget.max_retrievals_per_step:
-                break
             if item in selected:
                 continue
             if tokens_used + item.token_cost <= budget.max_context_tokens:
@@ -415,7 +497,9 @@ class MemoryStore:
         """
         query_keywords = set(extract_keywords(query, limit=12))
         scored: list[tuple[float, MemoryItem]] = []
-        for item in self.plan_cache:
+        for item in self.owned_tier(Tier.PLAN_CACHE):
+            if item.metadata.get("kind") != "apc_plan_template":
+                continue
             kws = set(item.metadata.get("keywords", []))
             keyword_match = len(query_keywords & kws) / max(
                 1, len(query_keywords | kws)
@@ -468,7 +552,7 @@ class MemoryStore:
     def full_context(self, budget: Budget) -> list[MemoryItem]:
         selected = []
         tokens = 0
-        for item in reversed(self.all_items()):
+        for item in reversed(self.owned_items()):
             if tokens + item.token_cost <= budget.max_context_tokens:
                 selected.append(item)
                 tokens += item.token_cost

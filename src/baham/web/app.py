@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import json
 from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,12 +11,16 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from baham.evaluation import run_experiment
-from baham.models import Architecture
+from baham.config import agent_model, load_dotenv
+from baham.coding_evaluation import aggregate_by_architecture, run_coding_evaluation
+from baham.models import Architecture, BudgetRegime
+from baham.agents.base import AgentRunResult
 from baham.agents.coding_agent import run_coding_agent
 from baham.agents.forex import run_forex_agent
+
+load_dotenv()
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
@@ -36,6 +41,174 @@ REPRODUCIBLE_ARCHITECTURES = {
     "agentic_plan_caching": Architecture.AGENTIC_PLAN_CACHING,
     "baham": Architecture.BAHAM,
 }
+AGENT_ARCHITECTURES = set(REPRODUCIBLE_ARCHITECTURES)
+AGENT_BUDGET_REGIMES = {r.value for r in BudgetRegime}
+AGENT_ORCHESTRATORS = {"langgraph", "legacy"}
+
+# Long-horizon app-building tasks default to 80+ steps; locally served models (e.g.
+# Ollama) have no per-token API cost, so the interactive endpoint allows very long
+# horizons for extended agent runs.
+MAX_AGENT_STEPS = 2000
+DEFAULT_AGENT_STEPS = 80
+LONG_HORIZON_TASKS = PROJECT_ROOT / "data" / "tasks" / "long_horizon_apps.jsonl"
+BUILD_TEMPLATES_DIR = PROJECT_ROOT / "data" / "build_templates"
+DEFAULT_BUILD_TEMPLATE = "minimal_python"
+# App-building playground runs write into an isolated workspace under outputs/
+# (a mounted Docker volume) so the agent never mutates the project repository.
+PLAYGROUND_BUILDS_DIR = OUTPUTS_DIR / "playground_builds"
+# Map the API agent_type to the evidence source shown on the results page.
+AGENT_EVIDENCE_TYPE = {"forex": "forex_agent", "coding": "app_build_agent"}
+
+
+def _agent_runs_dir() -> Path:
+    """Directory where each live agent run is persisted for the results page.
+
+    Derived from ``OUTPUTS_DIR`` at call time so tests can redirect all
+    persistence by patching a single ``OUTPUTS_DIR``.
+    """
+    return OUTPUTS_DIR / "agent_runs"
+
+
+def _available_build_templates() -> list[str]:
+    if not BUILD_TEMPLATES_DIR.is_dir():
+        return [DEFAULT_BUILD_TEMPLATE]
+    return sorted(p.name for p in BUILD_TEMPLATES_DIR.iterdir() if p.is_dir())
+
+
+def _slugify(value: str) -> str:
+    slug = "".join(c if c.isalnum() else "_" for c in value.strip().lower())
+    slug = "_".join(filter(None, slug.split("_")))
+    return slug[:60] or "app"
+
+
+_DEFAULT_EXPERIMENT_SLUG = "experiment"
+
+AGENT_LABELS = {
+    "coding": "App Build Agent",
+    "forex": "Forex Agent",
+}
+
+
+def _experiment_run_name(experiment: str | None, agent_type: str = "coding") -> str:
+    """Normalize a user experiment name into ``playground_{agent}_{slug}``.
+
+    Agent type is always part of the saved experiment identity so coding and
+    forex runs never share a group. Architecture is stored in the per-run
+    directory suffix (``__<architecture>``).
+    """
+    raw = _slugify(experiment or _DEFAULT_EXPERIMENT_SLUG)
+    if raw.startswith("playground_"):
+        raw = raw[len("playground_") :]
+    agent_prefix = f"{agent_type}_"
+    if raw.startswith(agent_prefix):
+        raw = raw[len(agent_prefix) :]
+    if not raw:
+        raw = _DEFAULT_EXPERIMENT_SLUG
+    return f"playground_{agent_type}_{raw}"
+
+
+def _experiment_short_name(base: str) -> str:
+    """User-facing slug extracted from a playground experiment base."""
+    if base.startswith("playground_"):
+        base = base[len("playground_") :]
+    for prefix in ("coding_", "forex_"):
+        if base.startswith(prefix):
+            return base[len(prefix) :] or _DEFAULT_EXPERIMENT_SLUG
+    return base or _DEFAULT_EXPERIMENT_SLUG
+
+
+def _agent_type_from_base(base: str) -> str | None:
+    """Infer agent type from a playground experiment base name."""
+    if base.startswith("playground_coding_"):
+        return "coding"
+    if base.startswith("playground_forex_"):
+        return "forex"
+    return None
+
+
+def _experiment_arch_run_name(base: str, architecture: str) -> str:
+    """Per-architecture experiment run directory: ``<base>__<architecture>``.
+
+    Each architecture is recorded into its own experiment so the Results page
+    can load a single architecture's experiment directly, while a group of
+    ``base__*`` runs forms one comparable experiment.
+    """
+    return f"{base}__{architecture}"
+
+
+def _split_experiment_run(run_name: str) -> tuple[str, str] | None:
+    """Return ``(base, architecture)`` if ``run_name`` is a per-arch experiment."""
+    if "__" not in run_name:
+        return None
+    base, _, suffix = run_name.rpartition("__")
+    arch_values = {a.value for a in Architecture}
+    if base.startswith("playground_") and suffix in arch_values:
+        return base, suffix
+    return None
+
+
+def _append_experiment_row(
+    run_name: str,
+    row: dict[str, Any],
+    *,
+    base: str | None = None,
+    architecture: str | None = None,
+    agent_type: str | None = None,
+) -> int:
+    """Append one coding run into a dashboard-compatible experiment directory.
+
+    Persists ``summary.json`` (source of truth), ``summary.csv`` (dashboard
+    reader), and a ``manifest.json`` tagged ``playground_experiment``. Returns
+    the total row count after appending.
+    """
+    import csv as _csv
+
+    out_dir = OUTPUTS_DIR / run_name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    summary_json = out_dir / "summary.json"
+    rows: list[dict[str, Any]] = []
+    if summary_json.exists():
+        try:
+            existing = json.loads(summary_json.read_text(encoding="utf-8"))
+            if isinstance(existing, list):
+                rows = existing
+        except json.JSONDecodeError:
+            rows = []
+    rows.append(row)
+    summary_json.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+
+    fieldnames = list(rows[0].keys())
+    for r in rows:
+        for k in r:
+            if k not in fieldnames:
+                fieldnames.append(k)
+    with (out_dir / "summary.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = _csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+    manifest: dict[str, Any] = {
+        "kind": "playground_experiment",
+        "run": run_name,
+        "row_count": len(rows),
+        "architectures": sorted({str(r.get("architecture", "")) for r in rows}),
+        "tasks": sorted({str(r.get("task_id", "")) for r in rows}),
+    }
+    if base is not None:
+        manifest["experiment_base"] = base
+        manifest["experiment_name"] = _experiment_short_name(base)
+    if architecture is not None:
+        manifest["architecture"] = architecture
+        manifest["architecture_label"] = ARCHITECTURE_LABELS.get(
+            architecture, architecture
+        )
+    if agent_type is not None:
+        manifest["agent_type"] = agent_type
+        manifest["agent_label"] = AGENT_LABELS.get(agent_type, agent_type)
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
+    return len(rows)
 
 
 def _safe_run_dir(run: str) -> Path:
@@ -52,13 +225,22 @@ def _run_evidence_type(run: str) -> str:
     if manifest.exists():
         try:
             data = json.loads(manifest.read_text(encoding="utf-8"))
-            if data.get("kind") == "real_world_empirical":
+            kind = data.get("kind")
+            if kind == "real_world_empirical":
                 return "real_world_empirical"
+            if kind == "long_horizon_coding_eval":
+                return "long_horizon_coding_eval"
+            if kind == "playground_experiment":
+                return "playground_experiment"
         except json.JSONDecodeError:
             pass
     if run.startswith("empirical_"):
         return "real_world_empirical"
-    return "synthetic_pilot"
+    if run.startswith("coding_eval"):
+        return "long_horizon_coding_eval"
+    if run.startswith("playground_"):
+        return "playground_experiment"
+    return "legacy"
 
 
 def _load_rows(run: str) -> list[dict[str, Any]]:
@@ -197,74 +379,49 @@ def results(run: str) -> dict[str, Any]:
     }
 
 
-@app.post("/api/reproduce/{architecture}")
-def reproduce_architecture(
-    architecture: str, seeds: int = Query(1, ge=1, le=10)
-) -> dict[str, Any]:
-    if architecture not in REPRODUCIBLE_ARCHITECTURES:
-        raise HTTPException(
-            status_code=400,
-            detail="Architecture must be hiagent, agentic_plan_caching, or baham",
-        )
-    run_name = f"reproduce_{architecture}_seed{seeds}"
-    out_dir = OUTPUTS_DIR / run_name
-    results = run_experiment(
-        out_dir, seeds=seeds, architectures=[REPRODUCIBLE_ARCHITECTURES[architecture]]
-    )
-    return {
-        "run": run_name,
-        "architecture": ARCHITECTURE_LABELS[architecture],
-        "rows": len(results),
-        "summary": results
-        and {
-            "mean_success": round(sum(r.success for r in results) / len(results), 6),
-            "mean_cost": round(sum(r.token_cost for r in results) / len(results), 6),
-            "mean_delayed_recall_success": round(
-                sum(r.delayed_recall_success for r in results) / len(results), 6
-            ),
-            "mean_cost_normalized_success": round(
-                sum(r.cost_normalized_success for r in results) / len(results), 8
-            ),
-        },
-    }
-
-
-@app.post("/api/compare")
-def compare_architectures(
-    architectures: str = Query(...), seeds: int = Query(1, ge=1, le=10)
+@app.post("/api/coding-eval")
+def run_coding_eval(
+    architectures: str = Query("hiagent,agentic_plan_caching,baham"),
+    limit: int = Query(1, ge=1, le=10),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
-    if not requested:
-        raise HTTPException(status_code=400, detail="Select at least one architecture")
     invalid = [a for a in requested if a not in REPRODUCIBLE_ARCHITECTURES]
     if invalid:
         raise HTTPException(
             status_code=400, detail=f"Invalid architectures: {', '.join(invalid)}"
         )
-    # Preserve user-selected order while removing duplicates.
     ordered = list(dict.fromkeys(requested))
-    run_name = f"compare_{'_vs_'.join(ordered)}_seed{seeds}"
+    run_name = f"coding_eval_{'_vs_'.join(ordered)}"
     out_dir = OUTPUTS_DIR / run_name
-    results = run_experiment(
+    rows = run_coding_evaluation(
+        LONG_HORIZON_TASKS,
         out_dir,
-        seeds=seeds,
         architectures=[REPRODUCIBLE_ARCHITECTURES[a] for a in ordered],
+        limit=limit,
     )
+    agg = aggregate_by_architecture(rows)
     return {
         "run": run_name,
         "architectures": [ARCHITECTURE_LABELS[a] for a in ordered],
-        "rows": len(results),
-        "summary": {
-            "mean_success": round(sum(r.success for r in results) / len(results), 6),
-            "mean_cost": round(sum(r.token_cost for r in results) / len(results), 6),
-            "mean_delayed_recall_success": round(
-                sum(r.delayed_recall_success for r in results) / len(results), 6
-            ),
-            "mean_cost_normalized_success": round(
-                sum(r.cost_normalized_success for r in results) / len(results), 8
-            ),
-        },
+        "rows": len(rows),
+        "summary": agg,
     }
+
+
+@app.get("/api/coding-tasks")
+def coding_tasks() -> list[dict[str, Any]]:
+    from baham.agents.coding import load_coding_tasks
+
+    return [
+        {
+            "task_id": t.task_id,
+            "goal": t.goal,
+            "max_steps": t.max_steps,
+            "allow_write": t.allow_write,
+            "verify_tests": t.verify_tests,
+        }
+        for t in load_coding_tasks(LONG_HORIZON_TASKS)
+    ]
 
 
 @app.get("/api/logs/{run}")
@@ -292,76 +449,574 @@ class AgentRunRequest(BaseModel):
     )
     budget_regime: str = Field("balanced", description="strict, balanced, or generous")
     model: str | None = Field(None, description="LLM model name")
-    max_steps: int = Field(10, description="Max steps for the agent run")
+    max_steps: int = Field(
+        DEFAULT_AGENT_STEPS,
+        ge=1,
+        le=MAX_AGENT_STEPS,
+        description=f"Step horizon for the agent run (1-{MAX_AGENT_STEPS})",
+    )
+    orchestrator: str = Field(
+        "langgraph", description="Agent loop orchestrator: langgraph or legacy"
+    )
     allow_write: bool = Field(False, description="Allow file writes for coding agent")
     verify_tests: bool = Field(False, description="Verify tests for coding agent")
     allow_orders: bool = Field(False, description="Allow live orders for forex agent")
-    max_units: int = Field(1000, description="Max units per order for forex agent")
+    max_units: int = Field(
+        1000, ge=1, description="Max units per order for forex agent"
+    )
+    build_template: str | None = Field(
+        None,
+        description="Scaffold template for app-building coding runs "
+        "(e.g. react_django, minimal_python)",
+    )
+    app_name: str | None = Field(
+        None, description="Name for the built application workspace"
+    )
+    record: bool = Field(
+        True,
+        description="Record this coding run into a dashboard experiment",
+    )
+    experiment: str | None = Field(
+        None,
+        description="Experiment name to append recorded runs to (default playground_experiment)",
+    )
+    success_checks: list[str] | None = Field(
+        None,
+        description="Optional substrings scored against the result; enables "
+        "delayed-recall measurement for the dashboard",
+    )
+
+    @field_validator("agent_type")
+    @classmethod
+    def validate_agent_type(cls, value: str) -> str:
+        if value not in {"coding", "forex"}:
+            raise ValueError("agent_type must be 'coding' or 'forex'")
+        return value
+
+    @field_validator("architecture")
+    @classmethod
+    def validate_architecture(cls, value: str) -> str:
+        if value not in AGENT_ARCHITECTURES:
+            raise ValueError(
+                "architecture must be baham, hiagent, or agentic_plan_caching"
+            )
+        return value
+
+    @field_validator("budget_regime")
+    @classmethod
+    def validate_budget_regime(cls, value: str) -> str:
+        if value not in AGENT_BUDGET_REGIMES:
+            raise ValueError("budget_regime must be strict, balanced, or generous")
+        return value
+
+    @field_validator("orchestrator")
+    @classmethod
+    def validate_orchestrator(cls, value: str) -> str:
+        if value not in AGENT_ORCHESTRATORS:
+            raise ValueError("orchestrator must be langgraph or legacy")
+        return value
+
+    @field_validator("build_template")
+    @classmethod
+    def validate_build_template(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        available = _available_build_templates()
+        if value not in available:
+            raise ValueError(f"build_template must be one of: {', '.join(available)}")
+        return value
+
+
+def _long_horizon_telemetry(result: AgentRunResult, max_steps: int) -> dict[str, Any]:
+    """Summarize long-horizon memory behavior from an agent run.
+
+    These signals let the dashboard show whether the agent actually exercised a
+    long horizon (steps vs. budgeted horizon), how much memory it retrieved and
+    reused across steps, and its cost-normalized efficiency, rather than only
+    raw step and token totals.
+    """
+    logs = result.logs
+    retrieved_per_step = [len(log.retrieved_ids) for log in logs]
+    unique_ids: set[str] = set()
+    for log in logs:
+        unique_ids.update(log.retrieved_ids)
+    steps = result.steps or len(logs)
+    total_retrieved = sum(retrieved_per_step)
+    success_value = 1.0 if result.success else 0.0
+    return {
+        "horizon_steps": steps,
+        "max_steps": max_steps,
+        "horizon_utilization": round(steps / max_steps, 4) if max_steps else 0.0,
+        "completed_via_finish": any(log.action == "finish" for log in logs),
+        "tool_calls": sum(
+            1 for log in logs if log.action not in {"finish", "parse_error"}
+        ),
+        "parse_errors": sum(1 for log in logs if log.action == "parse_error"),
+        "retrieval_calls": total_retrieved,
+        "unique_memory_items_retrieved": len(unique_ids),
+        "mean_retrieved_per_step": round(total_retrieved / max(1, len(logs)), 4),
+        "memory_reuse_ratio": round(1 - (len(unique_ids) / total_retrieved), 4)
+        if total_retrieved
+        else 0.0,
+        "mean_tokens_per_step": round(result.token_cost / max(1, steps), 2),
+        "cost_normalized_success": round(success_value / max(1, result.token_cost), 8),
+    }
+
+
+def _serialize_agent_result(
+    result: AgentRunResult,
+    agent_type: str,
+    *,
+    max_steps: int,
+    orchestrator: str,
+    extra: dict[str, Any],
+) -> dict[str, Any]:
+    """Build a uniform long-horizon-aware response for any real agent run."""
+    return {
+        "agent_type": agent_type,
+        "run_id": result.run_id,
+        "goal": result.goal,
+        "architecture": result.architecture,
+        "budget_regime": result.budget_regime,
+        "success": result.success,
+        "final_answer": result.final_answer,
+        "steps": result.steps,
+        "token_cost": result.token_cost,
+        "long_horizon": _long_horizon_telemetry(result, max_steps),
+        "logs": [log.__dict__ for log in result.logs],
+        "extra": {"orchestrator": orchestrator, **extra},
+    }
+
+
+def _persist_agent_run(payload: dict[str, Any]) -> dict[str, Any]:
+    """Save a live agent run so it appears as evidence on the results page.
+
+    Returns the payload augmented with ``id`` and ``created_at``.
+    """
+    runs_dir = _agent_runs_dir()
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    agent_type = payload.get("agent_type", "agent")
+    run_id = payload.get("run_id") or datetime.now(UTC).strftime("%H%M%S%f")
+    stored_id = f"{agent_type}_{run_id}"
+    stored = dict(payload)
+    stored["id"] = stored_id
+    stored["evidence_type"] = AGENT_EVIDENCE_TYPE.get(agent_type, "agent")
+    stored["created_at"] = datetime.now(UTC).isoformat()
+    (runs_dir / f"{stored_id}.json").write_text(
+        json.dumps(stored, indent=2), encoding="utf-8"
+    )
+    return stored
+
+
+def _agent_run_summary(data: dict[str, Any]) -> dict[str, Any]:
+    """Compact list-view row for a persisted agent run."""
+    return {
+        "id": data.get("id"),
+        "agent_type": data.get("agent_type"),
+        "evidence_type": data.get("evidence_type"),
+        "goal": data.get("goal", ""),
+        "success": bool(data.get("success", False)),
+        "steps": data.get("steps", 0),
+        "token_cost": data.get("token_cost", 0),
+        "architecture": data.get("architecture"),
+        "created_at": data.get("created_at"),
+        "tools": [log.get("action") for log in data.get("logs", [])],
+        "result_note": (data.get("final_answer") or "").strip()[:220],
+    }
+
+
+@app.get("/api/agent-runs")
+def agent_runs(agent_type: str | None = Query(None)) -> list[dict[str, Any]]:
+    """List persisted live agent runs, newest first, optionally filtered."""
+    items: list[dict[str, Any]] = []
+    runs_dir = _agent_runs_dir()
+    if not runs_dir.is_dir():
+        return items
+    for path in runs_dir.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if agent_type and data.get("agent_type") != agent_type:
+            continue
+        items.append(_agent_run_summary(data))
+    items.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
+    return items
+
+
+@app.get("/api/agent-run/{run_id}")
+def agent_run_detail(run_id: str) -> dict[str, Any]:
+    """Full stored payload for a single persisted agent run."""
+    if "/" in run_id or ".." in run_id:
+        raise HTTPException(status_code=400, detail="Invalid run id")
+    path = _agent_runs_dir() / f"{run_id}.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"Agent run not found: {run_id}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.delete("/api/agent-run/{run_id}")
+def delete_agent_run(run_id: str) -> dict[str, Any]:
+    if "/" in run_id or ".." in run_id:
+        raise HTTPException(status_code=400, detail="Invalid run id")
+    path = _agent_runs_dir() / f"{run_id}.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"Agent run not found: {run_id}")
+    path.unlink()
+    return {"deleted": run_id}
+
+
+@app.get("/api/agent/defaults")
+def agent_defaults() -> dict[str, Any]:
+    return {
+        "model": agent_model(),
+        "max_steps": DEFAULT_AGENT_STEPS,
+        "max_steps_ceiling": MAX_AGENT_STEPS,
+        "orchestrator": "langgraph",
+        "build_templates": _available_build_templates(),
+        "default_build_template": DEFAULT_BUILD_TEMPLATE,
+    }
+
+
+def _record_agent_experiment(
+    req: AgentRunRequest,
+    result: Any,
+    agent_type: str,
+    workspace: Path | None,
+    success_checks: list[str],
+) -> dict[str, Any]:
+    """Persist any agent run as a dashboard-interpretable experiment row.
+
+    Works for both the coding and forex agents: memory metrics (tokens, steps,
+    retrieval, cost-normalized success) are agent-agnostic, so both feed the same
+    Results-page comparison. Coding-only fields default sensibly for forex.
+    """
+    from baham.agents.build_workspace import scan_workspace_text
+    from baham.coding_evaluation import _early_recall_score, result_to_eval_row
+    from dataclasses import asdict
+
+    # Delayed recall is only measured when the user supplies success checks; the
+    # built workspace text plus the final answer form the recall haystack.
+    delayed_recall: float | None = None
+    if success_checks:
+        workspace_text = (
+            scan_workspace_text(workspace) if workspace and workspace.exists() else ""
+        )
+        delayed_recall = _early_recall_score(
+            result.final_answer, workspace_text, success_checks
+        )
+
+    default_task = req.app_name if agent_type == "coding" else None
+    row = result_to_eval_row(
+        result,
+        task_id=_slugify(default_task or req.goal[:40] or agent_type),
+        architecture=req.architecture,
+        budget_regime=req.budget_regime,
+        max_steps=req.max_steps,
+        delayed_recall_success=delayed_recall,
+    )
+    base = _experiment_run_name(req.experiment, agent_type)
+    run_name = _experiment_arch_run_name(base, req.architecture)
+    row_count = _append_experiment_row(
+        run_name,
+        asdict(row),
+        base=base,
+        architecture=req.architecture,
+        agent_type=agent_type,
+    )
+    return {
+        "experiment": run_name,
+        "experiment_base": base,
+        "experiment_name": _experiment_short_name(base),
+        "architecture": req.architecture,
+        "architecture_label": ARCHITECTURE_LABELS.get(
+            req.architecture, req.architecture
+        ),
+        "agent_type": agent_type,
+        "agent_label": AGENT_LABELS.get(agent_type, agent_type),
+        "experiment_rows": row_count,
+        "recorded": True,
+    }
+
+
+def _safe_record_experiment(
+    req: AgentRunRequest,
+    result: Any,
+    agent_type: str,
+    workspace: Path | None,
+    success_checks: list[str],
+) -> dict[str, Any]:
+    """Record an experiment without ever discarding a completed agent run.
+
+    Recording is a post-processing step; if persistence fails the (expensive)
+    agent result must still be returned. On failure we surface ``recorded=False``
+    plus the error so the UI can warn instead of losing the run.
+    """
+    if not req.record:
+        return {"recorded": False}
+    try:
+        return _record_agent_experiment(
+            req, result, agent_type, workspace, success_checks
+        )
+    except Exception as exc:  # noqa: BLE001 - never lose a completed run
+        return {"recorded": False, "recording_error": str(exc)}
+
+
+@app.delete("/api/experiment/{name}")
+def reset_experiment(name: str) -> dict[str, Any]:
+    """Delete a playground experiment run directory so a clean one can start."""
+    import shutil
+
+    run_dir = _safe_run_dir(name)
+    manifest = run_dir / "manifest.json"
+    kind = ""
+    if manifest.exists():
+        try:
+            kind = json.loads(manifest.read_text(encoding="utf-8")).get("kind", "")
+        except json.JSONDecodeError:
+            kind = ""
+    if kind != "playground_experiment" and not name.startswith("playground_"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only playground_experiment runs can be reset.",
+        )
+    shutil.rmtree(run_dir)
+    return {"reset": name}
+
+
+def _group_members(base: str) -> list[str]:
+    """Per-architecture playground run directories belonging to ``base``."""
+    members = []
+    for path in sorted(OUTPUTS_DIR.glob(f"{base}__*")):
+        if not (path.is_dir() and (path / "summary.csv").exists()):
+            continue
+        split = _split_experiment_run(path.name)
+        if split and split[0] == base:
+            members.append(path.name)
+    return members
+
+
+def _playground_bases() -> dict[str, list[str]]:
+    """Map each playground experiment base to its per-architecture run members."""
+    bases: dict[str, list[str]] = defaultdict(list)
+    for path in sorted(OUTPUTS_DIR.glob("playground_*__*")):
+        if not (path.is_dir() and (path / "summary.csv").exists()):
+            continue
+        split = _split_experiment_run(path.name)
+        if split:
+            bases[split[0]].append(path.name)
+    return bases
+
+
+def _group_agent_type(members: list[str], base: str | None = None) -> str:
+    """Agent type for an experiment group."""
+    if base:
+        inferred = _agent_type_from_base(base)
+        if inferred:
+            return inferred
+    for member in members:
+        manifest = OUTPUTS_DIR / member / "manifest.json"
+        if not manifest.exists():
+            continue
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        agent_type = data.get("agent_type")
+        if agent_type:
+            return str(agent_type)
+    return "coding"
+
+
+@app.get("/api/experiment-groups")
+def experiment_groups() -> list[dict[str, Any]]:
+    """List playground experiment groups (one per base, spanning architectures)."""
+    items = []
+    for base, members in sorted(_playground_bases().items()):
+        rows: list[dict[str, Any]] = []
+        for member in members:
+            rows.extend(_benchmark_rows(_load_rows(member)))
+        if not rows:
+            continue
+        agent_type = _group_agent_type(members, base)
+        items.append(
+            {
+                "base": base,
+                "name": _experiment_short_name(base),
+                "agent_type": agent_type,
+                "agent_label": AGENT_LABELS.get(agent_type, agent_type),
+                "evidence_type": "playground_experiment",
+                "architectures": sorted({r["architecture"] for r in rows}),
+                "rows": len(rows),
+                "runs": len(members),
+                "tasks": sorted({r["task_id"] for r in rows}),
+                "max_horizon_steps": max(int(r["horizon_steps"]) for r in rows),
+            }
+        )
+    return items
+
+
+@app.get("/api/experiment-group/{base}")
+def experiment_group_results(base: str) -> dict[str, Any]:
+    """Merged, dashboard-shaped results across all architectures in a group."""
+    if not base or "/" in base or ".." in base:
+        raise HTTPException(status_code=400, detail="Invalid experiment base")
+    members = _group_members(base)
+    if not members:
+        raise HTTPException(status_code=404, detail=f"No experiment group: {base}")
+    rows: list[dict[str, Any]] = []
+    for member in members:
+        rows.extend(_benchmark_rows(_load_rows(member)))
+    long_rows = [r for r in rows if int(r["horizon_steps"]) >= 10]
+    agent_type = _group_agent_type(members, base)
+    return {
+        "run": base,
+        "name": _experiment_short_name(base),
+        "evidence_type": "playground_experiment",
+        "agent_type": agent_type,
+        "agent_label": AGENT_LABELS.get(agent_type, agent_type),
+        "rows": rows,
+        "summary": {
+            "row_count": len(rows),
+            "architecture_count": len({r["architecture"] for r in rows}),
+            "task_count": len({r["task_id"] for r in rows}),
+            "max_horizon_steps": max(
+                (int(r["horizon_steps"]) for r in rows), default=0
+            ),
+            "long_horizon_rows": len(long_rows),
+            "mean_success": _mean([float(r["success"]) for r in rows]),
+            "mean_cost": _mean([float(r["token_cost"]) for r in rows]),
+            "mean_delayed_recall_success": _mean(
+                [float(r["delayed_recall_success"]) for r in rows]
+            ),
+        },
+        "by_architecture": _aggregate(rows, "architecture"),
+        "by_budget_regime": _aggregate(rows, "budget_regime"),
+        "by_stress": _aggregate(rows, "stress"),
+        "long_horizon_by_architecture": _aggregate(long_rows, "architecture")
+        if long_rows
+        else [],
+    }
+
+
+@app.delete("/api/experiment-group/{base}")
+def reset_experiment_group(base: str) -> dict[str, Any]:
+    """Delete every per-architecture run in a playground experiment group."""
+    import shutil
+
+    if not base.startswith("playground_") or "/" in base or ".." in base:
+        raise HTTPException(status_code=400, detail="Invalid experiment base")
+    members = _group_members(base)
+    if not members:
+        raise HTTPException(status_code=404, detail=f"No experiment group: {base}")
+    for member in members:
+        shutil.rmtree(OUTPUTS_DIR / member)
+    return {"reset": base, "removed": members}
 
 
 @app.post("/api/agent/run")
 def run_agent(req: AgentRunRequest) -> dict[str, Any]:
+    architecture = Architecture(req.architecture)
+    budget_regime = BudgetRegime(req.budget_regime)
     try:
         if req.agent_type == "coding":
+            workspace: Path | None = None
+            build_info: dict[str, Any] = {}
+            if req.allow_write:
+                # App-building runs must never mutate the project repo. Build in
+                # an isolated, writable workspace under outputs/ (mounted volume)
+                # seeded from the chosen scaffold template.
+                from baham.agents.build_workspace import prepare_build_workspace
+                from baham.agents.coding import CodingTask
+
+                template = req.build_template or DEFAULT_BUILD_TEMPLATE
+                app_slug = _slugify(req.app_name or "app")
+                build_task = CodingTask(
+                    task_id=app_slug,
+                    goal=req.goal,
+                    success_checks=[],
+                    build_template=template,
+                    allow_write=True,
+                )
+                workspace = prepare_build_workspace(build_task, PLAYGROUND_BUILDS_DIR)
+                build_info = {
+                    "workspace": str(workspace),
+                    "build_template": template,
+                    "app_name": app_slug,
+                }
+            success_checks = [c for c in (req.success_checks or []) if c.strip()]
             result = run_coding_agent(
                 goal=req.goal,
-                architecture=req.architecture,
-                budget_regime=req.budget_regime,
-                model=req.model,
+                task_id=_slugify(req.app_name or req.goal[:40]),
+                success_checks=success_checks or None,
+                architecture=architecture,
+                budget_regime=budget_regime,
+                model=req.model or agent_model(),
                 max_steps=req.max_steps,
                 allow_write=req.allow_write,
                 verify_tests=req.verify_tests,
+                orchestrator=req.orchestrator,
+                workspace=workspace,
             )
-            return {
-                "agent_type": "coding",
-                "goal": result.goal,
-                "architecture": result.architecture,
-                "budget_regime": result.budget_regime,
-                "success": result.success,
-                "final_answer": result.final_answer,
-                "steps": result.steps,
-                "token_cost": result.token_cost,
-                "logs": [log.__dict__ for log in result.logs],
-                "extra": {
-                    "score": result.score,
-                    "checks_passed": result.checks_passed,
-                    "checks_total": result.checks_total,
-                    "tests_passed": result.tests_passed,
-                    "files_changed": result.files_changed,
-                },
+            extra: dict[str, Any] = {
+                "score": result.score,
+                "checks_passed": result.checks_passed,
+                "checks_total": result.checks_total,
+                "tests_passed": result.tests_passed,
+                "files_changed": result.files_changed,
+                **build_info,
             }
+            extra.update(
+                _safe_record_experiment(
+                    req, result, "coding", workspace, success_checks
+                )
+            )
+            response = _serialize_agent_result(
+                result,
+                "coding",
+                max_steps=req.max_steps,
+                orchestrator=req.orchestrator,
+                extra=extra,
+            )
+            return _persist_agent_run(response)
         elif req.agent_type == "forex":
             result = run_forex_agent(
                 goal=req.goal,
-                architecture=req.architecture,
-                budget_regime=req.budget_regime,
-                model=req.model,
+                architecture=architecture,
+                budget_regime=budget_regime,
+                model=req.model or agent_model(),
                 max_steps=req.max_steps,
                 allow_orders=req.allow_orders,
                 max_units=req.max_units,
+                orchestrator=req.orchestrator,
             )
-            return {
-                "agent_type": "forex",
-                "goal": result.goal,
-                "architecture": result.architecture,
-                "budget_regime": result.budget_regime,
-                "success": result.success,
-                "final_answer": result.final_answer,
-                "steps": result.steps,
-                "token_cost": result.token_cost,
-                "logs": [log.__dict__ for log in result.logs],
-                "extra": {
-                    "allow_orders": req.allow_orders,
-                    "max_units": req.max_units,
-                },
+            forex_extra: dict[str, Any] = {
+                "allow_orders": req.allow_orders,
+                "max_units": req.max_units,
+                "forex_broker": "mt5",
             }
+            forex_extra.update(_safe_record_experiment(req, result, "forex", None, []))
+            response = _serialize_agent_result(
+                result,
+                "forex",
+                max_steps=req.max_steps,
+                orchestrator=req.orchestrator,
+                extra=forex_extra,
+            )
+            return _persist_agent_run(response)
         else:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid agent_type. Must be 'coding' or 'forex'",
             )
+    except HTTPException:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Agent execution failed: {str(e)}")
+        raise HTTPException(
+            status_code=500, detail=f"Agent execution failed: {e}"
+        ) from e
 
 
 if FRONTEND_DIST.exists():

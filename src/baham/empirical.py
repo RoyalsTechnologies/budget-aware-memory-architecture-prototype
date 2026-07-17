@@ -3,7 +3,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import os
 import re
 import time
 import urllib.error
@@ -12,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .config import llm_credentials
 from .costing import count_tokens
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -154,19 +154,7 @@ def build_context(
 def call_openai_compatible(
     prompt: str, model: str, timeout: int = 90
 ) -> dict[str, Any]:
-    api_key = (
-        os.getenv("OPENAI_API_KEY")
-        or os.getenv("OPENROUTER_API_KEY")
-        or os.getenv("GROQ_API_KEY")
-    )
-    base_url = os.getenv("OPENAI_BASE_URL")
-    if not base_url and os.getenv("GROQ_API_KEY"):
-        base_url = "https://api.groq.com/openai/v1"
-    base_url = (base_url or "https://api.openai.com/v1").rstrip("/")
-    if not api_key:
-        raise RuntimeError(
-            "Missing OPENAI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY; cannot run real empirical model calls."
-        )
+    api_key, base_url = llm_credentials()
     payload = {
         "model": model,
         "temperature": 0,

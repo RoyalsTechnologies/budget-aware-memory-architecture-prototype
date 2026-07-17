@@ -8,31 +8,33 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .config import load_dotenv
+from .config import agent_model, llm_credentials
+
+# Locally served models (e.g. Ollama) are far slower than cloud APIs and have no
+# per-token cost, so long-horizon steps with a growing context can take minutes
+# per call. Default the socket timeout generously and let LLM_TIMEOUT override it.
+DEFAULT_LLM_TIMEOUT = 600
+
+
+def _resolve_timeout(timeout: int | None) -> int:
+    if timeout is not None:
+        return timeout
+    try:
+        return int(os.getenv("LLM_TIMEOUT", str(DEFAULT_LLM_TIMEOUT)))
+    except ValueError:
+        return DEFAULT_LLM_TIMEOUT
 
 
 def call_chat(
     messages: list[dict[str, str]],
     model: str | None = None,
     temperature: float = 0,
-    timeout: int = 120,
+    timeout: int | None = None,
 ) -> dict[str, Any]:
     """Call an OpenAI-compatible chat completions API."""
-    load_dotenv()
-    api_key = (
-        os.getenv("OPENAI_API_KEY")
-        or os.getenv("OPENROUTER_API_KEY")
-        or os.getenv("GROQ_API_KEY")
-    )
-    base_url = os.getenv("OPENAI_BASE_URL")
-    if not base_url and os.getenv("GROQ_API_KEY"):
-        base_url = "https://api.groq.com/openai/v1"
-    base_url = (base_url or "https://api.openai.com/v1").rstrip("/")
-    if not api_key:
-        raise RuntimeError(
-            "Missing OPENAI_API_KEY, OPENROUTER_API_KEY, or GROQ_API_KEY for agent runs."
-        )
-    resolved_model = model or os.getenv("AGENT_MODEL", "gpt-4o-mini")
+    timeout = _resolve_timeout(timeout)
+    api_key, base_url = llm_credentials()
+    resolved_model = model or agent_model()
     payload = {
         "model": resolved_model,
         "temperature": temperature,
@@ -57,6 +59,18 @@ def call_chat(
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 break
+        except urllib.error.URLError as e:
+            reason = str(getattr(e, "reason", e))
+            if "timed out" in reason.lower() or isinstance(e.reason, TimeoutError):
+                raise RuntimeError(
+                    f"Model API timed out after {timeout}s ({base_url}, model "
+                    f"'{resolved_model}'). Local models are slow on long prompts; "
+                    "raise LLM_TIMEOUT (seconds) or use a smaller/faster model."
+                ) from e
+            raise RuntimeError(
+                f"Model API connection failed ({base_url}): {reason}. "
+                "Check that Ollama is running and OLLAMA_BASE_URL is reachable."
+            ) from e
         except urllib.error.HTTPError as e:
             err = e.read().decode("utf-8", errors="replace")
             if e.code == 429 and attempt < 4:
@@ -86,9 +100,74 @@ def parse_json_action(text: str) -> dict[str, Any]:
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
     try:
-        return json.loads(text)
+        action_obj = json.loads(text)
     except json.JSONDecodeError:
         match = re.search(r"\{[\s\S]*\}", text)
         if match:
-            return json.loads(match.group(0))
-        raise
+            try:
+                action_obj = json.loads(match.group(0))
+            except json.JSONDecodeError:
+                action_obj = _parse_relaxed_action(text)
+        else:
+            action_obj = _parse_relaxed_action(text)
+    return normalize_json_action(action_obj)
+
+
+def _parse_relaxed_action(text: str) -> dict[str, Any]:
+    """Best-effort parser for partially valid Ollama tool-call JSON."""
+    tool_match = re.search(
+        r'"(?:tool_name|action|tool)"\s*:\s*(?:"([^"]+)"|(\{[\s\S]*?\}))',
+        text,
+    )
+    if not tool_match:
+        raise json.JSONDecodeError("No action object found", text, 0)
+    if tool_match.group(1):
+        action_name = tool_match.group(1)
+        args: dict[str, Any] = {}
+    else:
+        nested = json.loads(tool_match.group(2))
+        action_name = str(
+            nested.get("tool_name") or nested.get("tool") or nested.get("name") or ""
+        ).strip()
+        args = nested.get("args") if isinstance(nested.get("args"), dict) else {}
+    args_match = re.search(r'"args"\s*:\s*(\{[\s\S]*?\})', text)
+    if args_match:
+        try:
+            args = json.loads(args_match.group(1))
+        except json.JSONDecodeError:
+            pass
+    final_match = re.search(r'"final_answer"\s*:\s*"([^"]*)"', text)
+    thought_match = re.search(r'"thought"\s*:\s*"([^"]*)"', text)
+    payload: dict[str, Any] = {
+        "thought": thought_match.group(1) if thought_match else "",
+        "action": action_name,
+        "args": args,
+    }
+    if final_match:
+        payload["final_answer"] = final_match.group(1)
+    return payload
+
+
+def normalize_json_action(action_obj: dict[str, Any]) -> dict[str, Any]:
+    """Accept common OpenAI/Ollama variants (tool_name, nested action objects)."""
+    normalized = dict(action_obj)
+    action = normalized.get("action")
+    if isinstance(action, dict):
+        tool = action.get("tool_name") or action.get("tool") or action.get("name")
+        if tool:
+            normalized["action"] = str(tool).strip()
+            if not normalized.get("args") and isinstance(action.get("args"), dict):
+                normalized["args"] = action["args"]
+    elif not str(action or "").strip():
+        tool = normalized.get("tool_name") or normalized.get("tool")
+        if tool:
+            normalized["action"] = str(tool).strip()
+    if str(normalized.get("action", "")).strip().lower() in {
+        "done",
+        "complete",
+        "finalize",
+        "finalise",
+        "end",
+    }:
+        normalized["action"] = "finish"
+    return normalized

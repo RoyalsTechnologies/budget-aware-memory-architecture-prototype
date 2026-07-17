@@ -5,15 +5,69 @@ from pathlib import Path
 from typing import Any
 
 from ..config import agent_model
-from ..integrations.oanda import OandaClient
+from ..integrations.forex_broker import ForexBrokerClient, create_forex_client
+from ..integrations.indicators import compute_rsi, rsi_signal
 from ..models import Architecture, BudgetRegime
 from .base import AgentRunResult, RealMemoryAgent, ToolSpec
 
 
+FOREX_SYSTEM_PROMPT = """You are an autonomous forex trading agent using MetaTrader 5 \
+with hierarchical memory retrieval.
+
+Respond with ONLY valid JSON:
+{
+  "thought": "brief reasoning",
+  "action": "<tool_name|finish>",
+  "args": {},
+  "final_answer": "required when action is finish"
+}
+Use the key "action" (not tool_name). Use action="finish" to complete.
+
+Tools: account_summary, get_prices, get_candles, get_rsi, open_trades,
+open_positions, place_market_order, close_trade, list_instruments.
+
+To analyze a pair and place a trade, follow this workflow:
+1. account_summary - confirm the account, currency, and balance.
+2. get_prices (and optionally get_candles) for the target pair to read the market.
+3. get_rsi on the target pair (14-period) to gauge momentum:
+   - RSI <= 30 (oversold)   -> bias LONG  (buy, positive units).
+   - RSI >= 70 (overbought) -> bias SHORT (sell, negative units).
+   - 30 < RSI < 70 (neutral) -> if the goal demands a trade, follow the RSI tilt
+     (above 50 buy, below 50 sell); otherwise hold and explain.
+4. place_market_order with the instrument and SIGNED units (e.g. +1000 buy,
+   -1000 sell). Orders are DRY-RUN unless live orders are enabled; report which.
+5. open_trades - verify the resulting position.
+6. finish: final_answer states the pair, RSI value + signal, the decision
+   (buy/sell/hold) and rationale, the order result (ticket if live), and the
+   resulting open position.
+
+Rules:
+- Gather evidence with read-only tools before placing an order.
+- If place_market_order reports a units limit, retry within the limit.
+- Never invent tool results. Keep thoughts brief.
+"""
+
+
+def _closes_from_candles(candles: list[dict[str, Any]]) -> list[float]:
+    closes: list[float] = []
+    for candle in candles:
+        mid = candle.get("mid") or {}
+        close = mid.get("c") if isinstance(mid, dict) else None
+        if close is None:
+            close = candle.get("close") or candle.get("c")
+        if close is not None:
+            try:
+                closes.append(float(close))
+            except (TypeError, ValueError):
+                continue
+    return closes
+
+
 def forex_tools(
-    client: OandaClient, *, allow_orders: bool = False, max_units: int = 1000
+    client: ForexBrokerClient, *, allow_orders: bool = False, max_units: int = 1000
 ) -> dict[str, ToolSpec]:
     """Generate the toolset for the Forex trading agent, wrapped in robust error handling."""
+    broker_label = "MetaTrader 5"
 
     def account_summary(_args: dict[str, Any]) -> str:
         try:
@@ -42,6 +96,38 @@ def forex_tools(
         except Exception as e:
             return f"Error retrieving candles: {e}"
 
+    def get_rsi(args: dict[str, Any]) -> str:
+        instrument = str(args.get("instrument", "EUR_USD"))
+        period = int(args.get("period", 14))
+        granularity = str(args.get("granularity", "H1"))
+        # Need at least period+1 closes; pull a comfortable buffer for smoothing.
+        count = max(int(args.get("count", period * 5)), period + 1)
+        try:
+            data = client.candles(instrument, count=count, granularity=granularity)
+            closes = _closes_from_candles(data.get("candles", []))
+            rsi = compute_rsi(closes, period=period)
+            if rsi is None:
+                return json.dumps(
+                    {
+                        "instrument": instrument,
+                        "period": period,
+                        "error": f"not enough candles ({len(closes)}) for RSI{period}",
+                    }
+                )
+            return json.dumps(
+                {
+                    "instrument": instrument,
+                    "granularity": granularity,
+                    "period": period,
+                    "rsi": rsi,
+                    "signal": rsi_signal(rsi),
+                    "samples": len(closes),
+                },
+                indent=2,
+            )
+        except Exception as e:
+            return f"Error computing RSI: {e}"
+
     def open_trades(_args: dict[str, Any]) -> str:
         try:
             return json.dumps(client.open_trades(), indent=2)[:4000]
@@ -69,6 +155,8 @@ def forex_tools(
             return f"Error placing market order: {e}"
 
     def close_trade(args: dict[str, Any]) -> str:
+        if not allow_orders:
+            return "Rejected: trade management disabled (enable live orders to close trades)"
         trade_id = str(args.get("trade_id", ""))
         if not trade_id:
             return "trade_id is required"
@@ -88,7 +176,7 @@ def forex_tools(
     return {
         "account_summary": ToolSpec(
             "account_summary",
-            "Get OANDA account balance and margin.",
+            f"Get {broker_label} account balance and margin.",
             {},
             account_summary,
         ),
@@ -104,13 +192,26 @@ def forex_tools(
             {"instrument": "pair", "count": "int", "granularity": "M1,H1,D"},
             get_candles,
         ),
+        "get_rsi": ToolSpec(
+            "get_rsi",
+            "Compute the Relative Strength Index (default 14-period) for an "
+            "instrument from recent candles; returns rsi value and "
+            "overbought/oversold/neutral signal.",
+            {
+                "instrument": "pair, e.g. EUR_USD",
+                "period": "int, default 14",
+                "granularity": "M1,M5,M15,H1,H4,D (default H1)",
+                "count": "optional candles to fetch (default period*5)",
+            },
+            get_rsi,
+        ),
         "open_trades": ToolSpec("open_trades", "List open trades.", {}, open_trades),
         "open_positions": ToolSpec(
             "open_positions", "List open positions.", {}, open_positions
         ),
         "place_market_order": ToolSpec(
             "place_market_order",
-            "Place market order on practice account (dry-run unless --live-orders).",
+            f"Place market order on {broker_label} (dry-run unless live orders enabled).",
             {"instrument": "e.g. EUR_USD", "units": "int, +buy/-sell"},
             place_market_order,
         ),
@@ -134,7 +235,7 @@ def forex_tools(
 
 def default_forex_goals() -> list[str]:
     return [
-        "Check the OANDA practice account summary and report balance, currency, and open trade count.",
+        "Check the forex account summary and report balance, currency, and open trade count.",
         "Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.",
         "Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).",
     ]
@@ -149,9 +250,10 @@ def run_forex_agent(
     max_steps: int = 10,
     allow_orders: bool = False,
     max_units: int = 1000,
+    orchestrator: str = "langgraph",
     out_dir: Path | None = None,
 ) -> AgentRunResult:
-    with OandaClient() as client:
+    with create_forex_client() as client:
         agent = RealMemoryAgent(
             goal,
             forex_tools(client, allow_orders=allow_orders, max_units=max_units),
@@ -159,8 +261,9 @@ def run_forex_agent(
             budget_regime=budget_regime,
             model=model or agent_model(),
             max_steps=max_steps,
+            system_prompt=FOREX_SYSTEM_PROMPT,
         )
-        result = agent.run("forex")
+        result = agent.run("forex", orchestrator=orchestrator)
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -173,6 +276,7 @@ def run_forex_agent(
             "steps": result.steps,
             "token_cost": result.token_cost,
             "allow_orders": allow_orders,
+            "broker": client.broker,
             "logs": [log.__dict__ for log in result.logs],
         }
         slug = goal[:40].replace(" ", "_").replace("/", "-")

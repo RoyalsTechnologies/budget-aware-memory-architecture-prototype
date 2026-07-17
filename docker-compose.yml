@@ -1,4 +1,43 @@
 services:
+  # Headless MetaTrader 5 (Wine + QEMU) for the forex agent, exposing the
+  # siliconmetatrader5 RPyC bridge on port 8001. Image is built from the
+  # silicon-metatrader5 repo (not published on Docker Hub); the build context
+  # below points at a sibling clone. First run needs a broker login via the
+  # noVNC UI at http://localhost:6081/vnc.html.
+  metatrader5:
+    image: bahadirumutiscimen/silicon-metatrader5:latest
+    build:
+      context: ../silicon-metatrader5/docker
+    platform: linux/amd64
+    container_name: siliconmt5
+    environment:
+      - MT5_HOST=0.0.0.0
+      - TZ=Europe/Istanbul
+      - WINEDEBUG=-all
+    ports:
+      - "5901:5901"   # VNC
+      - "6081:6081"   # noVNC web UI
+      - "8001:8001"   # siliconmetatrader5 RPyC bridge
+    init: true
+    stdin_open: true
+    tty: true
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "python3 -c \"import socket,sys;s=socket.socket();s.settimeout(1);rc=s.connect_ex(('127.0.0.1',8001));s.close();sys.exit(0 if rc==0 else 1)\""
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    volumes:
+      - wineprefix_persistence:/opt/wineprefix
+      - siliconmt5_logs:/siliconmt5/logs
+    restart: unless-stopped
+
   baham-dashboard:
     build:
       context: .
@@ -9,8 +48,20 @@ services:
       - "8044:8000"
     volumes:
       - ./outputs:/app/outputs
+      # Let the app-building agent run docker/docker compose against the host
+      # daemon when containerizing generated apps.
+      - /var/run/docker.sock:/var/run/docker.sock
+    env_file:
+      - .env
     environment:
       - PYTHONUNBUFFERED=1
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+      # Reach the MT5 bridge by compose service name from inside this container
+      # (overrides MT5_BRIDGE_HOST=localhost in .env, which is for host runs).
+      - MT5_BRIDGE_HOST=metatrader5
+    depends_on:
+      metatrader5:
+        condition: service_healthy
     restart: unless-stopped
 
   baham-frontend:
@@ -29,3 +80,13 @@ services:
     depends_on:
       - baham-dashboard
     restart: unless-stopped
+
+volumes:
+  # Reuse the volumes created by the original silicon-metatrader5 stack so the
+  # MT5 installation, broker login, and downloaded history persist (no re-login).
+  wineprefix_persistence:
+    external: true
+    name: docker_wineprefix_persistence
+  siliconmt5_logs:
+    external: true
+    name: docker_siliconmt5_logs

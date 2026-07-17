@@ -24,6 +24,7 @@ import {
   Collapse,
   Spin,
   Divider,
+  Empty,
 } from 'antd';
 import {
   DashboardOutlined,
@@ -36,18 +37,6 @@ import {
   CheckCircleOutlined,
   HistoryOutlined,
 } from '@ant-design/icons';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import 'antd/dist/reset.css';
 import './styles.css';
 
@@ -57,7 +46,18 @@ const API_BASE = import.meta.env.VITE_API_BASE || '';
 
 async function fetchJson(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, options);
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
+      throw new Error(err.detail || text);
+    } catch (parseError) {
+      if (parseError instanceof Error && parseError.message !== text) {
+        throw parseError;
+      }
+      throw new Error(text);
+    }
+  }
   return res.json();
 }
 
@@ -69,39 +69,55 @@ function num(value) {
   return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
-function architectureColor(name) {
-  if (name === 'BA-HAM') return 'blue';
-  if (name === 'BA-HAM Hybrid') return 'cyan';
-  if (name === 'HiAgent') return 'purple';
-  if (name === 'Agentic Plan Caching') return 'magenta';
-  if (name === 'Retrieval-Augmented Memory') return 'orange';
-  if (name === 'Summarization-Based Compression') return 'green';
-  if (name === 'MAGMA') return 'volcano';
-  if (name === 'Hybrid RAG') return 'gold';
-  return 'default';
-}
-
-function AgentPlayground() {
+function AgentPlayground({ onRecorded }) {
   const [form] = Form.useForm();
   const [agentType, setAgentType] = useState('coding');
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [buildTemplates, setBuildTemplates] = useState(['minimal_python']);
+
+  useEffect(() => {
+    fetchJson('/api/agent/defaults')
+      .then((defaults) => {
+        if (defaults.model) {
+          form.setFieldsValue({ model: defaults.model });
+        }
+        if (Array.isArray(defaults.build_templates) && defaults.build_templates.length) {
+          setBuildTemplates(defaults.build_templates);
+        }
+      })
+      .catch(() => {});
+  }, [form]);
 
   const codingExamples = [
-    { label: 'Analyze local dashboard stack', value: 'Find how to run the BA-HAM dashboard locally and summarize the backend/frontend stack from project docs.' },
-    { label: 'Locate CLI commands and keys', value: 'Locate the CLI command for empirical evaluation and list required API keys from source or docs.' },
-    { label: 'Run unit tests', value: 'Run unit tests and report whether they pass.' },
+    { label: 'Build fully functional app (React + Django + Docker)', value: "Build a fully functional todo web application called 'mydailywork' using a Django REST backend and a React frontend, containerized with Docker. Inspect the pre-seeded scaffold, ensure the /api/todos/ CRUD API works, the React UI can add/toggle/delete todos, run the backend tests with 'python manage.py test' and the frontend 'npm run build', and validate 'docker compose config'. Report files, commands run, and results.", template: 'react_django', appName: 'mydailywork', allowWrite: true, verifyTests: false, maxSteps: 300 },
+    { label: 'Build todo CLI app', value: 'Build a Python CLI todo application under app/ with argparse subcommands add, list, and done. Persist todos to todos.json and add tests/test_todo.py.', template: 'minimal_python', appName: 'todo_cli', allowWrite: true, verifyTests: true, maxSteps: 120 },
+    { label: 'Build calculator library', value: 'Build app/calc.py with add, subtract, multiply, and divide functions plus tests/test_calc.py covering zero-division.', template: 'minimal_python', appName: 'calc_lib', allowWrite: true, verifyTests: true, maxSteps: 100 },
+    { label: 'Build notes store', value: 'Build app/notes.py with create_note, list_notes, and get_note backed by notes.json, plus tests/test_notes.py.', template: 'minimal_python', appName: 'notes_store', allowWrite: true, verifyTests: true, maxSteps: 120 },
   ];
 
   const forexExamples = [
-    { label: 'Check OANDA summary', value: 'Check the OANDA practice account summary and report balance, currency, and open trade count.' },
+    { label: 'Check account summary', value: 'Check the forex account summary and report balance, currency, and open trade count.' },
     { label: 'Get current EUR/USD & GBP/USD prices', value: 'Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.' },
     { label: 'Review open positions & trade risk', value: 'Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).' },
+    { label: 'Analyze a pair with RSI(14) & place a trade', value: 'Analyze the EUR_USD pair: check the account, get current prices, compute the 14-period RSI, decide buy or sell from the RSI signal, place a market order of 1000 units in that direction, then verify the open trade and report the RSI, decision, and order result.', allowOrders: true, maxUnits: 1000 },
   ];
 
-  const handleExampleSelect = (val) => {
-    form.setFieldsValue({ goal: val });
+  const handleExampleSelect = (ex) => {
+    if (typeof ex === 'string') {
+      form.setFieldsValue({ goal: ex });
+      return;
+    }
+    const patch = { goal: ex.value };
+    if (ex.template) patch.build_template = ex.template;
+    if (ex.appName) patch.app_name = ex.appName;
+    if (ex.allowWrite !== undefined) patch.allow_write = ex.allowWrite;
+    if (ex.verifyTests !== undefined) patch.verify_tests = ex.verifyTests;
+    if (ex.maxSteps) patch.max_steps = ex.maxSteps;
+    if (ex.allowOrders !== undefined) patch.allow_orders = ex.allowOrders;
+    if (ex.maxUnits) patch.max_units = ex.maxUnits;
+    form.setFieldsValue(patch);
   };
 
   const onFinish = async (values) => {
@@ -115,9 +131,18 @@ function AgentPlayground() {
         architecture: values.architecture,
         budget_regime: values.budget_regime,
         max_steps: values.max_steps,
+        orchestrator: values.orchestrator || 'langgraph',
         model: values.model || null,
         allow_write: values.allow_write || false,
         verify_tests: values.verify_tests || false,
+        build_template: values.build_template || null,
+        app_name: values.app_name || null,
+        record: true,
+        experiment: values.experiment || null,
+        success_checks: (values.success_checks_text || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
         allow_orders: values.allow_orders || false,
         max_units: values.max_units || 1000,
       };
@@ -128,6 +153,9 @@ function AgentPlayground() {
         body: JSON.stringify(payload),
       });
       setResult(res);
+      if (onRecorded) {
+        onRecorded(agentType, res?.extra?.experiment_base, res?.architecture);
+      }
     } catch (e) {
       setError(e.message);
     } finally {
@@ -146,10 +174,15 @@ function AgentPlayground() {
               initialValues={{
                 architecture: 'baham',
                 budget_regime: 'balanced',
-                max_steps: 10,
-                model: 'llama-3.1-8b-instant',
-                allow_write: false,
-                verify_tests: false,
+                max_steps: 80,
+                orchestrator: 'langgraph',
+                model: 'llama3.2:1b',
+                allow_write: true,
+                verify_tests: true,
+                build_template: 'minimal_python',
+                app_name: 'app',
+                experiment: 'experiment',
+                success_checks_text: '',
                 allow_orders: false,
                 max_units: 1000,
               }}
@@ -160,11 +193,14 @@ function AgentPlayground() {
                   value={agentType}
                   onChange={(val) => {
                     setAgentType(val);
-                    form.setFieldsValue({ goal: '' });
+                    form.setFieldsValue({
+                      goal: '',
+                      experiment: 'experiment',
+                    });
                   }}
                   options={[
-                    { value: 'coding', label: 'Repository Coding Agent' },
-                    { value: 'forex', label: 'OANDA Forex Agent' },
+                    { value: 'coding', label: 'Application-Building Agent' },
+                    { value: 'forex', label: 'Forex Agent (MetaTrader 5)' },
                   ]}
                 />
               </Form.Item>
@@ -177,7 +213,7 @@ function AgentPlayground() {
                 <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>Quick Examples:</Text>
                 <Space wrap size={[4, 4]}>
                   {(agentType === 'coding' ? codingExamples : forexExamples).map((ex, idx) => (
-                    <Button key={idx} size="small" onClick={() => handleExampleSelect(ex.value)}>
+                    <Button key={idx} size="small" onClick={() => handleExampleSelect(ex)}>
                       {ex.label}
                     </Button>
                   ))}
@@ -204,27 +240,76 @@ function AgentPlayground() {
                 />
               </Form.Item>
 
-              <Form.Item label="Max Steps" name="max_steps">
-                <InputNumber min={1} max={20} style={{ width: '100%' }} />
+              <Form.Item
+                label="Step Horizon (Max Steps)"
+                name="max_steps"
+                tooltip="Long-horizon runs use more steps. Locally served models (e.g. Ollama) have no per-token API cost, so very long horizons up to 2000 steps are allowed."
+              >
+                <InputNumber min={1} max={2000} style={{ width: '100%' }} />
+              </Form.Item>
+
+              <Form.Item
+                label="Orchestrator"
+                name="orchestrator"
+                tooltip="LangGraph is the primary retrieve -> llm -> tool -> write-memory loop; legacy is a linear fallback."
+              >
+                <Select
+                  options={[
+                    { value: 'langgraph', label: 'LangGraph (state-machine loop)' },
+                    { value: 'legacy', label: 'Legacy (linear loop)' },
+                  ]}
+                />
               </Form.Item>
 
               <Form.Item label="LLM Model" name="model">
-                <Input placeholder="llama-3.1-8b-instant" />
+                <Input placeholder="llama3.2:1b" />
               </Form.Item>
 
               {agentType === 'coding' && (
                 <Card size="small" title="Coding Settings" style={{ marginBottom: 16, background: '#f8fafc' }}>
-                  <Form.Item name="allow_write" valuePropName="checked" label="Allow File Writes (edit_file / write_file)">
+                  <Form.Item
+                    name="build_template"
+                    label="Build Template (scaffold seeded into the workspace)"
+                    tooltip="App-building runs start from this scaffold in an isolated workspace under outputs/playground_builds. react_django is a working full-stack todo baseline; minimal_python is a bare Python package."
+                  >
+                    <Select
+                      options={buildTemplates.map((t) => ({
+                        value: t,
+                        label:
+                          t === 'react_django'
+                            ? 'react_django (React + Django + Docker full-stack)'
+                            : t === 'minimal_python'
+                            ? 'minimal_python (bare Python package)'
+                            : t,
+                      }))}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="app_name"
+                    label="App Name (workspace folder)"
+                    tooltip="The application is built at outputs/playground_builds/<app_name>."
+                  >
+                    <Input placeholder="mydailywork" />
+                  </Form.Item>
+                  <Form.Item name="allow_write" valuePropName="checked" label="Allow File Writes (build the app in an isolated workspace)">
                     <Switch />
                   </Form.Item>
-                  <Form.Item name="verify_tests" valuePropName="checked" label="Verify Unit Tests (run_tests)">
+                  <Form.Item name="verify_tests" valuePropName="checked" label="Verify Unit Tests (root tests/ via unittest — leave off for full-stack)">
                     <Switch />
+                  </Form.Item>
+                  <Divider style={{ margin: '12px 0' }} />
+                  <Form.Item
+                    name="success_checks_text"
+                    label="Success checks (optional, comma-separated)"
+                    tooltip="Substrings scored against the result. Providing these enables success scoring and delayed-recall measurement on the dashboard; leave blank to omit delayed recall."
+                  >
+                    <Input placeholder="e.g. backend, /api/todos, manage.py test" />
                   </Form.Item>
                 </Card>
               )}
 
               {agentType === 'forex' && (
-                <Card size="small" title="Forex Settings" style={{ marginBottom: 16, background: '#f8fafc' }}>
+                <Card size="small" title="Forex Settings (MetaTrader 5)" style={{ marginBottom: 16, background: '#f8fafc' }}>
                   <Form.Item name="allow_orders" valuePropName="checked" label="Allow Live Orders (Disable Dry-Run)">
                     <Switch />
                   </Form.Item>
@@ -233,6 +318,22 @@ function AgentPlayground() {
                   </Form.Item>
                 </Card>
               )}
+
+              <Card size="small" title="Experiment Recording (Results tab)" style={{ marginBottom: 16, background: '#f0f9ff' }}>
+                <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 12 }}>
+                  Every run is automatically saved on the Results tab as{' '}
+                  <Text code>playground_&#123;agent&#125;_&#123;name&#125;__&#123;architecture&#125;</Text>
+                  . Use the same experiment name for the same agent to compare
+                  architectures (BA-HAM, HiAgent, APC).
+                </Paragraph>
+                <Form.Item
+                  name="experiment"
+                  label="Experiment name"
+                  tooltip="Short name only (e.g. experiment, mydailywork). The agent type and memory architecture are added automatically when saved."
+                >
+                  <Input placeholder="experiment" />
+                </Form.Item>
+              </Card>
 
               <Button type="primary" htmlType="submit" size="large" block loading={running} icon={<ThunderboltOutlined />}>
                 {running ? 'Agent Executing...' : 'Initiate Agent Task'}
@@ -266,6 +367,24 @@ function AgentPlayground() {
 
           {result && (
             <>
+              {result.extra?.experiment && (
+                <Alert
+                  type="success"
+                  showIcon
+                  className="mb"
+                  message={`Saved: ${result.extra.agent_label || result.agent_type} · ${result.extra.experiment_name || result.extra.experiment_base} · ${result.extra.architecture_label || result.architecture?.toUpperCase()} (${result.extra.experiment_rows} run${result.extra.experiment_rows === 1 ? '' : 's'})`}
+                  description={`Stored as ${result.extra.experiment}. Open the Results tab to compare architectures.`}
+                />
+              )}
+              {result.extra && result.extra.recorded === false && result.extra.recording_error && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  className="mb"
+                  message="Run completed but was not saved as an experiment"
+                  description={`The agent finished successfully, but recording failed: ${result.extra.recording_error}. The run is still available in the run history.`}
+                />
+              )}
               <Card
                 title={
                   <Space>
@@ -291,6 +410,48 @@ function AgentPlayground() {
                   </Col>
                 </Row>
 
+                {result.long_horizon && (
+                  <>
+                    <Divider style={{ margin: '12px 0' }} orientation="left" plain>
+                      <Text type="secondary" style={{ fontSize: 12 }}>Long-Horizon Memory Telemetry</Text>
+                    </Divider>
+                    <Row gutter={[16, 16]}>
+                      <Col xs={12} sm={6}>
+                        <Statistic
+                          title="Horizon Utilization"
+                          value={pct(result.long_horizon.horizon_utilization)}
+                          suffix={<Text type="secondary" style={{ fontSize: 12 }}>of {result.long_horizon.max_steps}</Text>}
+                        />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic title="Retrieval Calls" value={result.long_horizon.retrieval_calls} formatter={num} />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic title="Unique Mem. Items" value={result.long_horizon.unique_memory_items_retrieved} formatter={num} />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic title="Mem. Reuse Ratio" value={pct(result.long_horizon.memory_reuse_ratio)} />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic title="Tokens / Step" value={result.long_horizon.mean_tokens_per_step} formatter={num} />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic title="Cost-Norm. Success" value={Number(result.long_horizon.cost_normalized_success).toFixed(6)} />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic title="Tool Calls" value={result.long_horizon.tool_calls} />
+                      </Col>
+                      <Col xs={12} sm={6}>
+                        <Statistic
+                          title="Terminated By"
+                          value={result.long_horizon.completed_via_finish ? 'FINISH' : 'HORIZON'}
+                          valueStyle={{ color: result.long_horizon.completed_via_finish ? '#16a34a' : '#d97706' }}
+                        />
+                      </Col>
+                    </Row>
+                  </>
+                )}
+
                 <Divider style={{ margin: '12px 0' }} />
 
                 <Title level={5}>Final Answer</Title>
@@ -315,6 +476,24 @@ function AgentPlayground() {
                         <ul style={{ margin: '4px 0 0 0', paddingLeft: 20 }}>
                           {result.extra.files_changed.map((f, i) => <li key={i}><Text code>{f}</Text></li>)}
                         </ul>
+                      </div>
+                    )}
+                    {result.extra.workspace && (
+                      <div style={{ marginTop: 12 }}>
+                        <Text strong>Built application location:</Text>
+                        <div style={{ background: '#f1f5f9', padding: 12, borderRadius: 8, marginTop: 4 }}>
+                          <Text code>{result.extra.workspace}</Text>
+                          <div style={{ marginTop: 8 }}>
+                            <Text type="secondary">Template: </Text>
+                            <Text code>{result.extra.build_template}</Text>
+                          </div>
+                          {result.extra.build_template === 'react_django' && (
+                            <Paragraph style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
+                              Run it with: <Text code>cd {result.extra.workspace} && docker compose up --build</Text>
+                              {' '}(backend on :8000, frontend on :5173).
+                            </Paragraph>
+                          )}
+                        </div>
                       </div>
                     )}
                   </>
@@ -370,176 +549,416 @@ function AgentPlayground() {
   );
 }
 
-function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [runs, setRuns] = useState([]);
-  const [evidenceMode, setEvidenceMode] = useState('real_world_empirical');
-  const [run, setRun] = useState(null);
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const [reproducing, setReproducing] = useState(null);
-  const [selectedArchitecture, setSelectedArchitecture] = useState('hiagent');
-  const [lastReproduction, setLastReproduction] = useState(null);
-  const [selectedCompareArchitectures, setSelectedCompareArchitectures] = useState(['hiagent', 'agentic_plan_caching', 'baham']);
-  const [comparing, setComparing] = useState(false);
-  const [lastComparison, setLastComparison] = useState(null);
+const EVIDENCE_SOURCES = [
+  {
+    value: 'forex',
+    label: 'Forex Agent (MetaTrader 5)',
+    blurb:
+      'Live tool-using agent that analyzes markets (prices, candles, RSI-14) and executes/manages trades on MetaTrader 5 through the bridge.',
+  },
+  {
+    value: 'coding',
+    label: 'App Build Agent',
+    blurb:
+      'Long-horizon agent that scaffolds and builds full applications in an isolated workspace, running tests and builds to verify the result.',
+  },
+];
 
-  useEffect(() => {
-    fetchJson('/api/runs')
-      .then((items) => {
-        setRuns(items);
-        const empirical = items.filter((r) => r.evidence_type === 'real_world_empirical');
-        const preferredEmpirical =
-          empirical.find((r) => r.name === 'empirical_repo20_groq_llama31_8b') ||
-          empirical[0];
-        const preferredSynthetic =
-          items.find((r) => r.name === 'paper_aligned_hiagent_apc_check') ||
-          items.find((r) => r.name === 'hiagent_plan_cache_check') ||
-          items.find((r) => r.name === 'publication_hybrid_external_ablations_seed10') ||
-          items.find((r) => r.name === 'publication_hybrid_external_seed10') ||
-          items.find((r) => r.name === 'correctness_long') ||
-          items[0];
-        setRun((preferredEmpirical || preferredSynthetic)?.name || null);
-      })
-      .catch((e) => setError(e.message));
+// Same three memory architectures as the Experiment tab; labels match the
+// dashboard aggregate names returned by /api/experiment-group/{base}.
+const BENCHMARK_ARCHITECTURES = [
+  { value: 'BA-HAM', label: 'BA-HAM (Budget-Aware Hierarchical)' },
+  { value: 'HiAgent', label: 'HiAgent (Subgoal-Centered Working)' },
+  { value: 'Agentic Plan Caching', label: 'Agentic Plan Caching (APC)' },
+];
+
+const ARCHITECTURE_KEY_TO_LABEL = {
+  baham: 'BA-HAM',
+  hiagent: 'HiAgent',
+  agentic_plan_caching: 'Agentic Plan Caching',
+};
+
+// Results page: concise per-agent, per-architecture summary. Pick an agent and
+// an architecture, then read the four headline metrics (task success, delayed
+// recall, robustness, token use) aggregated from the recorded experiment group.
+function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
+  const [source, setSource] = useState(agentTypeHint || 'coding');
+  const [groups, setGroups] = useState([]);
+  const [base, setBase] = useState(null);
+  const [data, setData] = useState(null);
+  const [arch, setArch] = useState('all');
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const appliedBaseHint = React.useRef(null);
+  const appliedArchHint = React.useRef(null);
+
+  const meta = EVIDENCE_SOURCES.find((s) => s.value === source);
+  const agentGroups = useMemo(
+    () => groups.filter((g) => (g.agent_type || 'coding') === source),
+    [groups, source]
+  );
+
+  const archLabel = useMemo(
+    () => ARCHITECTURE_KEY_TO_LABEL[archHint] || archHint || null,
+    [archHint]
+  );
+
+  const loadGroups = React.useCallback(() => {
+    setLoading(true);
+    fetchJson('/api/experiment-groups')
+      .then(setGroups)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    if (!run) return;
-    fetchJson(`/api/results/${run}`)
-      .then(setData)
-      .catch((e) => setError(e.message));
-  }, [run]);
+    loadGroups();
+  }, [loadGroups]);
 
-  const filteredRuns = useMemo(
-    () => runs.filter((r) => r.evidence_type === evidenceMode),
-    [runs, evidenceMode]
-  );
-
+  // Follow the agent that was just run, and refresh when a new run records.
   useEffect(() => {
-    if (!runs.length) return;
-    const current = runs.find((r) => r.name === run);
-    if (current?.evidence_type === evidenceMode) return;
-    const candidates = runs.filter((r) => r.evidence_type === evidenceMode);
-    const preferred =
-      candidates.find((r) => r.name === 'empirical_repo20_groq_llama31_8b') ||
-      candidates.find((r) => r.name === 'paper_aligned_hiagent_apc_check') ||
-      candidates.find((r) => r.name === 'hiagent_plan_cache_check') ||
-      candidates.find((r) => r.name === 'publication_hybrid_external_ablations_seed10') ||
-      candidates.find((r) => r.name === 'correctness_long') ||
-      candidates[0];
-    setRun(preferred?.name || null);
-  }, [evidenceMode, runs, run]);
+    if (agentTypeHint) setSource(agentTypeHint);
+  }, [agentTypeHint]);
+  useEffect(() => {
+    if (refreshToken) loadGroups();
+  }, [refreshToken, loadGroups]);
 
-  const taskRows = useMemo(() => data?.rows || [], [data]);
-
-
-  async function reproduceArchitecture(architecture = selectedArchitecture) {
-    setError(null);
-    setLastReproduction(null);
-    setReproducing(architecture);
-    try {
-      const result = await fetchJson(`/api/reproduce/${architecture}?seeds=1`, { method: 'POST' });
-      const refreshedRuns = await fetchJson('/api/runs');
-      setRuns(refreshedRuns);
-      setEvidenceMode('synthetic_pilot');
-      setLastReproduction(result);
-      setRun(result.run);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setReproducing(null);
+  // When a run records, jump to the experiment it was saved into (once it is
+  // present in the freshly loaded groups). Applied once per hint value so the
+  // user can still switch experiments manually afterwards.
+  useEffect(() => {
+    if (
+      baseHint &&
+      baseHint !== appliedBaseHint.current &&
+      agentGroups.some((g) => g.base === baseHint)
+    ) {
+      appliedBaseHint.current = baseHint;
+      setBase(baseHint);
     }
-  }
+  }, [baseHint, agentGroups]);
 
+  // After a run, select the architecture that was just used.
+  useEffect(() => {
+    if (
+      archLabel &&
+      archLabel !== appliedArchHint.current &&
+      BENCHMARK_ARCHITECTURES.some((a) => a.value === archLabel)
+    ) {
+      appliedArchHint.current = archLabel;
+      setArch(archLabel);
+    }
+  }, [archLabel]);
 
-  async function compareArchitectures() {
-    setError(null);
-    setLastComparison(null);
-    if (!selectedCompareArchitectures.length) {
-      setError('Select at least one architecture to compare.');
+  // Keep a valid experiment selected for the current agent (without clobbering
+  // a pending just-recorded hint).
+  useEffect(() => {
+    if (base && agentGroups.some((g) => g.base === base)) return;
+    if (baseHint && agentGroups.some((g) => g.base === baseHint)) return;
+    setBase(agentGroups[0]?.base || null);
+  }, [agentGroups, base, baseHint]);
+
+  // Load the aggregated results; refetch after each new recording too.
+  useEffect(() => {
+    if (!base) {
+      setData(null);
       return;
     }
-    setComparing(true);
-    try {
-      const query = selectedCompareArchitectures.join(',');
-      const result = await fetchJson(`/api/compare?architectures=${encodeURIComponent(query)}&seeds=1`, { method: 'POST' });
-      const refreshedRuns = await fetchJson('/api/runs');
-      setRuns(refreshedRuns);
-      setEvidenceMode('synthetic_pilot');
-      setLastComparison(result);
-      setRun(result.run);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setComparing(false);
+    fetchJson(`/api/experiment-group/${base}`)
+      .then(setData)
+      .catch((e) => setError(e.message));
+  }, [base, refreshToken]);
+
+  const byArch = useMemo(() => data?.by_architecture || [], [data]);
+  const byArchMap = useMemo(() => {
+    const m = {};
+    for (const row of byArch) m[row.architecture] = row;
+    return m;
+  }, [byArch]);
+  const recordedCount = useMemo(() => byArch.length, [byArch]);
+
+  // Always expose all three benchmark architectures; fill in recorded metrics
+  // where available so the selector and comparison table stay consistent.
+  const comparisonRows = useMemo(
+    () =>
+      BENCHMARK_ARCHITECTURES.map(({ value, label }) => {
+        const row = byArchMap[value];
+        if (row) return { ...row, label, recorded: true };
+        return {
+          architecture: value,
+          label,
+          recorded: false,
+          runs: 0,
+          mean_success: null,
+          mean_delayed_recall_success: null,
+          mean_robustness: null,
+          mean_cost: null,
+        };
+      }),
+    [byArchMap]
+  );
+
+  // Delayed recall is only meaningful when it was actually measured (coding runs
+  // with success checks). Track which architectures have measured rows.
+  const measuredByArch = useMemo(() => {
+    const m = {};
+    for (const r of data?.rows || []) {
+      if (Number(r.delayed_recall_measured) === 1) m[r.architecture] = true;
     }
-  }
+    return m;
+  }, [data]);
+  const anyMeasured = useMemo(
+    () => (data?.rows || []).some((r) => Number(r.delayed_recall_measured) === 1),
+    [data]
+  );
 
-  const evidenceMessage = data?.evidence_type === 'real_world_empirical'
-    ? {
-        type: 'success',
-        message: 'Real-world empirical proof run',
-        description: 'This view uses real model API calls, externally auditable source documents, raw prompt/response logs, a manifest, measured token usage where provided by the API, and fixed task files. Treat this as empirical evidence, while still noting the current sample size and repository-document scope.'
-      }
-    : {
-        type: 'info',
-        message: 'Synthetic pilot results — not real-world empirical proof',
-        description: 'This view uses deterministic prototype simulation. Keep it for debugging, ablations, and cheap sensitivity checks, but do not report these values as real-world empirical evidence.'
-      };
+  const selected = useMemo(
+    () => (arch === 'all' ? null : byArchMap[arch] || null),
+    [byArchMap, arch]
+  );
+  const selectedLabel = useMemo(
+    () => BENCHMARK_ARCHITECTURES.find((a) => a.value === arch)?.label || arch,
+    [arch]
+  );
 
-  const architectureColumns = [
-    { title: 'Architecture', dataIndex: 'architecture', render: (v) => <Tag color={architectureColor(v)}>{v}</Tag> },
-    { title: 'Runs', dataIndex: 'runs', align: 'right' },
-    { title: 'Success', dataIndex: 'mean_success', align: 'right', render: pct },
-    { title: 'Delayed Recall', dataIndex: 'mean_delayed_recall_success', align: 'right', render: pct },
-    { title: 'Mean Cost', dataIndex: 'mean_cost', align: 'right', render: num },
-    { title: 'Robustness', dataIndex: 'mean_robustness', align: 'right', render: pct },
-    { title: 'Cost-Normalized', dataIndex: 'mean_cost_normalized_success', align: 'right', render: (v) => Number(v).toFixed(6) },
+  const fmtPct = (v) => `${((Number(v) || 0) * 100).toFixed(1)}%`;
+  const fmtCell = (v, recorded) => (recorded && v != null ? fmtPct(v) : '—');
+  const recallCell = (row) =>
+    row.recorded && measuredByArch[row.architecture]
+      ? fmtPct(row.mean_delayed_recall_success)
+      : '—';
+
+  const columns = [
+    { title: 'Architecture', dataIndex: 'architecture', key: 'architecture' },
+    {
+      title: 'Runs',
+      dataIndex: 'runs',
+      key: 'runs',
+      width: 70,
+      render: (v, r) => (r.recorded ? v : '—'),
+    },
+    {
+      title: 'Task success',
+      key: 'success',
+      width: 130,
+      sorter: (a, b) => (a.mean_success || 0) - (b.mean_success || 0),
+      render: (_, r) => fmtCell(r.mean_success, r.recorded),
+    },
+    {
+      title: 'Delayed recall',
+      key: 'recall',
+      width: 140,
+      render: (_, r) => recallCell(r),
+    },
+    {
+      title: 'Robustness',
+      key: 'robustness',
+      width: 120,
+      sorter: (a, b) => (a.mean_robustness || 0) - (b.mean_robustness || 0),
+      render: (_, r) => fmtCell(r.mean_robustness, r.recorded),
+    },
+    {
+      title: 'Token use (mean)',
+      key: 'cost',
+      width: 150,
+      sorter: (a, b) => (a.mean_cost || 0) - (b.mean_cost || 0),
+      render: (_, r) => (r.recorded && r.mean_cost != null ? num(r.mean_cost) : '—'),
+    },
   ];
 
-  const runColumns = [
-    { title: 'Task', dataIndex: 'task_id', width: 250 },
-    { title: 'Architecture', dataIndex: 'architecture', render: (v) => <Tag color={architectureColor(v)}>{v}</Tag> },
-    { title: 'Budget', dataIndex: 'budget_regime', render: (v) => <Tag>{v}</Tag> },
-    { title: 'Stress', dataIndex: 'stress' },
-    { title: 'Steps', dataIndex: 'horizon_steps', align: 'right' },
-    { title: 'Recall Gap', dataIndex: 'delayed_recall_gap', align: 'right' },
-    { title: 'Success', dataIndex: 'success', align: 'right', render: pct },
-    { title: 'Delayed Recall', dataIndex: 'delayed_recall_success', align: 'right', render: pct },
-    { title: 'Cost', dataIndex: 'token_cost', align: 'right', render: num },
-    { title: 'CNS', dataIndex: 'cost_normalized_success', align: 'right', render: (v) => Number(v).toFixed(6) },
-  ];
+  return (
+    <>
+      {error && (
+        <Alert
+          type="error"
+          message="Results error"
+          description={error}
+          showIcon
+          closable
+          className="mb"
+          onClose={() => setError(null)}
+        />
+      )}
+      <Card className="mb">
+        <Space wrap align="center" size={[12, 8]}>
+          <Text type="secondary" strong>Agent:</Text>
+          <Select
+            size="small"
+            style={{ width: 220 }}
+            value={source}
+            onChange={setSource}
+            options={EVIDENCE_SOURCES.map((s) => ({ value: s.value, label: s.label }))}
+          />
+          <Text type="secondary" strong>Experiment:</Text>
+          <Select
+            size="small"
+            style={{ minWidth: 320 }}
+            value={base}
+            onChange={setBase}
+            placeholder="No experiments yet"
+            options={agentGroups.map((g) => ({
+              value: g.base,
+              label: `${g.agent_label || g.agent_type} · ${g.name || g.base} (${g.runs} arch · ${g.rows} runs)`,
+            }))}
+          />
+          <Text type="secondary" strong>Architecture type:</Text>
+          <Select
+            size="small"
+            style={{ minWidth: 280 }}
+            value={arch}
+            onChange={setArch}
+            disabled={!base}
+            options={[
+              {
+                value: 'all',
+                label: `All architectures — comparison (${recordedCount}/${BENCHMARK_ARCHITECTURES.length} recorded)`,
+              },
+              ...BENCHMARK_ARCHITECTURES.map((a) => ({
+                value: a.value,
+                label: byArchMap[a.value] ? a.label : `${a.label} (no runs yet)`,
+              })),
+            ]}
+          />
+          <Button size="small" icon={<HistoryOutlined />} onClick={loadGroups}>
+            Refresh
+          </Button>
+        </Space>
+        <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 13 }}>
+          {meta?.blurb}
+        </Paragraph>
+      </Card>
+
+      {!base && !loading ? (
+        <Card>
+          <Empty
+            description={
+              <span>
+                No <Text strong>{meta?.label}</Text> experiments recorded yet. Open the{' '}
+                <Text strong>Experiment</Text> tab and run the {meta?.label} — every run is
+                saved and summarized here.
+              </span>
+            }
+          />
+        </Card>
+      ) : arch === 'all' ? (
+        <Card
+          title={
+            <Space>
+              <Text strong>Architecture comparison</Text>
+              {data?.summary?.task_count ? (
+                <Tag color="blue">{data.summary.task_count} task{data.summary.task_count === 1 ? '' : 's'}</Tag>
+              ) : null}
+            </Space>
+          }
+        >
+          <Table
+            rowKey="architecture"
+            dataSource={comparisonRows}
+            columns={columns}
+            size="small"
+            pagination={false}
+            onRow={(r) => ({
+              onClick: () => setArch(r.architecture),
+              style: { cursor: 'pointer' },
+            })}
+          />
+          {!anyMeasured && (
+            <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
+              Delayed recall shows “—” when not measured. Add success checks to a coding run
+              to measure it. Click a row to view one architecture.
+            </Paragraph>
+          )}
+        </Card>
+      ) : selected ? (
+        <Card
+          title={
+            <Space>
+              <Text strong>{selectedLabel}</Text>
+              <Tag>{selected.runs} run{selected.runs === 1 ? '' : 's'}</Tag>
+            </Space>
+          }
+        >
+          <Row gutter={[16, 16]}>
+            <Col xs={12} md={6}>
+              <Statistic
+                title="Task success"
+                value={(Number(selected.mean_success) || 0) * 100}
+                precision={1}
+                suffix="%"
+                valueStyle={{ color: '#16a34a' }}
+              />
+            </Col>
+            <Col xs={12} md={6}>
+              <Statistic
+                title="Delayed recall"
+                value={
+                  measuredByArch[selected.architecture]
+                    ? (Number(selected.mean_delayed_recall_success) || 0) * 100
+                    : null
+                }
+                precision={1}
+                suffix={measuredByArch[selected.architecture] ? '%' : ''}
+                formatter={
+                  measuredByArch[selected.architecture]
+                    ? undefined
+                    : () => 'not measured'
+                }
+              />
+            </Col>
+            <Col xs={12} md={6}>
+              <Statistic
+                title="Robustness"
+                value={(Number(selected.mean_robustness) || 0) * 100}
+                precision={1}
+                suffix="%"
+              />
+            </Col>
+            <Col xs={12} md={6}>
+              <Statistic title="Token use (mean)" value={selected.mean_cost} formatter={num} />
+            </Col>
+          </Row>
+        </Card>
+      ) : (
+        <Card title={selectedLabel}>
+          <Empty
+            description={
+              <span>
+                No <Text strong>{selectedLabel}</Text> runs recorded in this experiment yet.
+                Open the <Text strong>Experiment</Text> tab, pick this architecture, and run
+                the same goal to add it to the comparison.
+              </span>
+            }
+          />
+        </Card>
+      )}
+    </>
+  );
+}
+
+function App() {
+  const [activeTab, setActiveTab] = useState('playground');
+  const [resultsAgent, setResultsAgent] = useState('coding');
+  const [resultsBase, setResultsBase] = useState(null);
+  const [resultsArch, setResultsArch] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  // After an Experiment-tab run is recorded, jump to the Results tab, select
+  // the agent, experiment, and architecture that were just run, and refresh.
+  const handleRecorded = (agentType, base, architecture) => {
+    if (agentType) setResultsAgent(agentType);
+    if (base) setResultsBase(base);
+    if (architecture) setResultsArch(architecture);
+    setRefreshToken((n) => n + 1);
+    setActiveTab('dashboard');
+  };
 
   return (
     <ConfigProvider theme={{ algorithm: theme.defaultAlgorithm, token: { colorPrimary: '#1d4ed8', borderRadius: 12 } }}>
       <Layout className="page">
         <Header className="header">
           <div>
-            <Title level={3} className="headerTitle"><DashboardOutlined /> BA-HAM Results Dashboard & Playground</Title>
-            <Text className="headerText">SOTA vs. BA-HAM Benchmark: Evaluating SOTA Baselines (HiAgent, Agentic Plan Caching) against BA-HAM</Text>
+            <Title level={3} className="headerTitle"><DashboardOutlined /> Budget-Aware Hierarchical Agent Memory (BA-HAM)</Title>
+            <Text className="headerText">Does budget-aware hierarchical memory improve the quality–cost trade-off of long-horizon agents versus HiAgent and Agentic Plan Caching?</Text>
           </div>
-          {activeTab === 'dashboard' && (
-            <Space>
-              <Select
-                style={{ width: 250 }}
-                value={evidenceMode}
-                onChange={setEvidenceMode}
-                options={[
-                  { value: 'real_world_empirical', label: 'Real-world empirical proof' },
-                  { value: 'synthetic_pilot', label: 'Synthetic piloting' },
-                ]}
-                placeholder="Select evidence type"
-              />
-              <Select
-                className="runSelect"
-                value={run}
-                onChange={setRun}
-                options={filteredRuns.map((r) => ({ value: r.name, label: `${r.name} (${r.rows} rows)` }))}
-                placeholder="Select experiment run"
-              />
-            </Space>
-          )}
         </Header>
         <Content className="content">
           <Tabs
@@ -547,182 +966,31 @@ function App() {
             onChange={setActiveTab}
             items={[
               {
-                key: 'dashboard',
-                label: (
-                  <span>
-                    <DashboardOutlined />
-                    Dashboard
-                  </span>
-                ),
-                children: (
-                  <>
-                    {error && <Alert type="error" message="Dashboard error" description={error} showIcon className="mb" />}
-                    {data && (
-                      <>
-                        <Row gutter={[16, 16]} className="mb">
-                          <Col xs={24} sm={12} lg={6}>
-                            <Card><Statistic title="Experiment Rows" value={data.summary.row_count} prefix={<ExperimentOutlined />} /></Card>
-                          </Col>
-                          <Col xs={24} sm={12} lg={6}>
-                            <Card><Statistic title="Max Horizon Steps" value={data.summary.max_horizon_steps} prefix={<FieldTimeOutlined />} /></Card>
-                          </Col>
-                          <Col xs={24} sm={12} lg={6}>
-                            <Card><Statistic title="Mean Success" value={data.summary.mean_success * 100} precision={1} suffix="%" /></Card>
-                          </Col>
-                          <Col xs={24} sm={12} lg={6}>
-                            <Card><Statistic title="Delayed Recall" value={data.summary.mean_delayed_recall_success * 100} precision={1} suffix="%" prefix={<SafetyCertificateOutlined />} /></Card>
-                          </Col>
-                        </Row>
-
-                        <Alert
-                          type={evidenceMessage.type}
-                          showIcon
-                          className="mb"
-                          message={evidenceMessage.message}
-                          description={evidenceMessage.description}
-                        />
-
-                        <Row gutter={[16, 16]} className="mb">
-                          <Col xs={24} lg={12}>
-                            <Card title="Reproduce one architecture">
-                              <Paragraph type="secondary">
-                                Choose one architecture and run an isolated reproduction.
-                              </Paragraph>
-                              <Space wrap>
-                                <Select
-                                  style={{ width: 280 }}
-                                  value={selectedArchitecture}
-                                  onChange={setSelectedArchitecture}
-                                  options={[
-                                    { value: 'hiagent', label: 'HiAgent' },
-                                    { value: 'agentic_plan_caching', label: 'Agentic Plan Caching' },
-                                    { value: 'baham', label: 'BA-HAM' },
-                                  ]}
-                                />
-                                <Button type="primary" loading={Boolean(reproducing)} onClick={() => reproduceArchitecture()}>
-                                  Reproduce selected
-                                </Button>
-                              </Space>
-                              {lastReproduction && (
-                                <Alert
-                                  type="success"
-                                  showIcon
-                                  className="mt"
-                                  message={`Reproduced ${lastReproduction.architecture}`}
-                                  description={`Run ${lastReproduction.run}: ${lastReproduction.rows} rows. Mean success ${pct(lastReproduction.summary.mean_success)}, delayed recall ${pct(lastReproduction.summary.mean_delayed_recall_success)}, mean cost ${num(lastReproduction.summary.mean_cost)}, cost-normalized success ${Number(lastReproduction.summary.mean_cost_normalized_success).toFixed(6)}.`}
-                                />
-                              )}
-                            </Card>
-                          </Col>
-                          <Col xs={24} lg={12}>
-                            <Card title="Compare selected architectures">
-                              <Paragraph type="secondary">
-                                Select HiAgent, Agentic Plan Caching, and/or BA-HAM, then run them side-by-side on the same tasks and budgets.
-                              </Paragraph>
-                              <Space wrap>
-                                <Select
-                                  mode="multiple"
-                                  style={{ minWidth: 360 }}
-                                  value={selectedCompareArchitectures}
-                                  onChange={setSelectedCompareArchitectures}
-                                  options={[
-                                    { value: 'hiagent', label: 'HiAgent' },
-                                    { value: 'agentic_plan_caching', label: 'Agentic Plan Caching' },
-                                    { value: 'baham', label: 'BA-HAM' },
-                                  ]}
-                                />
-                                <Button type="primary" loading={comparing} onClick={compareArchitectures}>
-                                  Compare selected
-                                </Button>
-                              </Space>
-                              {lastComparison && (
-                                <Alert
-                                  type="success"
-                                  showIcon
-                                  className="mt"
-                                  message={`Compared ${lastComparison.architectures.join(' vs ')}`}
-                                  description={`Run ${lastComparison.run}: ${lastComparison.rows} rows. The charts and tables below now show the selected architectures side-by-side.`}
-                                />
-                              )}
-                            </Card>
-                          </Col>
-                        </Row>
-
-                        <Row gutter={[16, 16]} className="mb">
-                          <Col xs={24} xl={12}>
-                            <Card title="Quality-Cost Tradeoff by Architecture">
-                              <ResponsiveContainer width="100%" height={320}>
-                                <BarChart data={data.by_architecture}>
-                                  <CartesianGrid strokeDasharray="3 3" />
-                                  <XAxis dataKey="architecture" angle={-20} textAnchor="end" height={80} />
-                                  <YAxis />
-                                  <Tooltip />
-                                  <Legend />
-                                  <Bar dataKey="mean_success" name="Success" fill="#2563eb" />
-                                  <Bar dataKey="mean_cost_normalized_success" name="Cost-Normalized Success" fill="#16a34a" />
-                                </BarChart>
-                              </ResponsiveContainer>
-                            </Card>
-                          </Col>
-                          <Col xs={24} xl={12}>
-                            <Card title={data.evidence_type === 'real_world_empirical' ? 'Delayed Recall by Architecture' : 'Long-Horizon Delayed Recall'}>
-                              <Paragraph type="secondary">
-                                {data.evidence_type === 'real_world_empirical'
-                                  ? 'Real-world empirical tasks measure whether the delayed target fact was recovered from source documents; these runs are not long-horizon simulations.'
-                                  : 'Synthetic pilot tasks include long-horizon stress scenarios for delayed recall under memory pressure.'}
-                              </Paragraph>
-                              <ResponsiveContainer width="100%" height={300}>
-                                <LineChart data={data.evidence_type === 'real_world_empirical' ? data.by_architecture : data.long_horizon_by_architecture}>
-                                  <CartesianGrid strokeDasharray="3 3" />
-                                  <XAxis dataKey="architecture" angle={-20} textAnchor="end" height={80} />
-                                  <YAxis domain={[0, 1]} />
-                                  <Tooltip formatter={(v) => pct(v)} />
-                                  <Legend />
-                                  <Line type="monotone" dataKey="mean_delayed_recall_success" name="Delayed Recall" stroke="#7c3aed" strokeWidth={3} />
-                                  <Line type="monotone" dataKey="mean_success" name="Success" stroke="#0f766e" strokeWidth={3} />
-                                </LineChart>
-                              </ResponsiveContainer>
-                            </Card>
-                          </Col>
-                        </Row>
-
-                        <Card title="Architecture Summary" className="mb">
-                          <Table
-                            rowKey="architecture"
-                            dataSource={data.by_architecture}
-                            columns={architectureColumns}
-                            pagination={false}
-                            size="middle"
-                          />
-                        </Card>
-
-                        <Card title="Run-Level Results">
-                          <Paragraph type="secondary">
-                            Filter/sort this table for Chapter Five evidence tables comparing SOTA baselines (HiAgent, Agentic Plan Caching) against BA-HAM. Synthetic pilot runs include budget regimes and stress conditions; real-world empirical runs include real model outputs and raw logs.
-                          </Paragraph>
-                          <Table
-                            rowKey={(r) => `${r.task_id}-${r.budget_regime}-${r.architecture}`}
-                            dataSource={taskRows}
-                            columns={runColumns}
-                            pagination={{ pageSize: 12 }}
-                            scroll={{ x: 1300 }}
-                            size="small"
-                          />
-                        </Card>
-                      </>
-                    )}
-                  </>
-                )
-              },
-              {
                 key: 'playground',
                 label: (
                   <span>
                     <PlayCircleOutlined />
-                    Agent Playground
+                    Experiment
                   </span>
                 ),
-                children: <AgentPlayground />
+                children: <AgentPlayground onRecorded={handleRecorded} />,
+              },
+              {
+                key: 'dashboard',
+                label: (
+                  <span>
+                    <DashboardOutlined />
+                    Results
+                  </span>
+                ),
+                children: (
+                  <AgentEvidence
+                    agentTypeHint={resultsAgent}
+                    baseHint={resultsBase}
+                    archHint={resultsArch}
+                    refreshToken={refreshToken}
+                  />
+                ),
               }
             ]}
           />

@@ -9,6 +9,7 @@ from pathlib import Path
 from ..config import PROJECT_ROOT, agent_model
 from ..models import Architecture, BudgetRegime
 from .base import AgentRunResult, RealMemoryAgent
+from .build_workspace import prepare_build_workspace
 from .coding import CodingTask, coding_tools, default_coding_goals, load_coding_tasks
 from .coding_prompt import CODING_SYSTEM_PROMPT
 
@@ -76,7 +77,8 @@ class CodingAgent(RealMemoryAgent):
         architecture: Architecture | str = Architecture.BAHAM,
         budget_regime: BudgetRegime | str = BudgetRegime.BALANCED,
         model: str | None = None,
-        max_steps: int = 15,
+        max_steps: int = 80,
+        orchestrator: str = "langgraph",
     ):
         super().__init__(
             goal,
@@ -93,9 +95,10 @@ class CodingAgent(RealMemoryAgent):
         self.verify_tests = verify_tests
         self.allow_write = allow_write
         self._workspace = workspace
+        self.orchestrator = orchestrator
 
     def run_coding(self) -> CodingAgentResult:
-        base = super().run("coding")
+        base = super().run("coding", orchestrator=self.orchestrator)
         score, passed, total = _score_answer(base.final_answer, self.success_checks)
         tests_passed: bool | None = None
         if self.verify_tests and base.final_answer:
@@ -117,6 +120,7 @@ class CodingAgent(RealMemoryAgent):
             final_answer=base.final_answer,
             steps=base.steps,
             token_cost=base.token_cost,
+            run_id=base.run_id,
             logs=base.logs,
             task_id=self.task_id,
             score=round(score, 4),
@@ -138,7 +142,8 @@ def run_coding_agent(
     architecture: Architecture | str = Architecture.BAHAM,
     budget_regime: BudgetRegime | str = BudgetRegime.BALANCED,
     model: str | None = None,
-    max_steps: int = 15,
+    max_steps: int = 80,
+    orchestrator: str = "langgraph",
     out_dir: Path | None = None,
 ) -> CodingAgentResult:
     ws = (workspace or PROJECT_ROOT).resolve()
@@ -153,6 +158,7 @@ def run_coding_agent(
         budget_regime=budget_regime,
         model=model,
         max_steps=max_steps,
+        orchestrator=orchestrator,
     )
     result = agent.run_coding()
     if out_dir:
@@ -184,11 +190,16 @@ def run_coding_tasks_file(
     if limit:
         tasks = tasks[:limit]
     out_dir.mkdir(parents=True, exist_ok=True)
+    ws_root = (out_dir / "workspaces").resolve()
     results: list[CodingAgentResult] = []
     for task in tasks:
+        # Build tasks write files; always run them in an isolated workspace so
+        # the agent never mutates the project repository.
+        workspace = prepare_build_workspace(task, ws_root)
         results.append(
             run_coding_task(
                 task,
+                workspace=workspace,
                 out_dir=out_dir,
                 architecture=architecture,
                 model=model,
@@ -217,16 +228,26 @@ def run_coding_benchmark(
     goals: list[str] | None = None,
     out_dir: Path,
     architecture: Architecture | str = Architecture.BAHAM,
-    max_steps: int = 12,
+    max_steps: int = 80,
     model: str | None = None,
 ) -> list[CodingAgentResult]:
     out_dir.mkdir(parents=True, exist_ok=True)
+    ws_root = (out_dir / "workspaces").resolve()
     results: list[CodingAgentResult] = []
     for i, goal in enumerate(goals or default_coding_goals(), 1):
+        task_id = f"bench_{i:03d}"
+        # Default benchmark goals are build tasks; run each in an isolated,
+        # writable workspace instead of mutating the project repository.
+        bench_task = CodingTask(
+            task_id=task_id, goal=goal, success_checks=[], allow_write=True
+        )
+        workspace = prepare_build_workspace(bench_task, ws_root)
         results.append(
             run_coding_agent(
                 goal,
-                task_id=f"bench_{i:03d}",
+                task_id=task_id,
+                allow_write=True,
+                workspace=workspace,
                 max_steps=max_steps,
                 architecture=architecture,
                 model=model,

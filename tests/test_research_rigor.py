@@ -1,17 +1,21 @@
+import ast
+import importlib
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from baham.budgets import get_budget
 from baham.empirical import EmpiricalTask, build_context
-from baham.evaluation import run_experiment
+from baham.memory_controller import (
+    FORBIDDEN_FRAMEWORK_IMPORTS,
+    MEMORY_CONTROL_LAYER,
+    MemoryController,
+)
 from baham.models import Architecture, BudgetRegime, Task, TaskStep
 from baham.agent import SimulatedAgent
-from baham.web.app import reproduce_architecture, compare_architectures
 
 
-class ResearchRigorTest(unittest.TestCase):
-    def test_hidden_required_fact_marker_is_not_written_to_memory_or_logs(self):
+class MemoryPolicyTest(unittest.TestCase):
+    def test_hidden_required_fact_marker_is_not_written_to_memory(self):
         task = Task(
             id="oracle_leak_guard",
             task_type="unit",
@@ -24,11 +28,10 @@ class ResearchRigorTest(unittest.TestCase):
         agent = SimulatedAgent(
             Architecture.BAHAM, BudgetRegime.BALANCED, get_budget(BudgetRegime.BALANCED)
         )
-        result = agent.run(task)
+        step = task.steps[0]
+        agent.write(task, 1, step.observation(), step.need)
         memory_text = "\n".join(item.content for item in agent.memory.all_items())
-        log_text = "\n".join(row.output for row in result.logs)
         self.assertNotIn("Required facts:", memory_text)
-        self.assertNotIn("Required facts:", log_text)
         self.assertIn("Evidence observed:", memory_text)
 
     def test_empirical_baham_context_does_not_use_hidden_expected_facts(self):
@@ -50,7 +53,7 @@ class ResearchRigorTest(unittest.TestCase):
         self.assertNotIn("SECRET_DELAYED_FACT_NOT_IN_SOURCE", context)
         self.assertIn("observable source evidence", context)
 
-    def test_no_memory_has_zero_final_recall(self):
+    def test_no_memory_retrieves_nothing(self):
         task = Task(
             id="no_memory_guard",
             task_type="unit",
@@ -60,20 +63,13 @@ class ResearchRigorTest(unittest.TestCase):
             steps=[TaskStep("observe early fact", ["early remembered fact"])],
             final_required=["early remembered fact"],
         )
-        result = SimulatedAgent(
+        agent = SimulatedAgent(
             Architecture.NO_MEMORY, BudgetRegime.STRICT, get_budget(BudgetRegime.STRICT)
-        ).run(task)
-        self.assertEqual(result.success, 0.0)
-        self.assertEqual(result.delayed_recall_success, 0.0)
-
-    def test_publication_outputs_include_reproducibility_and_paired_effects(self):
-        with TemporaryDirectory() as d:
-            out = Path(d)
-            run_experiment(out, seeds=2)
-            self.assertTrue((out / "methods_manifest.json").exists())
-            paired = out / "paired_effects.csv"
-            self.assertTrue(paired.exists())
-            self.assertIn("cohens_dz_success", paired.read_text(encoding="utf-8"))
+        )
+        step = task.steps[0]
+        agent.write(task, 1, step.observation(), step.need)
+        retrieved = agent.retrieve(task.query_for_final())
+        self.assertEqual(retrieved, [])
 
     def test_hiagent_uses_subgoal_working_memory_chunks(self):
         task = Task(
@@ -101,21 +97,14 @@ class ResearchRigorTest(unittest.TestCase):
             BudgetRegime.BALANCED,
             get_budget(BudgetRegime.BALANCED),
         )
-        agent.run(task)
+        for idx, step in enumerate(task.steps, 1):
+            agent.write(task, idx, step.observation(), step.need)
         kinds = [item.metadata.get("kind") for item in agent.memory.all_items()]
         self.assertIn("hiagent_working_chunk", kinds)
         self.assertIn("hiagent_completed_subgoal", kinds)
-        self.assertTrue(
-            all(
-                item.metadata.get("subgoal")
-                for item in agent.memory.all_items()
-                if str(item.metadata.get("kind", "")).startswith("hiagent_")
-            )
-        )
+        self.assertIn("hiagent_action_observation_pair", kinds)
 
-    def test_agentic_plan_caching_uses_structured_templates_keywords_and_adaptation(
-        self,
-    ):
+    def test_agentic_plan_caching_uses_structured_templates(self):
         task = Task(
             id="apc_alignment_guard",
             task_type="workflow",
@@ -141,49 +130,514 @@ class ResearchRigorTest(unittest.TestCase):
             BudgetRegime.BALANCED,
             get_budget(BudgetRegime.BALANCED),
         )
-        agent.run(task)
+        for idx, step in enumerate(task.steps, 1):
+            agent.write(task, idx, step.observation(), step.need)
         templates = [
             item
             for item in agent.memory.plan_cache
             if item.metadata.get("kind") == "apc_plan_template"
         ]
-        self.assertTrue(templates)
-        self.assertTrue(all(item.metadata.get("keywords") for item in templates))
+        self.assertEqual(len(templates), 1)
         retrieved = agent.memory.retrieve_agentic_plan_cache(
             task.query_for_final(), get_budget(BudgetRegime.BALANCED)
         )
         self.assertTrue(retrieved)
-        self.assertTrue(
-            all(item.metadata.get("kind") == "apc_adapted_plan" for item in retrieved)
+
+    def test_benchmark_architectures_use_isolated_memory_stores(self):
+        task = Task(
+            id="architecture_isolation_guard",
+            task_type="planning",
+            horizon="medium",
+            stress="clean",
+            description="Verify HiAgent, APC, and BA-HAM do not share memory artifacts.",
+            steps=[
+                TaskStep(
+                    "collect first evidence",
+                    ["alpha fact"],
+                    observable_text="collect first evidence. Evidence observed: alpha fact.",
+                ),
+                TaskStep(
+                    "collect second evidence",
+                    ["beta fact"],
+                    observable_text="collect second evidence. Evidence observed: beta fact.",
+                ),
+            ],
+            final_required=["alpha fact", "beta fact"],
         )
+        budget = get_budget(BudgetRegime.BALANCED)
+        hi = SimulatedAgent(Architecture.HIAGENT, BudgetRegime.BALANCED, budget)
+        apc = SimulatedAgent(
+            Architecture.AGENTIC_PLAN_CACHING, BudgetRegime.BALANCED, budget
+        )
+        baham = SimulatedAgent(Architecture.BAHAM, BudgetRegime.BALANCED, budget)
+        for idx, step in enumerate(task.steps, 1):
+            hi.write(task, idx, step.observation(), step.need)
+            apc.write(task, idx, step.observation(), step.need)
+            baham.write(task, idx, step.observation(), step.need)
 
-    def test_ui_reproduction_api_runs_each_selected_architecture_separately(self):
-        for architecture, label in [
-            ("hiagent", "HiAgent"),
-            ("agentic_plan_caching", "Agentic Plan Caching"),
-            ("baham", "BA-HAM"),
-        ]:
-            result = reproduce_architecture(architecture, seeds=1)
-            self.assertEqual(result["architecture"], label)
-            self.assertTrue(result["run"].startswith(f"reproduce_{architecture}_seed1"))
-            self.assertGreater(result["rows"], 0)
+        def kinds(agent: SimulatedAgent) -> set[str | None]:
+            return {item.metadata.get("kind") for item in agent.memory.all_items()}
 
-    def test_ui_compare_api_runs_selected_architectures_together(self):
-        result = compare_architectures("hiagent,agentic_plan_caching,baham", seeds=1)
+        hi_kinds = kinds(hi)
+        apc_kinds = kinds(apc)
+        baham_kinds = kinds(baham)
+
+        self.assertEqual(hi.memory.architecture, Architecture.HIAGENT)
+        self.assertEqual(apc.memory.architecture, Architecture.AGENTIC_PLAN_CACHING)
+        self.assertEqual(baham.memory.architecture, Architecture.BAHAM)
+        self.assertIn("hiagent_working_chunk", hi_kinds)
+        self.assertIn("apc_plan_template", apc_kinds)
+        self.assertIn("baham_fact_index", baham_kinds)
+
+    def test_apc_does_not_cache_templates_before_execution_completes(self):
+        task = Task(
+            id="apc_cache_timing_guard",
+            task_type="workflow",
+            horizon="medium",
+            stress="clean",
+            description="Reuse workflow after completion.",
+            steps=[
+                TaskStep(
+                    "plan the workflow",
+                    ["first constraint"],
+                    observable_text="plan the workflow. Evidence observed: first constraint.",
+                ),
+                TaskStep(
+                    "finish the workflow",
+                    ["second constraint"],
+                    observable_text="finish the workflow. Evidence observed: second constraint.",
+                ),
+            ],
+            final_required=["first constraint", "second constraint"],
+        )
+        agent = SimulatedAgent(
+            Architecture.AGENTIC_PLAN_CACHING,
+            BudgetRegime.BALANCED,
+            get_budget(BudgetRegime.BALANCED),
+        )
+        first_step = task.steps[0]
+        agent._retrieve(f"{task.description} {first_step.need}")
+        agent._write_apc_memory(task, 1, first_step.observation(), first_step.need)
+        self.assertEqual(agent.memory.plan_cache, [])
+
+
+class MemoryControllerSeamTest(unittest.TestCase):
+    """The BA-HAM memory policy must stay framework-agnostic and portable."""
+
+    def test_simulated_agent_satisfies_memory_controller(self):
+        agent = SimulatedAgent(
+            Architecture.BAHAM, BudgetRegime.BALANCED, get_budget(BudgetRegime.BALANCED)
+        )
+        self.assertIsInstance(agent, MemoryController)
+
+    def test_public_seam_matches_private_policy(self):
+        task = Task(
+            id="seam_guard",
+            task_type="workflow",
+            horizon="short",
+            stress="clean",
+            description="Recover alpha fact for the final deliverable.",
+            steps=[
+                TaskStep(
+                    "observe alpha",
+                    ["alpha fact"],
+                    observable_text="observe alpha. Evidence observed: alpha fact.",
+                )
+            ],
+            final_required=["alpha fact"],
+        )
+        budget = get_budget(BudgetRegime.BALANCED)
+        agent = SimulatedAgent(Architecture.BAHAM, BudgetRegime.BALANCED, budget)
+        agent.write(task, 1, task.steps[0].observation(), task.steps[0].need)
+        via_public = agent.retrieve(task.query_for_final())
+        via_private = agent._retrieve(task.query_for_final())
+        self.assertEqual([i.id for i in via_public], [i.id for i in via_private])
+
+    def test_real_agent_controller_is_memory_controller(self):
+        from baham.agents.base import RealMemoryAgent
+        from baham.agents.coding import coding_tools
+        from baham.config import PROJECT_ROOT
+
+        agent = RealMemoryAgent(
+            "seam check",
+            coding_tools(PROJECT_ROOT),
+            architecture=Architecture.BAHAM,
+            max_steps=2,
+            workspace=PROJECT_ROOT,
+        )
+        self.assertIsInstance(agent._controller, MemoryController)
+
+    def test_memory_control_layer_has_no_framework_imports(self):
+        offenders: list[str] = []
+        for module_name in MEMORY_CONTROL_LAYER:
+            module = importlib.import_module(module_name)
+            source_file = getattr(module, "__file__", None)
+            self.assertIsNotNone(source_file, f"no source for {module_name}")
+            tree = ast.parse(Path(source_file).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                roots: list[str] = []
+                if isinstance(node, ast.Import):
+                    roots = [alias.name.split(".")[0] for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    roots = [node.module.split(".")[0]]
+                for root in roots:
+                    if root in FORBIDDEN_FRAMEWORK_IMPORTS:
+                        offenders.append(f"{module_name} imports {root}")
         self.assertEqual(
-            result["architectures"], ["HiAgent", "Agentic Plan Caching", "BA-HAM"]
+            offenders,
+            [],
+            f"memory-control layer must not depend on orchestration frameworks: {offenders}",
         )
-        self.assertTrue(
-            result["run"].startswith(
-                "compare_hiagent_vs_agentic_plan_caching_vs_baham_seed1"
-            )
-        )
-        self.assertGreater(result["rows"], 0)
 
-    def test_invalid_seed_count_is_rejected(self):
-        with TemporaryDirectory() as d:
-            with self.assertRaises(ValueError):
-                run_experiment(Path(d), seeds=0)
+
+class AgentRunEndpointTest(unittest.TestCase):
+    """Long-horizon alignment checks for the /api/agent/run endpoint."""
+
+    def _client(self):
+        from fastapi.testclient import TestClient
+        from baham.web.app import app
+
+        return TestClient(app)
+
+    def _fake_chat(self, messages, model=None, temperature=0, timeout=120):
+        return {
+            "content": '{"thought":"done","action":"finish","args":{},"final_answer":"endpoint ok"}',
+            "usage": {"total_tokens": 12},
+            "latency_ms": 1,
+        }
+
+    def test_step_horizon_allows_long_horizon(self):
+        from baham.web.app import AgentRunRequest, MAX_AGENT_STEPS
+
+        req = AgentRunRequest(agent_type="coding", goal="g", max_steps=120)
+        self.assertEqual(req.max_steps, 120)
+        self.assertGreaterEqual(MAX_AGENT_STEPS, 120)
+
+    def test_invalid_orchestrator_rejected(self):
+        from baham.web.app import AgentRunRequest
+
+        with self.assertRaises(Exception):
+            AgentRunRequest(agent_type="coding", goal="g", orchestrator="magic")
+
+    def test_run_reports_long_horizon_telemetry(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import baham.web.app as webapp
+
+        client = self._client()
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(webapp, "OUTPUTS_DIR", Path(tmp)),
+                patch.object(webapp, "PLAYGROUND_BUILDS_DIR", Path(tmp) / "builds"),
+                patch("baham.agents.base.call_chat", side_effect=self._fake_chat),
+            ):
+                resp = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "coding",
+                        "goal": "build a todo cli app",
+                        "architecture": "baham",
+                        "budget_regime": "balanced",
+                        "max_steps": 80,
+                        "allow_write": True,
+                        "orchestrator": "legacy",
+                    },
+                )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertIn("long_horizon", body)
+        self.assertEqual(body["long_horizon"]["max_steps"], 80)
+
+    def test_invalid_build_template_rejected(self):
+        from baham.web.app import AgentRunRequest
+
+        with self.assertRaises(Exception):
+            AgentRunRequest(
+                agent_type="coding", goal="g", build_template="does_not_exist"
+            )
+
+    def test_defaults_expose_build_templates(self):
+        client = self._client()
+        resp = client.get("/api/agent/defaults")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertIn("build_templates", body)
+        self.assertIn("react_django", body["build_templates"])
+        self.assertIn("minimal_python", body["build_templates"])
+
+    def test_playground_run_records_experiment(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import baham.web.app as webapp
+
+        client = self._client()
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = Path(tmp)
+            with (
+                patch.object(webapp, "OUTPUTS_DIR", outputs),
+                patch("baham.agents.base.call_chat", side_effect=self._fake_chat),
+            ):
+                resp = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "coding",
+                        "goal": "build a todo cli",
+                        "architecture": "baham",
+                        "max_steps": 5,
+                        "allow_write": False,
+                        "orchestrator": "legacy",
+                        "record": True,
+                        "experiment": "unit_exp",
+                    },
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                extra = resp.json()["extra"]
+                # Each architecture is recorded into its own experiment run.
+                self.assertEqual(
+                    extra["experiment"], "playground_coding_unit_exp__baham"
+                )
+                self.assertEqual(extra["experiment_base"], "playground_coding_unit_exp")
+                self.assertEqual(extra["experiment_name"], "unit_exp")
+                self.assertEqual(extra["agent_type"], "coding")
+                self.assertEqual(extra["agent_label"], "App Build Agent")
+                self.assertEqual(extra["architecture"], "baham")
+                self.assertEqual(extra["experiment_rows"], 1)
+                run_dir = outputs / "playground_coding_unit_exp__baham"
+                self.assertTrue((run_dir / "summary.csv").is_file())
+                manifest = json.loads((run_dir / "manifest.json").read_text())
+                self.assertEqual(manifest["kind"], "playground_experiment")
+                self.assertEqual(
+                    manifest["experiment_base"], "playground_coding_unit_exp"
+                )
+                self.assertEqual(manifest["experiment_name"], "unit_exp")
+                self.assertEqual(manifest["agent_type"], "coding")
+                self.assertEqual(manifest["agent_label"], "App Build Agent")
+                self.assertEqual(manifest["architecture"], "baham")
+                self.assertEqual(manifest["architecture_label"], "BA-HAM")
+                self.assertEqual(
+                    webapp._run_evidence_type("playground_coding_unit_exp__baham"),
+                    "playground_experiment",
+                )
+
+                # A second architecture goes into its OWN separate experiment.
+                resp2 = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "coding",
+                        "goal": "build a todo cli",
+                        "architecture": "hiagent",
+                        "max_steps": 5,
+                        "allow_write": False,
+                        "orchestrator": "legacy",
+                        "record": True,
+                        "experiment": "unit_exp",
+                    },
+                )
+                self.assertEqual(resp2.status_code, 200, resp2.text)
+                extra2 = resp2.json()["extra"]
+                self.assertEqual(
+                    extra2["experiment"], "playground_coding_unit_exp__hiagent"
+                )
+                self.assertEqual(extra2["experiment_rows"], 1)
+                self.assertTrue(
+                    (outputs / "playground_coding_unit_exp__hiagent").is_dir()
+                )
+
+                # The two per-architecture runs form one comparable group.
+                groups = client.get("/api/experiment-groups").json()
+                grp = next(
+                    g for g in groups if g["base"] == "playground_coding_unit_exp"
+                )
+                self.assertEqual(grp["agent_type"], "coding")
+                self.assertEqual(grp["name"], "unit_exp")
+                self.assertEqual(grp["runs"], 2)
+                self.assertEqual(grp["rows"], 2)
+                self.assertEqual(len(grp["architectures"]), 2)
+
+                merged = client.get(
+                    "/api/experiment-group/playground_coding_unit_exp"
+                ).json()
+                self.assertEqual(merged["evidence_type"], "playground_experiment")
+                self.assertEqual(merged["agent_type"], "coding")
+                self.assertEqual(merged["name"], "unit_exp")
+                self.assertEqual(merged["summary"]["row_count"], 2)
+                self.assertEqual(len(merged["by_architecture"]), 2)
+
+                # Group reset deletes every per-architecture run in the group.
+                reset = client.delete(
+                    "/api/experiment-group/playground_coding_unit_exp"
+                )
+                self.assertEqual(reset.status_code, 200, reset.text)
+                self.assertFalse(run_dir.exists())
+                self.assertFalse(
+                    (outputs / "playground_coding_unit_exp__hiagent").exists()
+                )
+
+    def test_playground_experiment_not_recorded_when_disabled(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import baham.web.app as webapp
+
+        client = self._client()
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = Path(tmp)
+            with (
+                patch.object(webapp, "OUTPUTS_DIR", outputs),
+                patch("baham.agents.base.call_chat", side_effect=self._fake_chat),
+            ):
+                resp = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "coding",
+                        "goal": "throwaway run",
+                        "architecture": "baham",
+                        "max_steps": 5,
+                        "allow_write": False,
+                        "orchestrator": "legacy",
+                        "record": False,
+                    },
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                self.assertNotIn("experiment", resp.json()["extra"])
+                self.assertFalse(any(outputs.glob("playground_*")))
+
+    def test_forex_run_records_experiment(self):
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import baham.web.app as webapp
+
+        client = self._client()
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = Path(tmp)
+            with (
+                patch.object(webapp, "OUTPUTS_DIR", outputs),
+                # Force the MT5 client into deterministic mock mode so the test
+                # never depends on a live bridge container.
+                patch.dict(os.environ, {"MT5_MOCK": "1"}),
+                patch("baham.agents.base.call_chat", side_effect=self._fake_chat),
+            ):
+                resp = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "forex",
+                        "goal": "check the account summary",
+                        "architecture": "baham",
+                        "max_steps": 5,
+                        "orchestrator": "legacy",
+                    },
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                extra = resp.json()["extra"]
+                # Forex is a first-class experiment, saved to its own group.
+                self.assertTrue(extra["recorded"])
+                self.assertEqual(extra["agent_type"], "forex")
+                self.assertEqual(extra["agent_label"], "Forex Agent")
+                self.assertEqual(
+                    extra["experiment_base"], "playground_forex_experiment"
+                )
+                self.assertEqual(extra["experiment_name"], "experiment")
+                run_dir = outputs / "playground_forex_experiment__baham"
+                self.assertTrue((run_dir / "summary.csv").is_file())
+                manifest = json.loads((run_dir / "manifest.json").read_text())
+                self.assertEqual(manifest["agent_type"], "forex")
+                self.assertEqual(manifest["agent_label"], "Forex Agent")
+                self.assertEqual(manifest["architecture_label"], "BA-HAM")
+
+                groups = client.get("/api/experiment-groups").json()
+                grp = next(
+                    g for g in groups if g["base"] == "playground_forex_experiment"
+                )
+                self.assertEqual(grp["agent_type"], "forex")
+                self.assertEqual(grp["name"], "experiment")
+
+    def test_completed_run_survives_recording_failure(self):
+        """A completed agent run must never be lost if persistence hiccups."""
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import baham.web.app as webapp
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("disk full")
+
+        client = self._client()
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(webapp, "OUTPUTS_DIR", Path(tmp)),
+                patch.object(webapp, "_record_agent_experiment", side_effect=boom),
+                patch("baham.agents.base.call_chat", side_effect=self._fake_chat),
+            ):
+                resp = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "coding",
+                        "goal": "build a todo cli",
+                        "architecture": "baham",
+                        "max_steps": 5,
+                        "allow_write": False,
+                        "orchestrator": "legacy",
+                        "record": True,
+                    },
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                extra = resp.json()["extra"]
+                self.assertFalse(extra["recorded"])
+                self.assertIn("disk full", extra["recording_error"])
+                # The completed run is still persisted to run history.
+                history = client.get("/api/agent-runs?agent_type=coding").json()
+                self.assertEqual(len(history), 1)
+
+    def test_app_build_uses_isolated_workspace(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        import baham.web.app as webapp
+
+        client = self._client()
+        with tempfile.TemporaryDirectory() as tmp:
+            builds_dir = Path(tmp) / "playground_builds"
+            with (
+                patch.object(webapp, "OUTPUTS_DIR", Path(tmp)),
+                patch.object(webapp, "PLAYGROUND_BUILDS_DIR", builds_dir),
+                patch("baham.agents.base.call_chat", side_effect=self._fake_chat),
+            ):
+                resp = client.post(
+                    "/api/agent/run",
+                    json={
+                        "agent_type": "coding",
+                        "goal": "build mydailywork",
+                        "architecture": "baham",
+                        "max_steps": 5,
+                        "allow_write": True,
+                        "orchestrator": "legacy",
+                        "build_template": "react_django",
+                        "app_name": "mydailywork",
+                    },
+                )
+                self.assertEqual(resp.status_code, 200, resp.text)
+                extra = resp.json()["extra"]
+                self.assertEqual(extra["build_template"], "react_django")
+                self.assertEqual(extra["app_name"], "mydailywork")
+                workspace = Path(extra["workspace"])
+                # The scaffold must be seeded into the isolated workspace, not repo.
+                self.assertTrue(
+                    workspace.resolve().is_relative_to(builds_dir.resolve())
+                )
+                self.assertTrue((workspace / "backend" / "manage.py").is_file())
+                self.assertTrue((workspace / "docker-compose.yml").is_file())
 
 
 if __name__ == "__main__":

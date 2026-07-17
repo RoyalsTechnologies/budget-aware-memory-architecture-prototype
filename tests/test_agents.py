@@ -1,8 +1,9 @@
 import os
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from baham.agents.base import RealMemoryAgent
 from baham.agents.coding import (
@@ -12,8 +13,9 @@ from baham.agents.coding import (
     _resolve_path,
 )
 from baham.agents.coding_agent import CodingAgent, _score_answer
-from baham.config import PROJECT_ROOT, OandaConfig, load_dotenv
-from baham.integrations.oanda import OandaClient
+from baham.config import PROJECT_ROOT
+from baham.integrations.forex_broker import create_forex_client
+from baham.integrations.metatrader5 import MT5Client, to_mt5_symbol, to_pair_symbol
 from baham.models import Architecture
 
 
@@ -125,10 +127,12 @@ class CodingAgentScoringTest(unittest.TestCase):
         self.assertAlmostEqual(score, 2 / 3)
 
     def test_load_coding_tasks(self):
-        path = PROJECT_ROOT / "data/tasks/coding_agent.jsonl"
+        path = PROJECT_ROOT / "data/tasks/long_horizon_apps.jsonl"
         tasks = load_coding_tasks(path)
         self.assertGreaterEqual(len(tasks), 3)
         self.assertTrue(all(isinstance(t, CodingTask) for t in tasks))
+        self.assertTrue(all(t.allow_write for t in tasks))
+        self.assertTrue(all(t.max_steps >= 80 for t in tasks))
 
 
 class RealMemoryAgentTest(unittest.TestCase):
@@ -160,8 +164,73 @@ class RealMemoryAgentTest(unittest.TestCase):
             workspace=PROJECT_ROOT,
         )
         with patch("baham.agents.base.call_chat", side_effect=fake_chat):
-            result = agent.run("coding")
+            result = agent.run("coding", orchestrator="legacy")
         self.assertTrue(result.success)
+
+    def test_langgraph_orchestrator_finishes_with_mocked_llm(self):
+        tools = coding_tools(PROJECT_ROOT)
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {
+                "content": '{"thought":"done","action":"finish","args":{},"final_answer":"langgraph ok"}',
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
+
+        agent = RealMemoryAgent(
+            "langgraph smoke goal",
+            tools,
+            architecture=Architecture.BAHAM,
+            max_steps=2,
+            workspace=PROJECT_ROOT,
+        )
+        with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+            result = agent.run("coding", orchestrator="langgraph")
+        self.assertTrue(result.success)
+        self.assertEqual(result.final_answer, "langgraph ok")
+        self.assertGreaterEqual(result.steps, 1)
+
+    def test_langgraph_graph_compiles(self):
+        from baham.agents.langgraph_runner import build_agent_graph
+
+        agent = RealMemoryAgent(
+            "compile smoke",
+            coding_tools(PROJECT_ROOT),
+            max_steps=2,
+            workspace=PROJECT_ROOT,
+        )
+        app = build_agent_graph(agent)
+        self.assertIsNotNone(app)
+
+    def test_langgraph_missing_falls_back_to_legacy(self):
+        tools = coding_tools(PROJECT_ROOT)
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {
+                "content": '{"thought":"done","action":"finish","args":{},"final_answer":"fallback ok"}',
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
+
+        agent = RealMemoryAgent(
+            "fallback goal",
+            tools,
+            max_steps=2,
+            workspace=PROJECT_ROOT,
+        )
+
+        with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+            with patch.object(
+                agent,
+                "_import_langgraph_runner",
+                side_effect=ImportError("langgraph missing"),
+            ):
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    result = agent.run("coding", orchestrator="langgraph")
+        self.assertTrue(result.success)
+        self.assertEqual(result.final_answer, "fallback ok")
+        self.assertTrue(any("falling back to legacy" in str(w.message) for w in caught))
 
     def test_coding_agent_scored_finish(self):
         def fake_chat(messages, model=None, temperature=0, timeout=120):
@@ -182,100 +251,237 @@ class RealMemoryAgentTest(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertEqual(result.checks_passed, 2)
 
+    def test_real_agent_architectures_use_isolated_memory(self):
+        def store_finish(agent: RealMemoryAgent) -> None:
+            agent._store_observation(
+                1,
+                "Tool list_files args={} result=README.md",
+                plan="list_files",
+            )
+            agent._store_observation(2, "FINISH: done", plan="finish")
 
-class OandaClientTest(unittest.TestCase):
-    def test_dry_run_order_never_posts(self):
-        config = OandaConfig(
-            hostname="api-fxpractice.oanda.com",
-            streaming_hostname="stream-fxpractice.oanda.com",
-            port=443,
-            ssl=True,
-            token="test-token",
-            username="user",
-            active_account="101-001-100000-001",
-            accounts=["101-001-100000-001"],
+        baham = RealMemoryAgent(
+            "baham goal",
+            coding_tools(PROJECT_ROOT),
+            architecture=Architecture.BAHAM,
+            max_steps=3,
         )
-        client = OandaClient(config, mock=False)
-        client._post = MagicMock(
-            side_effect=AssertionError("should not post in dry run")
+        hiagent = RealMemoryAgent(
+            "hiagent goal",
+            coding_tools(PROJECT_ROOT),
+            architecture=Architecture.HIAGENT,
+            max_steps=3,
         )
-        result = client.create_market_order("EUR_USD", 100, dry_run=True)
-        self.assertTrue(result["dry_run"])
-        client.close()
+        apc = RealMemoryAgent(
+            "apc goal",
+            coding_tools(PROJECT_ROOT),
+            architecture=Architecture.AGENTIC_PLAN_CACHING,
+            max_steps=3,
+        )
+        store_finish(baham)
+        store_finish(hiagent)
+        store_finish(apc)
+
+        self.assertNotEqual(baham.run_id, hiagent.run_id)
+        self.assertNotEqual(baham.run_id, apc.run_id)
+        self.assertGreater(len(baham.memory.episodic), 0)
+        self.assertGreater(len(hiagent.memory.episodic), 0)
+        self.assertEqual(len(apc.memory.plan_cache), 1)
+        self.assertTrue(
+            all(item.metadata.get("run_id") for item in baham.memory.all_items())
+        )
+
+
+class MT5ClientTest(unittest.TestCase):
+    def test_symbol_conversion(self):
+        self.assertEqual(to_mt5_symbol("EUR_USD"), "EURUSD")
+        self.assertEqual(to_pair_symbol("EURUSD"), "EUR_USD")
 
     def test_mock_client_simulation(self):
-        client = OandaClient(mock=True)
+        client = MT5Client(mock=True)
         self.assertTrue(client.mock)
+        self.assertEqual(client.broker, "mt5")
 
-        # Test list_accounts
-        accounts = client.list_accounts()
-        self.assertIn("accounts", accounts)
-        self.assertGreater(len(accounts["accounts"]), 0)
-
-        # Test account_summary
         summary = client.account_summary()
         self.assertIn("account", summary)
-        self.assertEqual(summary["account"]["balance"], "100000.00")
+        self.assertEqual(summary["broker"], "mt5")
 
-        # Test pricing
         prices = client.pricing(["EUR_USD", "USD_JPY"])
-        self.assertIn("prices", prices)
         self.assertEqual(len(prices["prices"]), 2)
         self.assertEqual(prices["prices"][0]["instrument"], "EUR_USD")
 
-        # Test candles
         candles = client.candles("EUR_USD", count=5, granularity="M5")
-        self.assertIn("candles", candles)
         self.assertEqual(len(candles["candles"]), 5)
-        self.assertEqual(candles["instrument"], "EUR_USD")
 
-        # Test list_instruments
-        instruments = client.list_instruments()
-        self.assertIn("instruments", instruments)
-        self.assertGreater(len(instruments["instruments"]), 0)
-
-        # Test create_market_order (dry_run)
         dry_order = client.create_market_order("EUR_USD", 500, dry_run=True)
         self.assertTrue(dry_order["dry_run"])
 
-        # Test create_market_order (live mock execution)
         live_order = client.create_market_order("EUR_USD", 1000, dry_run=False)
-        self.assertNotIn("dry_run", live_order)
         self.assertIn("orderFillTransaction", live_order)
 
-        # Test open_trades
         trades = client.open_trades()
-        self.assertIn("trades", trades)
         self.assertEqual(len(trades["trades"]), 1)
         trade_id = trades["trades"][0]["id"]
 
-        # Test open_positions
-        positions = client.open_positions()
-        self.assertIn("positions", positions)
-        self.assertEqual(len(positions["positions"]), 1)
-
-        # Test close_trade
         close_res = client.close_trade(trade_id)
         self.assertIn("orderFillTransaction", close_res)
         self.assertEqual(len(client.open_trades()["trades"]), 0)
         client.close()
 
 
-class OandaSmokeIntegrationTest(unittest.TestCase):
-    @unittest.skipUnless(
-        os.getenv("OANDA_LIVE_TEST") == "1", "set OANDA_LIVE_TEST=1 to hit practice API"
-    )
-    def test_smoke_when_configured(self):
-        load_dotenv()
+class ForexBrokerFactoryTest(unittest.TestCase):
+    def test_create_forex_client_mt5_mock(self):
+        # Force offline mock so the factory does not attempt a live bridge
+        # connection when MT5_BRIDGE is set in the environment/.env.
+        with patch.dict(os.environ, {"MT5_MOCK": "true", "MT5_BRIDGE": ""}):
+            client = create_forex_client()
+        self.assertEqual(client.broker, "mt5")
+        self.assertTrue(client.mock)
+        client.close()
+
+
+class ForexRsiToolTest(unittest.TestCase):
+    def test_get_rsi_tool_returns_value_and_signal(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        client = MT5Client(mock=True)
         try:
-            config = OandaConfig.from_env()
-        except RuntimeError:
-            self.skipTest("OANDA_TOKEN not configured")
-        if config.token == "your-practice-token-here":
-            self.skipTest("OANDA_TOKEN placeholder")
-        with OandaClient(config) as client:
-            summary = client.account_summary()
-        self.assertIn("account", summary)
+            tools = forex_tools(client)
+            self.assertIn("get_rsi", tools)
+            payload = json.loads(
+                tools["get_rsi"].fn(
+                    {"instrument": "EUR_USD", "period": 14, "granularity": "H1"}
+                )
+            )
+            self.assertEqual(payload["period"], 14)
+            self.assertIsInstance(payload["rsi"], (int, float))
+            self.assertGreaterEqual(payload["rsi"], 0.0)
+            self.assertLessEqual(payload["rsi"], 100.0)
+            self.assertIn(payload["signal"], {"overbought", "oversold", "neutral"})
+        finally:
+            client.close()
+
+
+class ForexOrderToolTest(unittest.TestCase):
+    def test_place_market_order_dry_run_when_orders_disabled(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        client = MT5Client(mock=True)
+        try:
+            tools = forex_tools(client, allow_orders=False, max_units=1000)
+            payload = json.loads(
+                tools["place_market_order"].fn({"instrument": "EUR_USD", "units": 500})
+            )
+            self.assertTrue(payload.get("dry_run"))
+            self.assertEqual(client.open_trades()["trades"], [])
+        finally:
+            client.close()
+
+    def test_place_market_order_executes_when_orders_enabled(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        client = MT5Client(mock=True)
+        try:
+            tools = forex_tools(client, allow_orders=True, max_units=1000)
+            payload = json.loads(
+                tools["place_market_order"].fn({"instrument": "EUR_USD", "units": -500})
+            )
+            self.assertIn("orderFillTransaction", payload)
+            trades = client.open_trades()["trades"]
+            self.assertEqual(len(trades), 1)
+            self.assertEqual(trades[0]["instrument"], "EUR_USD")
+        finally:
+            client.close()
+
+    def test_place_market_order_rejects_over_limit(self):
+        from baham.agents.forex import forex_tools
+
+        client = MT5Client(mock=True)
+        try:
+            tools = forex_tools(client, allow_orders=True, max_units=1000)
+            out = tools["place_market_order"].fn(
+                {"instrument": "EUR_USD", "units": 5000}
+            )
+            self.assertIn("exceeds max_units", out)
+            self.assertEqual(client.open_trades()["trades"], [])
+        finally:
+            client.close()
+
+    def test_forex_system_prompt_describes_trade_workflow(self):
+        from baham.agents.forex import FOREX_SYSTEM_PROMPT
+
+        for token in ("get_rsi", "place_market_order", "open_trades", "finish"):
+            self.assertIn(token, FOREX_SYSTEM_PROMPT)
+
+
+class ResolveFinalAnswerTest(unittest.TestCase):
+    def _log(self, action, observation):
+        from baham.agents.base import AgentStepLog
+
+        return AgentStepLog(1, "", action, {}, observation, [], 0, 0.0)
+
+    def test_uses_raw_when_present(self):
+        from baham.agents.base import resolve_final_answer
+
+        self.assertEqual(resolve_final_answer("done trading", "th", []), "done trading")
+
+    def test_falls_back_to_thought(self):
+        from baham.agents.base import resolve_final_answer
+
+        self.assertEqual(
+            resolve_final_answer("", "placed a buy order", []), "placed a buy order"
+        )
+
+    def test_falls_back_to_last_observation(self):
+        from baham.agents.base import resolve_final_answer
+
+        logs = [self._log("place_market_order", "orderFillTransaction ok ticket 42")]
+        out = resolve_final_answer("", "", logs)
+        self.assertIn("place_market_order", out)
+        self.assertIn("ticket 42", out)
+
+    def test_generic_when_nothing_available(self):
+        from baham.agents.base import resolve_final_answer
+
+        out = resolve_final_answer("  ", "", [])
+        self.assertTrue(out)
+
+
+class CompletedUsefulWorkTest(unittest.TestCase):
+    def _log(self, action, observation):
+        from baham.agents.base import AgentStepLog
+
+        return AgentStepLog(1, "", action, {}, observation, [], 0, 0.0)
+
+    def test_true_when_a_tool_ran_successfully(self):
+        from baham.agents.base import completed_useful_work
+
+        logs = [
+            self._log("get_prices", "EUR_USD bid 1.10 ask 1.10"),
+            self._log("place_market_order", "order placed, ticket 42"),
+        ]
+        self.assertTrue(completed_useful_work(logs))
+
+    def test_false_for_only_errors_and_parse_failures(self):
+        from baham.agents.base import completed_useful_work
+
+        logs = [
+            self._log("parse_error", "Invalid JSON from model."),
+            self._log("get_prices", "Tool error (get_prices): boom"),
+            self._log("mystery", "Unknown tool 'mystery'. Available: get_prices"),
+        ]
+        self.assertFalse(completed_useful_work(logs))
+
+    def test_false_for_empty_logs(self):
+        from baham.agents.base import completed_useful_work
+
+        self.assertFalse(completed_useful_work([]))
 
 
 if __name__ == "__main__":

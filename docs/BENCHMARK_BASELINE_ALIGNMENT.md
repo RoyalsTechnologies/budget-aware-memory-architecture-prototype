@@ -10,17 +10,19 @@ Paper mechanism represented in the prototype:
 
 - distinguishes in-trial working memory from cross-trial memory;
 - avoids feeding the full action-observation history as a flat transcript;
-- chunks working memory around subgoals;
-- stores subgoal/action-observation memory chunks;
+- prompts the agent to formulate subgoals before actions;
+- chunks working memory around subgoals as action-observation pairs;
+- replaces completed subgoals with summarized observations (§3.3);
 - retrieves active and completed subgoal chunks first;
-- expands selected chunks to provenance-linked action-observation episodes.
+- uses trajectory retrieval to expand summarized subgoals back into detailed action-observation pairs when needed (§3.4).
 
 Prototype files:
 
 - `src/baham/models.py`: `Architecture.HIAGENT`
-- `src/baham/agent.py`: HiAgent write path creates `hiagent_working_chunk`, `hiagent_active_subgoal`, and `hiagent_completed_subgoal` records.
-- `src/baham/memory.py`: `retrieve_hiagent()` performs hierarchical chunk retrieval and provenance expansion.
-- `tests/test_research_rigor.py`: `test_hiagent_uses_subgoal_working_memory_chunks` guards the implementation contract.
+- `src/baham/comparators.py`: subgoal summarization and HiAgent memory kinds
+- `src/baham/agent.py`: HiAgent write path with subgoal transitions, pair storage, and completion summarization
+- `src/baham/memory.py`: `retrieve_hiagent()` performs hierarchical chunk retrieval and trajectory expansion
+- `tests/test_research_rigor.py`: HiAgent contract and trajectory-retrieval guards
 
 Important boundary: this is a deterministic paper-aligned implementation for controlled benchmarking, not a vendor-author reproduction of the authors' exact code or prompts.
 
@@ -30,19 +32,21 @@ Reference: Zhang et al. (2025/2026), *Agentic Plan Caching: Test-Time Memory for
 
 Paper mechanism represented in the prototype:
 
-- extracts structured plan templates from completed/planning-stage execution traces at test time;
-- stores plan templates as test-time procedural memory;
+- accumulates the execution log during a workflow;
+- extracts structured plan templates only after a completed execution (cache update on cache miss);
+- applies a rule-based filter to remove context-specific evidence and literals from cached steps;
 - attaches keyword metadata for matching future similar requests;
 - matches new requests against cached plans using keyword overlap plus semantic similarity;
 - adapts selected cached templates into compact task-specific plans before use;
-- logs adapted plan-cache retrieval as plan-cache memory rather than factual episodic recall.
+- stores procedural plan-cache memory only, not factual episodic recall.
 
 Prototype files:
 
 - `src/baham/models.py`: `Architecture.AGENTIC_PLAN_CACHING`
-- `src/baham/agent.py`: APC write path creates `apc_plan_template` records with `keywords`, `template_steps`, and `reuse_conditions` metadata.
-- `src/baham/memory.py`: `retrieve_agentic_plan_cache()` performs keyword/semantic matching and deterministic lightweight adaptation into `apc_adapted_plan` records.
-- `tests/test_research_rigor.py`: `test_agentic_plan_caching_uses_structured_templates_keywords_and_adaptation` guards the implementation contract.
+- `src/baham/comparators.py`: APC trace capture, rule-based generalization, and template extraction
+- `src/baham/agent.py`: APC write path that caches one template after the final step
+- `src/baham/memory.py`: `retrieve_agentic_plan_cache()` performs keyword/semantic matching and deterministic lightweight adaptation into `apc_adapted_plan` records
+- `tests/test_research_rigor.py`: APC contract, cache-timing, and adaptation guards
 
 Important boundary: the paper uses lightweight models for extraction/adaptation. The prototype uses deterministic local keyword extraction and template adaptation to keep experiments reproducible and API-free. This should be described as a faithful mechanism-level baseline, not an exact reproduction of the authors' deployed system.
 

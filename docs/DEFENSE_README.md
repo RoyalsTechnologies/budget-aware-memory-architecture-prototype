@@ -87,18 +87,18 @@ From `outputs/thesis_three_way_benchmark`:
 | Architecture | Mean Success | Mean Delayed Recall | Mean Token Cost | Mean Cost-Normalized Success | Pareto Efficient |
 | :--- | ---: | ---: | ---: | ---: | :---: |
 | **BA-HAM** | **1.0000** | **1.0000** | **473.07** | **0.00368146** | **Yes** |
-| HiAgent | 0.9852 | 0.9630 | 934.31 | 0.00172793 | No |
-| Agentic Plan Caching | 0.0309 | 0.0185 | 1196.67 | 0.00006279 | No |
+| HiAgent | 0.9694 | 0.9722 | 1256.93 | 0.00136335 | No |
+| Agentic Plan Caching | 0.0370 | 0.0370 | 238.15 | 0.00022862 | No |
 
 Key empirical claims you can defend today:
 
 - BA-HAM is the only non-trivial Pareto-efficient architecture in the SOTA vs. BA-HAM benchmark.
-- BA-HAM reduces token cost by **49.4%** relative to HiAgent while improving success and delayed recall.
+- BA-HAM reduces token cost by **62.4%** relative to HiAgent while improving success and delayed recall.
 - Agentic Plan Caching fails on factual delayed-recall tasks, showing that plan-only memory is insufficient for long-horizon factual retention.
 
 **Budget-regime sensitivity**
 
-Under the strict regime, BA-HAM maintains perfect success at **400.39 tokens**, while HiAgent drops to **0.9778 success** at **695.50 tokens**. This supports the claim that budget-aware control is not just cheaper, but more adaptive.
+Under the strict regime, BA-HAM maintains perfect success at **400.39 tokens**, while HiAgent drops to **0.9528 success** at **762.94 tokens**. This supports the claim that budget-aware control is not just cheaper, but more adaptive.
 
 ---
 
@@ -124,7 +124,7 @@ Each button triggers an isolated run containing only that architecture. This pre
 
 **Real-world bridge**
 
-The Coding Agent and OANDA-backed Forex Agent show that the memory controller is not only a simulator artifact. It can operate in tool-using, API-backed workloads.
+The Coding Agent and MetaTrader 5-backed Forex Agent show that the memory controller is not only a simulator artifact. It can operate in tool-using, API-backed workloads.
 
 ---
 
@@ -198,7 +198,7 @@ Frame it as a **systems-and-evaluation contribution**:
 2. Gap: HiAgent is structured but budget-blind; APC is procedural but recall-weak
 3. Method: BA-HAM tiers + utility controller
 4. Evaluation: SOTA vs. BA-HAM benchmark, budget regimes, stress conditions
-5. Results: Pareto dominance and 49.4% token reduction vs HiAgent
+5. Results: Pareto dominance and 62.4% token reduction vs HiAgent
 6. Reproducibility: Docker dashboard + isolated reproduction buttons
 7. Limits: simulation scope, lexical retrieval, broader real-world benchmarks still needed
 

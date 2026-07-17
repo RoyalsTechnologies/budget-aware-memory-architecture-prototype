@@ -20,11 +20,21 @@ ALLOWED_COMMANDS = frozenset(
         "rg",
         "git",
         "npm",
+        "npx",
         "node",
         "tsc",
         "vitest",
+        # Full-stack application builds (Django backend, React frontend, Docker).
+        "django-admin",
+        "docker",
+        "make",
     }
 )
+
+# run_command default/cap timeouts (seconds). Docker image builds and npm installs
+# are far slower than unit tests, so allow a generous ceiling when the agent asks.
+DEFAULT_COMMAND_TIMEOUT = 120
+MAX_COMMAND_TIMEOUT = 1200
 
 
 @dataclass(frozen=True)
@@ -32,9 +42,11 @@ class CodingTask:
     task_id: str
     goal: str
     success_checks: list[str]
+    early_checks: list[str] | None = None
     verify_tests: bool = False
-    max_steps: int = 15
-    allow_write: bool = False
+    max_steps: int = 80
+    allow_write: bool = True
+    build_template: str = "minimal_python"
 
 
 def _resolve_path(workspace: Path, rel: str) -> Path:
@@ -51,6 +63,8 @@ def load_coding_tasks(path: Path) -> list[CodingTask]:
         if not line.strip():
             continue
         row = json.loads(line)
+        if row.get("early_checks") is None:
+            row["early_checks"] = []
         tasks.append(CodingTask(**row))
     return tasks
 
@@ -284,13 +298,26 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
             return f"Invalid command: {e}"
         if not parts or parts[0] not in ALLOWED_COMMANDS:
             return f"Command not allowed: {parts[0] if parts else '(empty)'}. Allowed: {', '.join(sorted(ALLOWED_COMMANDS))}"
-        proc = subprocess.run(
-            parts,
-            cwd=ws,
-            capture_output=True,
-            text=True,
-            timeout=int(args.get("timeout", 60)),
-        )
+        try:
+            requested_timeout = int(args.get("timeout", DEFAULT_COMMAND_TIMEOUT))
+        except (TypeError, ValueError):
+            requested_timeout = DEFAULT_COMMAND_TIMEOUT
+        timeout = max(1, min(requested_timeout, MAX_COMMAND_TIMEOUT))
+        try:
+            proc = subprocess.run(
+                parts,
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return f"Command timed out after {timeout}s: {command}"
+        except FileNotFoundError:
+            return (
+                f"Command not available in this environment: {parts[0]}. "
+                "The tool is allowlisted but not installed here."
+            )
         out = f"exit_code={proc.returncode}\n"
         out += (proc.stdout or "")[-4000:]
         out += (proc.stderr or "")[-2000:]
@@ -358,10 +385,14 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
         ),
         "run_command": ToolSpec(
             "run_command",
-            "Run an allowlisted shell command in the workspace.",
+            "Run an allowlisted command in the workspace. Allowed: "
+            + ", ".join(sorted(ALLOWED_COMMANDS))
+            + ". Use for scaffolding (django-admin, npx), installing "
+            "(pip, npm), testing (pytest, python3 -m pytest, npm test), and "
+            "containerizing (docker build, docker compose up/config).",
             {
-                "command": "e.g. python3 -m baham.cli --help",
-                "timeout": "optional seconds",
+                "command": "e.g. python3 manage.py test  |  docker compose config",
+                "timeout": f"optional seconds (default {DEFAULT_COMMAND_TIMEOUT}, max {MAX_COMMAND_TIMEOUT})",
             },
             run_command,
         ),
@@ -395,7 +426,7 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
 
 def default_coding_goals() -> list[str]:
     return [
-        "Find how to run the BA-HAM dashboard locally and summarize the backend/frontend stack from project docs.",
-        "Locate the CLI command for empirical evaluation and list required API keys from source or docs.",
-        "Run unit tests and report whether they pass.",
+        "Build a Python CLI todo app under app/ with argparse subcommands add, list, and done. Persist todos to todos.json and add tests/test_todo.py.",
+        "Build app/calc.py with add, subtract, multiply, and divide functions plus tests/test_calc.py covering zero-division.",
+        "Build app/notes.py with create_note, list_notes, and get_note backed by notes.json, plus tests/test_notes.py.",
     ]

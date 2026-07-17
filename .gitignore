@@ -8,6 +8,12 @@ credentials.json
 secrets/
 *.pdf
 
+# Binary presentation / office artifacts (not part of the codebase)
+*.pptx
+*.ppt
+*.docx
+*.xlsx
+
 # Python
 .venv/
 venv/

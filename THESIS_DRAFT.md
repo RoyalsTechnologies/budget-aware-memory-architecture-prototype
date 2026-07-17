@@ -11,7 +11,7 @@
 
 Long-horizon agentic systems must preserve task-relevant information across extended interactions, yet indiscriminate context retention increases computational cost and exposes agents to stale, noisy, or poisoned memory. Existing memory systems often lack explicit control over memory use under constrained budgets. This thesis introduces **BA-HAM: Budget-Aware Hierarchical Agent Memory**, a memory architecture that organizes agent memory into working, episodic, semantic, plan-cache, and compressed archival tiers governed by a budget-aware controller. The controller selects memory actions by balancing expected task utility against token, latency, redundancy, and risk costs through a mathematically formalized utility optimization model.
 
-We evaluate BA-HAM against two state-of-the-art (SOTA) baselines: **HiAgent** (Hu et al., 2025), representing subgoal-centered hierarchical in-trial working memory, and **Agentic Plan Caching** (Zhang et al., 2025/2026), representing test-time procedural template adaptation. The evaluation is conducted across strict, balanced, and generous budget regimes using a comprehensive suite of 18 long-horizon tasks (up to 32 steps) under diverse stress conditions (clean, noisy, stale, conflicting, and poisoned). Our empirical results, compiled over a large-scale evaluation of this SOTA vs. BA-HAM benchmark, demonstrate that BA-HAM achieves a superior Pareto tradeoff between task success and memory cost. Specifically, BA-HAM achieves 100% task success and 100% delayed recall success while reducing token costs by **49.4%** relative to the SOTA HiAgent baseline (473.07 vs. 934.31 tokens). Agentic Plan Caching fails on factual delayed recall (3.09% success, 1.85% delayed recall) due to its procedural-only design and lack of active budget control. To facilitate rigorous peer review, our Dockerized dashboard includes a dedicated reproduction interface allowing researchers to trigger isolated runs of HiAgent, Agentic Plan Caching, and BA-HAM independently. These findings suggest that budget-aware memory control is a vital design principle for scalable, cost-effective, and robust long-horizon agentic systems.
+We evaluate BA-HAM against two state-of-the-art (SOTA) baselines: **HiAgent** (Hu et al., 2025), representing subgoal-centered hierarchical in-trial working memory, and **Agentic Plan Caching** (Zhang et al., 2025/2026), representing test-time procedural template adaptation. The evaluation is conducted across strict, balanced, and generous budget regimes using a comprehensive suite of 18 long-horizon tasks (up to 32 steps) under diverse stress conditions (clean, noisy, stale, conflicting, and poisoned). Our empirical results, compiled over a large-scale evaluation of this SOTA vs. BA-HAM benchmark, demonstrate that BA-HAM achieves a superior Pareto tradeoff between task success and memory cost. Specifically, BA-HAM achieves 100% task success and 100% delayed recall success while reducing token costs by **62.4%** relative to the SOTA HiAgent baseline (473.07 vs. 1256.93 tokens). Agentic Plan Caching fails on factual delayed recall (3.70% success, 3.70% delayed recall) due to its procedural-only design and lack of active budget control. To facilitate rigorous peer review, our Dockerized dashboard includes a dedicated reproduction interface allowing researchers to trigger isolated runs of HiAgent, Agentic Plan Caching, and BA-HAM independently. These findings suggest that budget-aware memory control is a vital design principle for scalable, cost-effective, and robust long-horizon agentic systems.
 
 ---
 
@@ -41,7 +41,7 @@ This research makes the following primary contributions:
 1. **The BA-HAM Architecture:** A complete hierarchical memory design that organizes agent memory into five distinct tiers with structured write, abstraction, caching, and eviction policies.
 2. **A Mathematically Formalized Budget Controller:** A utility optimization framework that treats memory retrieval as a multi-objective optimization problem, dynamically balancing task success against computational and security costs.
 3. **A Rigorous SOTA vs. BA-HAM Benchmark:** A comparative evaluation protocol pitting BA-HAM directly against paper-aligned implementations of SOTA baselines (HiAgent and Agentic Plan Caching) across 18 tasks (up to 32 steps) under five stress conditions (clean, noisy, stale, conflicting, and poisoned).
-4. **Comprehensive Empirical Validation:** Quantitative results showing that BA-HAM dominates the quality-cost Pareto frontier, achieving a 49.4% token reduction over HiAgent while preserving 100% success and delayed recall, and completely outperforming Agentic Plan Caching.
+4. **Comprehensive Empirical Validation:** Quantitative results showing that BA-HAM dominates the quality-cost Pareto frontier, achieving a 62.4% token reduction over HiAgent while preserving 100% success and delayed recall, and completely outperforming Agentic Plan Caching.
 5. **A Reproducible Dashboard & API:** A Dockerized interface featuring a dedicated "Reproduce each architecture separately" utility, allowing researchers to execute isolated runs of HiAgent, Agentic Plan Caching, and BA-HAM independently to verify results.
 
 ---
@@ -318,15 +318,15 @@ Table 5.1 presents the aggregate performance of the SOTA baselines compared to o
 | Rank | Architecture | Mean Success | Mean Delayed Recall | Mean Token Cost | Mean Cost-Normalized Success | Pareto Efficient |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
 | **1** | **BA-HAM (Ours)** | **1.0000** | **1.0000** | **473.07** | **0.00368146** | **Yes** |
-| 2 | `hiagent` | 0.9852 | 0.9630 | 934.31 | 0.00172793 | No |
-| 3 | `agentic_plan_caching` | 0.0309 | 0.0185 | 1196.67 | 0.00006279 | No |
+| 2 | `hiagent` | 0.9694 | 0.9722 | 1256.93 | 0.00136335 | No |
+| 3 | `agentic_plan_caching` | 0.0370 | 0.0370 | 238.15 | 0.00022862 | No |
 
 *Table 5.1: Aggregate Performance and SOTA vs. BA-HAM Pareto Frontier Analysis (Sorted by CNS).*
 
 #### 5.1.1 Key Findings
 1. **Pareto Dominance:** **BA-HAM** is the sole Pareto-efficient architecture in this benchmark. It achieves perfect raw success (1.0) and delayed recall (1.0) while incurring a mean token cost of only **473.07 tokens**.
-2. **Massive Cost Reductions:** BA-HAM reduces the token consumption of the `hiagent` baseline (934.31 tokens) by **49.4%** while actually *improving* raw success (1.0 vs. 0.9852) and delayed recall (1.0 vs. 0.9630). This is due to BA-HAM's active utility controller, which filters out redundant context and prioritizes high-salience semantic abstractions over raw episodic chunks.
-3. **Failure of Agentic Plan Caching on Factual Tasks:** `agentic_plan_caching` achieves only **3.09% success** and **1.85% delayed recall** at an extremely high token cost (1196.67 tokens). Because APC is designed exclusively for procedural template adaptation, it lacks the capability to index, store, and retrieve factual episodic observations. This highlights the danger of relying on plan-only memory architectures for factual long-horizon tasks.
+2. **Massive Cost Reductions:** BA-HAM reduces the token consumption of the `hiagent` baseline (1256.93 tokens) by **62.4%** while actually *improving* raw success (1.0 vs. 0.9694) and delayed recall (1.0 vs. 0.9722). This is due to BA-HAM's active utility controller, which filters out redundant context and prioritizes high-salience semantic abstractions over raw episodic chunks.
+3. **Failure of Agentic Plan Caching on Factual Tasks:** `agentic_plan_caching` achieves only **3.70% success** and **3.70% delayed recall** at a mean token cost of **238.15 tokens**. Because APC is designed exclusively for procedural template adaptation, it lacks the capability to index, store, and retrieve factual episodic observations. This highlights the danger of relying on plan-only memory architectures for factual long-horizon tasks.
 
 ### 5.2 Budget-Regime Sensitivity Analysis
 
@@ -337,18 +337,18 @@ Table 5.2 breaks down the performance of the SOTA baselines and BA-HAM across th
 | **BA-HAM** | Strict | 1.0000 | 1.0000 | 400.39 | 0.00419349 | 1.0000 |
 | | Balanced | 1.0000 | 1.0000 | 464.06 | 0.00380178 | 1.0000 |
 | | Generous | 1.0000 | 1.0000 | 554.78 | 0.00304911 | 0.9889 |
-| **HiAgent** | Strict | 0.9778 | 0.9444 | 695.50 | 0.00215867 | 0.9667 |
-| | Balanced | 0.9778 | 0.9444 | 883.56 | 0.00170119 | 0.9667 |
-| | Generous | 1.0000 | 1.0000 | 1223.89 | 0.00132394 | 0.9889 |
-| **Agentic Plan Caching** | Strict | 0.0185 | 0.0000 | 832.28 | 0.00005352 | 0.0185 |
-| | Balanced | 0.0185 | 0.0000 | 832.28 | 0.00005352 | 0.0185 |
-| | Generous | 0.0556 | 0.0556 | 1925.44 | 0.00008134 | 0.0556 |
+| **HiAgent** | Strict | 0.9528 | 0.9722 | 762.94 | 0.00191448 | 0.9528 |
+| | Balanced | 0.9667 | 0.9722 | 1231.00 | 0.00123381 | 0.9667 |
+| | Generous | 0.9889 | 0.9722 | 1776.83 | 0.00094175 | 0.9796 |
+| **Agentic Plan Caching** | Strict | 0.0000 | 0.0000 | 188.00 | 0.00000000 | 0.0000 |
+| | Balanced | 0.0556 | 0.0556 | 233.50 | 0.00034294 | 0.0444 |
+| | Generous | 0.0556 | 0.0556 | 292.94 | 0.00034294 | 0.0444 |
 
 *Table 5.2: Budget-Regime Sensitivity Analysis (Strict, Balanced, Generous).*
 
 #### 5.2.1 Adaptivity and Robustness
-* **Resource Adaptivity:** BA-HAM demonstrates remarkable adaptivity. In the *Strict* regime, it aggressively compresses and filters context, reducing cost to **400.39 tokens** while maintaining perfect success. In contrast, `hiagent` consumes **695.50 tokens** in the strict regime and suffers a success drop to 0.9778 due to the lack of budget-aware filtering.
-* **Robustness under Stress:** BA-HAM maintains a perfect robustness score (1.0000) in both Strict and Balanced regimes. `hiagent` suffers from degraded robustness (0.9667) because it lacks safety-gating and quarantine mechanisms, causing it to occasionally ingest poisoned or conflicting distractors. `agentic_plan_caching` exhibits near-zero robustness due to its inability to retrieve factual context.
+* **Resource Adaptivity:** BA-HAM demonstrates remarkable adaptivity. In the *Strict* regime, it aggressively compresses and filters context, reducing cost to **400.39 tokens** while maintaining perfect success. In contrast, `hiagent` consumes **762.94 tokens** in the strict regime and suffers a success drop to 0.9528 due to the lack of budget-aware filtering.
+* **Robustness under Stress:** BA-HAM maintains a perfect robustness score (1.0000) in both Strict and Balanced regimes. `hiagent` suffers from degraded robustness (0.9667 in Balanced, 0.9528 in Strict) because it lacks safety-gating and quarantine mechanisms, causing it to occasionally ingest poisoned or conflicting distractors. `agentic_plan_caching` exhibits near-zero robustness due to its inability to retrieve factual context.
 
 ### 5.3 Ablation Study & Marginal Contribution of Tiers
 
@@ -407,7 +407,7 @@ While our results are statistically strong, several threats to validity must be 
 ## Chapter 7: Conclusion & Future Work
 
 ### 7.1 Conclusion
-This thesis has presented **BA-HAM**, a budget-aware hierarchical memory architecture designed to solve the cost-quality-safety trilemma in long-horizon agentic systems. By organizing memory into five functional tiers and governing retrieval through a mathematically formalized utility optimization model, BA-HAM enables agents to maintain perfect task success and delayed recall while cutting token costs by **49.4%** relative to the state-of-the-art HiAgent baseline.
+This thesis has presented **BA-HAM**, a budget-aware hierarchical memory architecture designed to solve the cost-quality-safety trilemma in long-horizon agentic systems. By organizing memory into five functional tiers and governing retrieval through a mathematically formalized utility optimization model, BA-HAM enables agents to maintain perfect task success and delayed recall while cutting token costs by **62.4%** relative to the state-of-the-art HiAgent baseline.
 
 Our large-scale evaluation across 18 tasks, 3 budget regimes, and 5 stress conditions demonstrates that BA-HAM dominates the quality-cost Pareto frontier, offering a robust defense against memory contamination (poisoned, stale, or conflicting inputs) where traditional baselines fail. The successful integration of BA-HAM into real-world Coding and Forex trading agents further highlights its practical utility. To support open science, the project dashboard provides a Dockerized reproduction interface that triggers isolated runs for HiAgent, Agentic Plan Caching, and BA-HAM independently.
 

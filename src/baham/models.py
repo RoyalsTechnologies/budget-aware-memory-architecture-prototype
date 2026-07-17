@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from time import perf_counter
 from typing import Any
 
 from .costing import count_tokens
@@ -154,51 +153,3 @@ class Budget:
     cost_weight: float
     latency_weight: float
     risk_weight: float
-
-
-@dataclass(slots=True)
-class StepLog:
-    task_id: str
-    architecture: str
-    budget_regime: str
-    step: int
-    retrieved_ids: list[str]
-    retrieved_tokens: int
-    useful_retrieved: int
-    redundant_retrieved: int
-    decision: str
-    latency_ms: float
-    output: str
-
-
-@dataclass(slots=True)
-class RunResult:
-    task_id: str
-    architecture: str
-    budget_regime: str
-    stress: str
-    seed: int
-    variant_id: str
-    horizon_steps: int
-    delayed_recall_gap: int
-    delayed_recall_success: float
-    success: float
-    token_cost: int
-    retrieval_calls: int
-    latency_ms: float
-    retrieval_precision: float
-    useful_memory_ratio: float
-    redundant_context_ratio: float
-    plan_consistency: float
-    robustness: float
-    cost_normalized_success: float
-    logs: list[StepLog]
-
-
-class Timer:
-    def __enter__(self):
-        self.start = perf_counter()
-        return self
-
-    def __exit__(self, *_exc):
-        self.ms = (perf_counter() - self.start) * 1000

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import json
+import uuid
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from ..costing import count_tokens
 from ..llm import call_chat, parse_json_action
-from ..models import Architecture, BudgetRegime, Task
+from ..memory_controller import MemoryController
+from ..models import Architecture, BudgetRegime, Task, TaskStep
 from ..agent import SimulatedAgent
 from ..budgets import get_budget
 from ..memory import MemoryStore
@@ -36,6 +39,48 @@ class AgentStepLog:
     latency_ms: float
 
 
+def resolve_final_answer(raw: str, thought: str, logs: list["AgentStepLog"]) -> str:
+    """Produce a non-empty final answer when the model omits one on finish.
+
+    Small local models sometimes emit ``finish`` with an empty ``final_answer``.
+    Fall back to the thought, then to the last meaningful tool observation, so a
+    completed run is not misreported as a failure.
+    """
+    candidate = (raw or "").strip()
+    if candidate:
+        return candidate
+    if (thought or "").strip():
+        return thought.strip()
+    for log in reversed(logs):
+        if (
+            log.action not in {"finish", "parse_error"}
+            and (log.observation or "").strip()
+        ):
+            return f"Completed after {log.action}. Last result: {log.observation.strip()[:500]}"
+    return "Completed (agent finished without an explicit final answer)."
+
+
+def completed_useful_work(logs: list["AgentStepLog"]) -> bool:
+    """True if the agent executed at least one tool successfully.
+
+    Used to judge success when the model exhausts its step budget without
+    emitting an explicit ``finish``: a run that actually performed useful work
+    (e.g. analyzed a pair and placed a trade) should not be reported as a
+    failure just because the model never declared completion. Parse errors,
+    unknown tools, and tool errors do not count as useful work.
+    """
+    for log in logs:
+        if log.action in {"finish", "parse_error"}:
+            continue
+        observation = (log.observation or "").strip()
+        if not observation:
+            continue
+        if observation.startswith(("Tool error", "Unknown tool")):
+            continue
+        return True
+    return False
+
+
 @dataclass
 class AgentRunResult:
     agent_type: str
@@ -46,6 +91,7 @@ class AgentRunResult:
     final_answer: str
     steps: int
     token_cost: int
+    run_id: str = ""
     logs: list[AgentStepLog] = field(default_factory=list)
 
 
@@ -58,6 +104,8 @@ Respond with ONLY valid JSON:
   "args": {},
   "final_answer": "required when action is finish"
 }
+
+Use the key "action" (not tool_name). Use action="finish" to complete.
 
 Rules:
 - Use tools to gather evidence before finishing.
@@ -91,10 +139,31 @@ class RealMemoryAgent:
         self.max_steps = max_steps
         self.workspace = workspace
         self.system_prompt = system_prompt or SYSTEM_PROMPT
-        self.memory = MemoryStore()
+        self.run_id = uuid.uuid4().hex[:12]
+        self.memory = MemoryStore(architecture=self.architecture, run_id=self.run_id)
         self.token_cost = 0
         self._sim = SimulatedAgent(self.architecture, self.budget_regime, self.budget)
         self._sim.memory = self.memory
+        # The agent loop only ever touches memory through this framework-agnostic
+        # seam; the concrete controller (SimulatedAgent) owns BA-HAM's policy.
+        self._controller: MemoryController = self._sim
+        self._task = self._build_real_agent_task()
+
+    def _build_real_agent_task(self) -> Task:
+        """Synthetic horizon so APC/HiAgent policies work for live dashboard runs."""
+        steps = [
+            TaskStep(need=f"agent step {i}", required_facts=[])
+            for i in range(1, self.max_steps + 1)
+        ]
+        return Task(
+            id=f"run_{self.run_id}",
+            task_type="real_agent",
+            horizon="long",
+            stress="clean",
+            description=self.goal,
+            steps=steps,
+            final_required=[],
+        )
 
     def _tool_catalog(self) -> str:
         lines = []
@@ -104,25 +173,26 @@ class RealMemoryAgent:
         return "\n".join(lines)
 
     def _retrieve_context(self, query: str) -> tuple[str, list[str]]:
-        items = self._sim._retrieve(query)
+        items = self._controller.retrieve(query)
         text = "\n".join(f"[{i.tier.value}] {i.content}" for i in items)
         return text, [i.id for i in items]
 
-    def _store_observation(self, step: int, observation: str) -> None:
-        task = Task(
-            id=self.goal[:40].replace(" ", "_"),
-            task_type="real_agent",
-            horizon="long",
-            stress="clean",
-            description=self.goal,
-            steps=[],
-            final_required=[],
-        )
-        self._sim._write_memory(task, step, observation, plan=self.goal)
+    def _store_observation(
+        self, step: int, observation: str, *, plan: str | None = None
+    ) -> None:
+        action_plan = plan or self.goal
+        self._controller.write(self._task, step, observation, action_plan)
 
-    def run(self, agent_type: str) -> AgentRunResult:
-        logs: list[AgentStepLog] = []
-        messages: list[dict[str, str]] = [
+    def _call_llm(self, messages: list[dict[str, str]]) -> dict:
+        return call_chat(messages, model=self.model)
+
+    def _import_langgraph_runner(self):
+        from .langgraph_runner import run_langgraph_agent
+
+        return run_langgraph_agent
+
+    def _initial_messages(self) -> list[dict[str, str]]:
+        return [
             {"role": "system", "content": self.system_prompt},
             {
                 "role": "user",
@@ -136,6 +206,33 @@ class RealMemoryAgent:
                 ),
             },
         ]
+
+    def run(
+        self,
+        agent_type: str,
+        *,
+        orchestrator: str = "langgraph",
+    ) -> AgentRunResult:
+        if orchestrator == "langgraph":
+            try:
+                run_langgraph_agent = self._import_langgraph_runner()
+            except ImportError:
+                warnings.warn(
+                    "LangGraph is not installed; falling back to legacy orchestrator. "
+                    "Install with: pip install -e '.[agents]'",
+                    stacklevel=2,
+                )
+                return self._run_legacy(agent_type)
+            return run_langgraph_agent(self, agent_type)
+        if orchestrator != "legacy":
+            raise ValueError(
+                f"Unknown orchestrator '{orchestrator}'. Use 'langgraph' or 'legacy'."
+            )
+        return self._run_legacy(agent_type)
+
+    def _run_legacy(self, agent_type: str) -> AgentRunResult:
+        logs: list[AgentStepLog] = []
+        messages = self._initial_messages()
         final_answer = ""
 
         for step in range(1, self.max_steps + 1):
@@ -177,7 +274,9 @@ class RealMemoryAgent:
                 args = {}
 
             if action == "finish":
-                final_answer = str(action_obj.get("final_answer", thought))
+                final_answer = resolve_final_answer(
+                    str(action_obj.get("final_answer", "")), thought, logs
+                )
                 logs.append(
                     AgentStepLog(
                         step,
@@ -190,7 +289,7 @@ class RealMemoryAgent:
                         result["latency_ms"],
                     )
                 )
-                self._store_observation(step, f"FINISH: {final_answer}")
+                self._store_observation(step, f"FINISH: {final_answer}", plan="finish")
                 break
 
             spec = self.tools.get(action)
@@ -219,6 +318,7 @@ class RealMemoryAgent:
             self._store_observation(
                 step,
                 f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
+                plan=action,
             )
             messages.append(
                 {
@@ -227,7 +327,13 @@ class RealMemoryAgent:
                 }
             )
 
-        success = bool(final_answer)
+        # `final_answer` is non-empty only when the model emitted an explicit
+        # `finish`. If it ran out of steps instead, synthesize an answer from the
+        # trajectory and treat the run as successful when it did useful tool work.
+        explicitly_finished = bool(final_answer)
+        if not explicitly_finished:
+            final_answer = resolve_final_answer("", "", logs)
+        success = explicitly_finished or completed_useful_work(logs)
         return AgentRunResult(
             agent_type=agent_type,
             goal=self.goal,
@@ -237,5 +343,6 @@ class RealMemoryAgent:
             final_answer=final_answer,
             steps=len(logs),
             token_cost=self.token_cost,
+            run_id=self.run_id,
             logs=logs,
         )

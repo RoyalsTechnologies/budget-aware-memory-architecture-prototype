@@ -10,12 +10,13 @@ from .agents.coding_agent import (
     run_coding_benchmark,
     run_coding_tasks_file,
 )
+from .agents.build_workspace import prepare_build_workspace
 from .agents.coding import load_coding_tasks
 from .agents.forex import run_forex_agent, run_forex_benchmark
 from .config import PROJECT_ROOT, agent_model
 from .empirical import run_empirical
-from .evaluation import aggregate_by_architecture, run_experiment
-from .integrations.oanda import smoke_test_json
+from .coding_evaluation import aggregate_by_architecture, run_coding_evaluation
+from .integrations.metatrader5 import smoke_test_json as mt5_smoke_test_json
 from .models import Architecture, BudgetRegime
 
 
@@ -24,22 +25,33 @@ def main(argv: list[str] | None = None) -> None:
         prog="baham", description="BA-HAM research prototype CLI"
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
-    run = sub.add_parser("run", help="run deterministic baseline and BA-HAM evaluation")
-    run.add_argument("--out", type=Path, default=Path("outputs/demo"))
-    run.add_argument(
-        "--ablations", action="store_true", help="include BA-HAM ablation architectures"
+    coding_eval = sub.add_parser(
+        "coding-eval",
+        help="run long-horizon app-building tasks across memory architectures",
     )
-    run.add_argument(
-        "--short-only",
-        action="store_true",
-        help="exclude explicit 10+ step long-horizon tasks",
+    coding_eval.add_argument(
+        "--tasks",
+        type=Path,
+        default=Path("data/tasks/long_horizon_apps.jsonl"),
     )
-    run.add_argument(
-        "--seeds",
-        type=int,
-        default=1,
-        help="number of deterministic seeded task variants to run",
+    coding_eval.add_argument("--out", type=Path, default=Path("outputs/coding_eval"))
+    coding_eval.add_argument(
+        "--architecture",
+        action="append",
+        default=[],
+        choices=["hiagent", "agentic_plan_caching", "baham"],
+        help="architecture to evaluate (repeatable; default: all three)",
     )
+    coding_eval.add_argument(
+        "--budget-regime",
+        action="append",
+        default=[],
+        dest="budget_regimes",
+        choices=[r.value for r in BudgetRegime],
+        help="budget regime to evaluate (repeatable; default: all three)",
+    )
+    coding_eval.add_argument("--model", default=None)
+    coding_eval.add_argument("--limit", type=int, default=None)
     empirical = sub.add_parser(
         "empirical-run",
         help="run real-model empirical evaluation from a JSONL task file",
@@ -53,14 +65,14 @@ def main(argv: list[str] | None = None) -> None:
     empirical.add_argument("--limit", type=int, default=None)
     inspect = sub.add_parser("inspect", help="print a compact ranking from summary.csv")
     inspect.add_argument("csv_path", type=Path)
-    sub.add_parser("oanda-smoke", help="verify OANDA practice API connectivity")
+    sub.add_parser("mt5-smoke", help="verify MetaTrader 5 connectivity (or mock mode)")
     coding = sub.add_parser(
         "coding-agent", help="run a real LLM coding agent with repo tools"
     )
     coding.add_argument("--goal", help="task goal for the agent")
     coding.add_argument("--task-id", help="run a predefined task from --tasks file")
     coding.add_argument(
-        "--tasks", type=Path, default=Path("data/tasks/coding_agent.jsonl")
+        "--tasks", type=Path, default=Path("data/tasks/long_horizon_apps.jsonl")
     )
     coding.add_argument(
         "--success-check",
@@ -106,7 +118,13 @@ def main(argv: list[str] | None = None) -> None:
         choices=[r.value for r in BudgetRegime],
     )
     coding.add_argument("--model", default=None)
-    coding.add_argument("--max-steps", type=int, default=15)
+    coding.add_argument("--max-steps", type=int, default=80)
+    coding.add_argument(
+        "--orchestrator",
+        default="langgraph",
+        choices=["langgraph", "legacy"],
+        help="agent loop backend (default: langgraph; requires pip install -e '.[agents]')",
+    )
     coding.add_argument("--out", type=Path, default=Path("outputs/coding_agent"))
     coding_bench = sub.add_parser(
         "coding-benchmark", help="run default coding-agent goals"
@@ -115,20 +133,21 @@ def main(argv: list[str] | None = None) -> None:
         "--out", type=Path, default=Path("outputs/coding_benchmark")
     )
     coding_bench.add_argument("--architecture", default=Architecture.BAHAM.value)
-    coding_bench.add_argument("--max-steps", type=int, default=12)
+    coding_bench.add_argument("--max-steps", type=int, default=80)
     coding_bench.add_argument("--model", default=None)
     coding_tasks = sub.add_parser(
         "coding-tasks", help="run coding agent tasks from a JSONL file"
     )
     coding_tasks.add_argument(
-        "--tasks", type=Path, default=Path("data/tasks/coding_agent.jsonl")
+        "--tasks", type=Path, default=Path("data/tasks/long_horizon_apps.jsonl")
     )
     coding_tasks.add_argument("--out", type=Path, default=Path("outputs/coding_tasks"))
     coding_tasks.add_argument("--architecture", default=Architecture.BAHAM.value)
     coding_tasks.add_argument("--model", default=None)
     coding_tasks.add_argument("--limit", type=int, default=None)
     forex = sub.add_parser(
-        "forex-agent", help="run a real LLM forex agent against OANDA practice API"
+        "forex-agent",
+        help="run a real LLM forex agent against MetaTrader 5",
     )
     forex.add_argument("--goal", required=True)
     forex.add_argument("--architecture", default=Architecture.BAHAM.value)
@@ -139,6 +158,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     forex.add_argument("--model", default=None)
     forex.add_argument("--max-steps", type=int, default=10)
+    forex.add_argument(
+        "--orchestrator",
+        default="langgraph",
+        choices=["langgraph", "legacy"],
+        help="agent loop backend (default: langgraph; requires pip install -e '.[agents]')",
+    )
     forex.add_argument(
         "--live-orders",
         action="store_true",
@@ -156,15 +181,25 @@ def main(argv: list[str] | None = None) -> None:
     forex_bench.add_argument("--max-steps", type=int, default=8)
     forex_bench.add_argument("--live-orders", action="store_true")
     args = parser.parse_args(argv)
-    if args.cmd == "run":
-        results = run_experiment(
-            args.out,
-            include_ablations=args.ablations,
-            include_long=not args.short_only,
-            seeds=args.seeds,
+    if args.cmd == "coding-eval":
+        architectures = (
+            [Architecture(a) for a in args.architecture] if args.architecture else None
         )
-        print(json.dumps(aggregate_by_architecture(results), indent=2))
-        print(f"Wrote results to {args.out}")
+        regimes = (
+            [BudgetRegime(r) for r in args.budget_regimes]
+            if args.budget_regimes
+            else None
+        )
+        rows = run_coding_evaluation(
+            args.tasks,
+            args.out,
+            architectures=architectures,
+            budget_regimes=regimes,
+            model=args.model,
+            limit=args.limit,
+        )
+        print(json.dumps(aggregate_by_architecture(rows), indent=2))
+        print(f"Wrote coding evaluation to {args.out}")
     elif args.cmd == "empirical-run":
         run_empirical(
             args.tasks,
@@ -182,8 +217,8 @@ def main(argv: list[str] | None = None) -> None:
             print(
                 f"{r['architecture']:14s} {r['budget_regime']:9s} {r['task_id']:20s} success={r['success']} cost={r['token_cost']} cns={r['cost_normalized_success']}"
             )
-    elif args.cmd == "oanda-smoke":
-        print(smoke_test_json())
+    elif args.cmd == "mt5-smoke":
+        print(mt5_smoke_test_json())
     elif args.cmd == "coding-agent":
         if args.task_id:
             tasks = {t.task_id: t for t in load_coding_tasks(args.tasks)}
@@ -192,17 +227,19 @@ def main(argv: list[str] | None = None) -> None:
                     f"Unknown task_id: {args.task_id}. Available: {', '.join(tasks)}"
                 )
             task = tasks[args.task_id]
+            workspace = prepare_build_workspace(task, args.out / "workspace")
             result = run_coding_agent(
                 task.goal,
                 task_id=task.task_id,
                 success_checks=task.success_checks,
                 verify_tests=task.verify_tests,
                 allow_write=task.allow_write,
-                workspace=args.workspace,
+                workspace=workspace,
                 architecture=args.architecture,
                 budget_regime=args.budget_regime,
                 model=args.model or agent_model(),
                 max_steps=task.max_steps,
+                orchestrator=args.orchestrator,
                 out_dir=args.out,
             )
         elif args.goal:
@@ -216,6 +253,7 @@ def main(argv: list[str] | None = None) -> None:
                 budget_regime=args.budget_regime,
                 model=args.model or agent_model(),
                 max_steps=args.max_steps,
+                orchestrator=args.orchestrator,
                 out_dir=args.out,
             )
         else:
@@ -283,6 +321,7 @@ def main(argv: list[str] | None = None) -> None:
             max_steps=args.max_steps,
             allow_orders=args.live_orders,
             max_units=args.max_units,
+            orchestrator=args.orchestrator,
             out_dir=args.out,
         )
         print(

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -22,51 +21,28 @@ def load_dotenv(path: Path | None = None) -> None:
         os.environ.setdefault(key, value)
 
 
-@dataclass(frozen=True)
-class OandaConfig:
-    hostname: str
-    streaming_hostname: str
-    port: int
-    ssl: bool
-    token: str
-    username: str
-    active_account: str
-    accounts: list[str]
-
-    @property
-    def base_url(self) -> str:
-        scheme = "https" if self.ssl else "http"
-        port_suffix = (
-            ""
-            if (self.ssl and self.port == 443) or (not self.ssl and self.port == 80)
-            else f":{self.port}"
-        )
-        return f"{scheme}://{self.hostname}{port_suffix}"
-
-    @classmethod
-    def from_env(cls) -> OandaConfig:
-        load_dotenv()
-        token = os.getenv("OANDA_TOKEN", "")
-        if not token or token == "your-practice-token-here":
-            raise RuntimeError("Set OANDA_TOKEN in .env (copy from .env.example).")
-        accounts_raw = os.getenv("OANDA_ACCOUNTS", "")
-        accounts = [a.strip() for a in accounts_raw.split(",") if a.strip()]
-        return cls(
-            hostname=os.getenv("OANDA_HOSTNAME", "api-fxpractice.oanda.com"),
-            streaming_hostname=os.getenv(
-                "OANDA_STREAMING_HOSTNAME", "stream-fxpractice.oanda.com"
-            ),
-            port=int(os.getenv("OANDA_PORT", "443")),
-            ssl=os.getenv("OANDA_SSL", "true").lower() in {"1", "true", "yes"},
-            token=token,
-            username=os.getenv("OANDA_USERNAME", "user"),
-            active_account=os.getenv(
-                "OANDA_ACTIVE_ACCOUNT", accounts[0] if accounts else ""
-            ),
-            accounts=accounts,
-        )
-
-
 def agent_model() -> str:
     load_dotenv()
-    return os.getenv("AGENT_MODEL") or os.getenv("MODEL") or "llama-3.1-8b-instant"
+    return os.getenv("AGENT_MODEL") or os.getenv("MODEL") or "llama3.2:1b"
+
+
+def llm_credentials() -> tuple[str, str]:
+    """Return (api_key, base_url) for OpenAI-compatible chat APIs."""
+    load_dotenv()
+    api_key = (
+        os.getenv("OPENAI_API_KEY")
+        or os.getenv("OPENROUTER_API_KEY")
+        or os.getenv("GROQ_API_KEY")
+        or os.getenv("OLLAMA_API_KEY")
+    )
+    base_url = os.getenv("OPENAI_BASE_URL")
+    if not base_url and os.getenv("GROQ_API_KEY"):
+        base_url = "https://api.groq.com/openai/v1"
+    if not base_url and os.getenv("OLLAMA_API_KEY"):
+        base_url = os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1"
+    base_url = (base_url or "https://api.openai.com/v1").rstrip("/")
+    if not api_key:
+        raise RuntimeError(
+            "Missing OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, or OLLAMA_API_KEY."
+        )
+    return api_key, base_url

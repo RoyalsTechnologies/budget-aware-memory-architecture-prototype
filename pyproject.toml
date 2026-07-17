@@ -15,6 +15,21 @@ dependencies = [
   "uvicorn[standard]>=0.30,<0.50",
 ]
 
+[project.optional-dependencies]
+agents = [
+  "langgraph>=0.2",
+]
+forex = [
+  # Native terminal on Windows.
+  "MetaTrader5>=5.0.45; platform_system == 'Windows'",
+  # RPyC bridge client for the silicon-metatrader5 container (macOS host or
+  # Linux dashboard container talking to the metatrader5 compose service).
+  "siliconmetatrader5>=1.2.3; platform_system != 'Windows'",
+  # Required to unpack the numpy-backed rate arrays returned by MT5
+  # copy_rates_from_pos over the bridge (needed on the receiving/client side).
+  "numpy>=1.26",
+]
+
 [project.scripts]
 baham = "baham.cli:main"
 baham-dashboard = "baham.web.run:main"
