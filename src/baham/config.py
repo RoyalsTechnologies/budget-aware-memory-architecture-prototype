@@ -29,20 +29,28 @@ def agent_model() -> str:
 def llm_credentials() -> tuple[str, str]:
     """Return (api_key, base_url) for OpenAI-compatible chat APIs."""
     load_dotenv()
-    api_key = (
-        os.getenv("OPENAI_API_KEY")
-        or os.getenv("OPENROUTER_API_KEY")
-        or os.getenv("GROQ_API_KEY")
-        or os.getenv("OLLAMA_API_KEY")
-    )
+    openai_key = os.getenv("OPENAI_API_KEY")
+    openrouter_key = os.getenv("OPENROUTER_API_KEY")
+    groq_key = os.getenv("GROQ_API_KEY")
+    ollama_key = os.getenv("OLLAMA_API_KEY")
     base_url = os.getenv("OPENAI_BASE_URL")
-    if not base_url and os.getenv("GROQ_API_KEY"):
-        base_url = "https://api.groq.com/openai/v1"
-    if not base_url and os.getenv("OLLAMA_API_KEY"):
-        base_url = os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1"
-    base_url = (base_url or "https://api.openai.com/v1").rstrip("/")
-    if not api_key:
+
+    if openai_key:
+        api_key = openai_key
+        base_url = base_url or "https://api.openai.com/v1"
+    elif openrouter_key:
+        api_key = openrouter_key
+        base_url = base_url or "https://openrouter.ai/api/v1"
+    elif groq_key:
+        api_key = groq_key
+        base_url = base_url or "https://api.groq.com/openai/v1"
+    elif ollama_key:
+        api_key = ollama_key
+        base_url = (
+            os.getenv("OLLAMA_BASE_URL") or base_url or "http://localhost:11434/v1"
+        )
+    else:
         raise RuntimeError(
             "Missing OPENAI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, or OLLAMA_API_KEY."
         )
-    return api_key, base_url
+    return api_key, base_url.rstrip("/")

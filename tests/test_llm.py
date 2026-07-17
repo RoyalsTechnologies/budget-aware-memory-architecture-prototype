@@ -10,7 +10,9 @@ from baham.llm import call_chat
 
 def _ollama_reachable(base_url: str = "http://localhost:11434") -> bool:
     try:
-        with urllib.request.urlopen(f"{base_url.rstrip('/')}/api/tags", timeout=2) as resp:
+        with urllib.request.urlopen(
+            f"{base_url.rstrip('/')}/api/tags", timeout=2
+        ) as resp:
             return resp.status == 200
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
@@ -30,6 +32,34 @@ class LlmCredentialsTest(unittest.TestCase):
             api_key, base_url = llm_credentials()
         self.assertEqual(api_key, "gsk_test")
         self.assertEqual(base_url, "https://api.groq.com/openai/v1")
+
+    def test_openrouter_sets_default_base_url(self):
+        env = {
+            "OPENAI_API_KEY": "",
+            "OPENROUTER_API_KEY": "sk-or-test",
+            "GROQ_API_KEY": "",
+            "OLLAMA_API_KEY": "",
+            "OPENAI_BASE_URL": "",
+            "OLLAMA_BASE_URL": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            api_key, base_url = llm_credentials()
+        self.assertEqual(api_key, "sk-or-test")
+        self.assertEqual(base_url, "https://openrouter.ai/api/v1")
+
+    def test_openrouter_respects_custom_base_url(self):
+        env = {
+            "OPENAI_API_KEY": "",
+            "OPENROUTER_API_KEY": "sk-or-test",
+            "GROQ_API_KEY": "",
+            "OLLAMA_API_KEY": "",
+            "OPENAI_BASE_URL": "https://example.test/v1",
+            "OLLAMA_BASE_URL": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            api_key, base_url = llm_credentials()
+        self.assertEqual(api_key, "sk-or-test")
+        self.assertEqual(base_url, "https://example.test/v1")
 
     def test_ollama_sets_default_base_url(self):
         env = {
