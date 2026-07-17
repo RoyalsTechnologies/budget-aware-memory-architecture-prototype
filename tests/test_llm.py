@@ -5,7 +5,7 @@ import urllib.request
 from unittest.mock import patch
 
 from baham.config import llm_credentials
-from baham.llm import call_chat
+from baham.llm import call_chat, extract_completion_content
 
 
 def _ollama_reachable(base_url: str = "http://localhost:11434") -> bool:
@@ -101,6 +101,36 @@ class LlmCredentialsTest(unittest.TestCase):
         with patch.dict(os.environ, env, clear=False):
             with self.assertRaises(RuntimeError):
                 llm_credentials()
+
+
+class ExtractCompletionContentTest(unittest.TestCase):
+    def test_missing_choices_raises_clear_error(self):
+        with self.assertRaisesRegex(RuntimeError, "no completion choices"):
+            extract_completion_content({"id": "resp_123"}, model="demo/model")
+
+    def test_error_payload_raises_clear_error(self):
+        with self.assertRaisesRegex(RuntimeError, "Model API error"):
+            extract_completion_content(
+                {"error": {"message": "Rate limit exceeded", "code": 429}},
+                model="demo/model",
+            )
+
+    def test_reasoning_fallback_when_content_empty(self):
+        text = extract_completion_content(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "",
+                            "reasoning": '{"action":"finish","args":{},"final_answer":"ok"}',
+                        }
+                    }
+                ]
+            },
+            model="demo/model",
+        )
+        self.assertIn("finish", text)
 
 
 @unittest.skipUnless(_ollama_reachable(), "Ollama is not running locally")

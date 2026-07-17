@@ -25,6 +25,52 @@ def _resolve_timeout(timeout: int | None) -> int:
         return DEFAULT_LLM_TIMEOUT
 
 
+def extract_completion_content(data: Any, *, model: str | None = None) -> str:
+    """Parse an OpenAI-compatible chat completion payload into message text."""
+    resolved_model = model or agent_model()
+    if not isinstance(data, dict):
+        raise RuntimeError(
+            f"Model API returned unexpected response type: {type(data).__name__}"
+        )
+    if error := data.get("error"):
+        if isinstance(error, dict):
+            message = str(error.get("message") or error)
+            code = error.get("code")
+            suffix = f" ({code})" if code is not None else ""
+            raise RuntimeError(f"Model API error{suffix}: {message}")
+        raise RuntimeError(f"Model API error: {error}")
+
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices:
+        snippet = json.dumps(data, ensure_ascii=False)[:800]
+        raise RuntimeError(
+            "Model API returned no completion choices "
+            f"(model={resolved_model}). The provider may be rate-limited or "
+            f"temporarily unavailable. Response: {snippet}"
+        )
+
+    message = choices[0].get("message") or {}
+    content = message.get("content")
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, dict) and part.get("type") == "text":
+                parts.append(str(part.get("text", "")))
+        content = "\n".join(part for part in parts if part)
+
+    if content is None or (isinstance(content, str) and not content.strip()):
+        reasoning = message.get("reasoning")
+        if isinstance(reasoning, str) and reasoning.strip():
+            content = reasoning
+        else:
+            finish_reason = choices[0].get("finish_reason")
+            raise RuntimeError(
+                "Model API returned an empty message body "
+                f"(finish_reason={finish_reason!r}, model={resolved_model})."
+            )
+    return str(content).strip()
+
+
 def call_chat(
     messages: list[dict[str, str]],
     model: str | None = None,
@@ -58,7 +104,10 @@ def call_chat(
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-                break
+            if isinstance(data, dict) and not data.get("choices") and attempt < 4:
+                time.sleep(2.0 * (attempt + 1))
+                continue
+            break
         except urllib.error.URLError as e:
             reason = str(getattr(e, "reason", e))
             if "timed out" in reason.lower() or isinstance(e.reason, TimeoutError):
@@ -88,7 +137,7 @@ def call_chat(
     if data is None:
         raise RuntimeError("Model API call failed without a response")
     latency_ms = (time.perf_counter() - started) * 1000
-    content = data["choices"][0]["message"]["content"]
+    content = extract_completion_content(data, model=resolved_model)
     usage = data.get("usage", {})
     return {"content": content, "usage": usage, "latency_ms": latency_ms, "raw": data}
 

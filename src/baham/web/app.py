@@ -266,6 +266,22 @@ def _mean(values: list[float]) -> float:
     return round(sum(values) / len(values), 6) if values else 0.0
 
 
+def _mean_delayed_recall(group: list[dict[str, Any]]) -> float | None:
+    """Average delayed recall only over rows where it was actually measured.
+
+    Rows without ``delayed_recall_measured`` (legacy eval CSVs written before the
+    flag existed) are treated as measured. Playground rows always write the flag,
+    so unmeasured agent runs (value 0) are excluded and do not drag the mean to 0.
+    """
+    values: list[float] = []
+    for r in group:
+        if "delayed_recall_measured" in r:
+            if int(r["delayed_recall_measured"]) != 1:
+                continue
+        values.append(float(r["delayed_recall_success"]))
+    return _mean(values) if values else None
+
+
 def _benchmark_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     benchmark_rows = []
     for row in rows:
@@ -290,9 +306,7 @@ def _aggregate(rows: list[dict[str, Any]], group_key: str) -> list[dict[str, Any
                 group_key: key,
                 "runs": len(group),
                 "mean_success": _mean([float(r["success"]) for r in group]),
-                "mean_delayed_recall_success": _mean(
-                    [float(r["delayed_recall_success"]) for r in group]
-                ),
+                "mean_delayed_recall_success": _mean_delayed_recall(group),
                 "mean_cost": _mean([float(r["token_cost"]) for r in group]),
                 "mean_robustness": _mean([float(r["robustness"]) for r in group]),
                 "mean_cost_normalized_success": _mean(
@@ -366,9 +380,7 @@ def results(run: str) -> dict[str, Any]:
             "long_horizon_rows": len(long_rows),
             "mean_success": _mean([float(r["success"]) for r in rows]),
             "mean_cost": _mean([float(r["token_cost"]) for r in rows]),
-            "mean_delayed_recall_success": _mean(
-                [float(r["delayed_recall_success"]) for r in rows]
-            ),
+            "mean_delayed_recall_success": _mean_delayed_recall(rows),
         },
         "by_architecture": _aggregate(rows, "architecture"),
         "by_budget_regime": _aggregate(rows, "budget_regime"),
@@ -692,19 +704,19 @@ def _record_agent_experiment(
     Results-page comparison. Coding-only fields default sensibly for forex.
     """
     from baham.agents.build_workspace import scan_workspace_text
-    from baham.coding_evaluation import _early_recall_score, result_to_eval_row
+    from baham.coding_evaluation import measure_agent_delayed_recall, result_to_eval_row
     from dataclasses import asdict
 
-    # Delayed recall is only measured when the user supplies success checks; the
-    # built workspace text plus the final answer form the recall haystack.
-    delayed_recall: float | None = None
-    if success_checks:
-        workspace_text = (
-            scan_workspace_text(workspace) if workspace and workspace.exists() else ""
-        )
-        delayed_recall = _early_recall_score(
-            result.final_answer, workspace_text, success_checks
-        )
+    workspace_text = (
+        scan_workspace_text(workspace) if workspace and workspace.exists() else ""
+    )
+    delayed_recall, recall_checks = measure_agent_delayed_recall(
+        logs=result.logs,
+        final_answer=result.final_answer,
+        workspace_text=workspace_text,
+        goal=req.goal,
+        success_checks=success_checks,
+    )
 
     default_task = req.app_name if agent_type == "coding" else None
     row = result_to_eval_row(
@@ -736,6 +748,7 @@ def _record_agent_experiment(
         "agent_label": AGENT_LABELS.get(agent_type, agent_type),
         "experiment_rows": row_count,
         "recorded": True,
+        "delayed_recall_checks": recall_checks,
     }
 
 
@@ -886,9 +899,7 @@ def experiment_group_results(base: str) -> dict[str, Any]:
             "long_horizon_rows": len(long_rows),
             "mean_success": _mean([float(r["success"]) for r in rows]),
             "mean_cost": _mean([float(r["token_cost"]) for r in rows]),
-            "mean_delayed_recall_success": _mean(
-                [float(r["delayed_recall_success"]) for r in rows]
-            ),
+            "mean_delayed_recall_success": _mean_delayed_recall(rows),
         },
         "by_architecture": _aggregate(rows, "architecture"),
         "by_budget_regime": _aggregate(rows, "budget_regime"),
@@ -995,7 +1006,15 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
                 "max_units": req.max_units,
                 "forex_broker": "mt5",
             }
-            forex_extra.update(_safe_record_experiment(req, result, "forex", None, []))
+            forex_extra.update(
+                _safe_record_experiment(
+                    req,
+                    result,
+                    "forex",
+                    None,
+                    [c for c in (req.success_checks or []) if c.strip()],
+                )
+            )
             response = _serialize_agent_result(
                 result,
                 "forex",

@@ -37,6 +37,10 @@ class Architecture(str, Enum):
 
     @property
     def uses_hybrid_retrieval(self) -> bool:
+        # Default BA-HAM stays lexical for the primary thesis benchmark.
+        # Use Architecture.BAHAM_HYBRID (or HiAgent) when comparing hybrid
+        # relevance. Archive/index fixes address delayed-recall underperformance
+        # without changing the lexical-vs-hybrid experimental factor.
         return self in {
             Architecture.HYBRID_RAG,
             Architecture.MAGMA,

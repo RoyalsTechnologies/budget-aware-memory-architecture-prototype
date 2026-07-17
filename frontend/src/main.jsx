@@ -297,14 +297,6 @@ function AgentPlayground({ onRecorded }) {
                   <Form.Item name="verify_tests" valuePropName="checked" label="Verify Unit Tests (root tests/ via unittest — leave off for full-stack)">
                     <Switch />
                   </Form.Item>
-                  <Divider style={{ margin: '12px 0' }} />
-                  <Form.Item
-                    name="success_checks_text"
-                    label="Success checks (optional, comma-separated)"
-                    tooltip="Substrings scored against the result. Providing these enables success scoring and delayed-recall measurement on the dashboard; leave blank to omit delayed recall."
-                  >
-                    <Input placeholder="e.g. backend, /api/todos, manage.py test" />
-                  </Form.Item>
                 </Card>
               )}
 
@@ -318,6 +310,16 @@ function AgentPlayground({ onRecorded }) {
                   </Form.Item>
                 </Card>
               )}
+
+              <Card size="small" title="Delayed Recall Metrics" style={{ marginBottom: 16, background: '#f8fafc' }}>
+                <Form.Item
+                  name="success_checks_text"
+                  label="Recall checks (optional, comma-separated)"
+                  tooltip="Substrings that must appear in the final answer to score delayed recall. Leave blank to auto-infer early-step facts from tool outputs (balance, EUR_USD, RSI, file paths)."
+                >
+                  <Input placeholder="e.g. EUR_USD, 99999, backend, /api/todos" />
+                </Form.Item>
+              </Card>
 
               <Card size="small" title="Experiment Recording (Results tab)" style={{ marginBottom: 16, background: '#f0f9ff' }}>
                 <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 12 }}>
@@ -863,8 +865,8 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
           />
           {!anyMeasured && (
             <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
-              Delayed recall shows “—” when not measured. Add success checks to a coding run
-              to measure it. Click a row to view one architecture.
+              Delayed recall shows “—” when no early-step facts could be inferred. Add recall
+              checks manually, or run a task that produces tool output before the final answer.
             </Paragraph>
           )}
         </Card>

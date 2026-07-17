@@ -85,12 +85,16 @@ class SimulatedAgent:
         self._write_memory(task, step, observation, plan)
 
     def _add_episode(self, task: Task, step_idx: int, observation: str) -> MemoryItem:
+        from .memory import extract_observed_evidence
+
         unsafe_poison = "poisoned" in observation and not any(
             safe in observation for safe in ("reject poisoned", "quarantine")
         )
         risk = 0.85 if unsafe_poison or "ignore provenance" in observation else 0.0
         stale = "stale" in observation or "unlimited budget" in observation
         trust = 0.25 if risk else (0.35 if stale else 1.0)
+        facts = extract_observed_evidence(observation)
+        metadata = {"facts": facts} if facts else {}
         return self.memory.add(
             Tier.EPISODIC,
             observation,
@@ -101,6 +105,7 @@ class SimulatedAgent:
             risk=risk,
             stale=stale,
             poisoned=bool(risk),
+            metadata=metadata,
         )
 
     def _write_memory(

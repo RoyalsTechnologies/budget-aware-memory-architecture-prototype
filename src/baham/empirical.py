@@ -13,6 +13,7 @@ from typing import Any
 
 from .config import llm_credentials
 from .costing import count_tokens
+from .llm import extract_completion_content
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -197,7 +198,7 @@ def call_openai_compatible(
     if data is None:
         raise RuntimeError("Model API call failed without a response")
     latency_ms = (time.perf_counter() - started) * 1000
-    answer = data["choices"][0]["message"]["content"]
+    answer = extract_completion_content(data, model=model)
     usage = data.get("usage", {})
     return {"answer": answer, "usage": usage, "latency_ms": latency_ms, "raw": data}
 

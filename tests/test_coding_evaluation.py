@@ -59,9 +59,95 @@ class CodingEvaluationTest(unittest.TestCase):
         with TemporaryDirectory() as d:
             ws = Path(d)
             (ws / "app").mkdir()
-            (ws / "app" / "config.py").write_text("DEFAULT_LOCALE='en'\n", encoding="utf-8")
+            (ws / "app" / "config.py").write_text(
+                "DEFAULT_LOCALE='en'\n", encoding="utf-8"
+            )
             text = scan_workspace_text(ws)
             self.assertIn("DEFAULT_LOCALE", text)
+
+    def test_infer_early_recall_checks_from_forex_logs(self):
+        from baham.coding_evaluation import (
+            infer_early_recall_checks,
+            measure_agent_delayed_recall,
+        )
+
+        logs = [
+            type(
+                "Log",
+                (),
+                {
+                    "action": "account_summary",
+                    "observation": '{"account":{"balance":"99999.09","currency":"USD"}}',
+                },
+            )(),
+            type(
+                "Log",
+                (),
+                {
+                    "action": "get_rsi",
+                    "observation": "EUR_USD RSI=42 neutral",
+                },
+            )(),
+            type("Log", (), {"action": "finish", "observation": "done"})(),
+        ]
+        checks = infer_early_recall_checks(logs, "Analyze EUR_USD")
+        self.assertIn("99999.09", checks)
+        self.assertIn("EUR_USD", checks)
+        self.assertNotIn("USD", checks)  # bare currency is too weak
+        score, used = measure_agent_delayed_recall(
+            logs=logs,
+            final_answer="Account balance 99999.09 USD; EUR_USD RSI was 42.",
+            goal="Analyze EUR_USD",
+        )
+        self.assertEqual(score, 1.0)
+        self.assertTrue(used)
+
+    def test_forgot_early_facts_scores_zero(self):
+        from baham.coding_evaluation import measure_agent_delayed_recall
+
+        logs = [
+            type(
+                "Log",
+                (),
+                {
+                    "action": "account_summary",
+                    "observation": '{"account":{"balance":"99999.09"}}',
+                },
+            )(),
+            type(
+                "Log",
+                (),
+                {"action": "get_prices", "observation": "EUR_USD bid=1.08"},
+            )(),
+            type("Log", (), {"action": "finish", "observation": "done"})(),
+        ]
+        score, checks = measure_agent_delayed_recall(
+            logs=logs,
+            final_answer="Trade completed. No further details.",
+            goal="Analyze EUR_USD",
+        )
+        self.assertTrue(checks)
+        self.assertEqual(score, 0.0)
+
+    def test_aggregate_skips_unmeasured_delayed_recall(self):
+        from baham.web.app import _mean_delayed_recall
+
+        rows = [
+            {
+                "delayed_recall_success": 0.0,
+                "delayed_recall_measured": 0,
+            },
+            {
+                "delayed_recall_success": 1.0,
+                "delayed_recall_measured": 1,
+            },
+        ]
+        self.assertEqual(_mean_delayed_recall(rows), 1.0)
+        # Legacy eval rows without the flag still count as measured.
+        self.assertEqual(
+            _mean_delayed_recall([{"delayed_recall_success": 0.5}]),
+            0.5,
+        )
 
 
 if __name__ == "__main__":

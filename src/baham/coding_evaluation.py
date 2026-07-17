@@ -4,6 +4,7 @@ import csv
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from .agents.build_workspace import prepare_build_workspace, scan_workspace_text
 from .agents.coding import load_coding_tasks
@@ -112,6 +113,105 @@ def _early_recall_score(
     return passed / len(early_checks)
 
 
+def _log_action(log: Any) -> str:
+    if hasattr(log, "action"):
+        return str(log.action or "")
+    if isinstance(log, dict):
+        return str(log.get("action") or "")
+    return ""
+
+
+def _log_observation(log: Any) -> str:
+    if hasattr(log, "observation"):
+        value = log.observation
+    elif isinstance(log, dict):
+        value = log.get("observation")
+    else:
+        value = ""
+    return str(value or "")
+
+
+def infer_early_recall_checks(logs: list[Any], goal: str = "") -> list[str]:
+    """Derive delayed-recall substring checks from early tool observations."""
+    import re
+
+    tool_logs = [
+        log
+        for log in logs
+        if _log_action(log) not in {"finish", "parse_error"}
+        and (_log_observation(log) or "").strip()
+        and not (_log_observation(log) or "")
+        .strip()
+        .startswith(("Tool error", "Unknown tool"))
+    ]
+    if not tool_logs:
+        return []
+
+    early_count = max(1, min(len(tool_logs), max(2, len(tool_logs) // 2)))
+    early = tool_logs[:early_count]
+    checks: list[str] = []
+    for log in early:
+        obs = _log_observation(log)
+        checks.extend(re.findall(r"[A-Z]{3}_[A-Z]{3}", obs))
+        # Prefer quoted string balances; also accept bare JSON numbers.
+        for match in re.findall(r'"balance"\s*:\s*"([^"]+)"', obs):
+            checks.append(match)
+        for match in re.findall(r'"balance"\s*:\s*([0-9]+(?:\.[0-9]+)?)', obs):
+            checks.append(match)
+        # Skip bare currency codes (USD/EUR/...) — too weak for delayed recall.
+        for match in re.findall(r"RSI[=:\s]+([\d.]+)", obs, flags=re.IGNORECASE):
+            checks.append(match)
+        for match in re.findall(r"[\w./-]+\.(?:py|js|jsx|json|md|txt)", obs):
+            if "/" in match or match.startswith(
+                ("app/", "src/", "backend/", "frontend/")
+            ):
+                checks.append(match)
+
+    if not checks and goal.strip():
+        for token in re.findall(r"[A-Z]{3}_[A-Z]{3}", goal):
+            checks.append(token)
+        for word in re.findall(r"\b[\w./-]{5,}\b", goal):
+            if any(ch in word for ch in ("/", ".", "_")):
+                checks.append(word)
+
+    deduped: list[str] = []
+    seen: set[str] = set()
+    for check in checks:
+        key = check.lower()
+        if len(check) < 3 or key in seen:
+            continue
+        seen.add(key)
+        deduped.append(check)
+        if len(deduped) >= 5:
+            break
+    return deduped
+
+
+def measure_agent_delayed_recall(
+    *,
+    logs: list[Any],
+    final_answer: str,
+    workspace_text: str = "",
+    goal: str = "",
+    success_checks: list[str] | None = None,
+) -> tuple[float | None, list[str]]:
+    """Score delayed recall for a live agent run.
+
+    Uses explicit ``success_checks`` when provided; otherwise infers early-step
+    facts from tool observations so forex and coding playground runs still get
+    a delayed-recall metric on the Results tab.
+    """
+    checks = [check.strip() for check in (success_checks or []) if check.strip()]
+    if not checks:
+        checks = infer_early_recall_checks(logs, goal)
+    if not checks:
+        return None, []
+    return (
+        _early_recall_score(final_answer, workspace_text, checks),
+        checks,
+    )
+
+
 def _retrieval_stats(logs: list) -> tuple[int, float]:
     retrieved_per_step = [len(log.retrieved_ids) for log in logs]
     total = sum(retrieved_per_step)
@@ -192,9 +292,7 @@ def run_coding_evaluation(
                     success=success_value,
                     token_cost=result.token_cost,
                     retrieval_calls=retrieval_calls,
-                    latency_ms=round(
-                        sum(log.latency_ms for log in result.logs), 4
-                    ),
+                    latency_ms=round(sum(log.latency_ms for log in result.logs), 4),
                     retrieval_precision=round(memory_reuse, 4),
                     useful_memory_ratio=round(memory_reuse, 4),
                     redundant_context_ratio=round(1 - memory_reuse, 4),

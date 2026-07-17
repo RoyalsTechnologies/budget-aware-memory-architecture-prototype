@@ -640,5 +640,89 @@ class AgentRunEndpointTest(unittest.TestCase):
                 self.assertTrue((workspace / "docker-compose.yml").is_file())
 
 
+class BahamArchiveRecallTest(unittest.TestCase):
+    """Regression: early facts must survive archival and remain retrievable."""
+
+    def test_extract_observed_evidence_parses_archive_compression(self):
+        from baham.memory import extract_observed_evidence
+
+        raw = "step 1. Evidence observed: early_fact_0, alpha evidence."
+        facts = extract_observed_evidence(raw)
+        self.assertEqual(facts, ["early_fact_0", "alpha evidence"])
+        compressed = "Compressed archive facts: " + ", ".join(facts)
+        self.assertEqual(extract_observed_evidence(compressed), facts)
+
+    def test_low_value_filter_uses_token_boundaries(self):
+        from baham.memory import _is_low_value_fact
+
+        self.assertTrue(_is_low_value_fact("archive noise 3"))
+        self.assertTrue(_is_low_value_fact("temporary note"))
+        # Substring ``note`` inside a larger token must not trigger the filter.
+        self.assertFalse(_is_low_value_fact("keynote_feature"))
+        self.assertFalse(_is_low_value_fact("budget_metric_alpha"))
+
+    def test_early_facts_survive_strict_archive_pressure(self):
+        budget = get_budget(BudgetRegime.STRICT)
+        steps = []
+        for i in range(12):
+            facts_i = [f"early_fact_{i}"] if i < 2 else [f"late_noise_{i}"]
+            steps.append(
+                TaskStep(
+                    need=f"step {i}",
+                    required_facts=facts_i,
+                    observable_text=(
+                        f"step {i}. Evidence observed: {', '.join(facts_i)}."
+                    ),
+                )
+            )
+        task = Task(
+            id="archive_pressure_regression",
+            task_type="synthesis",
+            horizon="long",
+            stress="clean",
+            description="Recover early facts in the final deliverable.",
+            steps=steps,
+            final_required=["early_fact_0", "early_fact_1"],
+            final_query="recover early facts for the final deliverable",
+        )
+        agent = SimulatedAgent(Architecture.BAHAM, BudgetRegime.STRICT, budget)
+        for idx, step in enumerate(task.steps, 1):
+            agent.write(task, idx, step.observation(), step.need)
+
+        index_items = [
+            item
+            for item in agent.memory.all_items()
+            if item.metadata.get("kind") == "baham_fact_index"
+        ]
+        self.assertTrue(index_items, "fact index should exist under BA-HAM")
+        index_text = "\n".join(item.content for item in index_items)
+        self.assertIn("early_fact_0", index_text)
+        self.assertIn("early_fact_1", index_text)
+
+        # Structured facts must persist on archived items.
+        archived = agent.memory.archive
+        self.assertGreater(len(archived), 0)
+        archived_facts = []
+        for item in archived:
+            archived_facts.extend(item.metadata.get("facts") or [])
+        self.assertIn("early_fact_0", archived_facts)
+
+        retrieved = agent.retrieve(task.query_for_final())
+        ret_text = "\n".join(item.content for item in retrieved)
+        self.assertIn("early_fact_0", ret_text)
+        self.assertIn("early_fact_1", ret_text)
+        # STRICT packs the index into the full 75-token context, so provenance
+        # expansion may not add a second item. Balanced should expand sources.
+        balanced = SimulatedAgent(
+            Architecture.BAHAM, BudgetRegime.BALANCED, get_budget(BudgetRegime.BALANCED)
+        )
+        for idx, step in enumerate(task.steps, 1):
+            balanced.write(task, idx, step.observation(), step.need)
+        bal_ret = balanced.retrieve(task.query_for_final())
+        self.assertGreaterEqual(len(bal_ret), 2)
+        bal_text = "\n".join(item.content for item in bal_ret)
+        self.assertIn("early_fact_0", bal_text)
+
+
 if __name__ == "__main__":
     unittest.main()

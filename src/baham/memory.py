@@ -11,18 +11,34 @@ from .scoring import relevance, terms
 
 EVIDENCE_MARKER = "Evidence observed:"
 NOISE_MARKER = "Additional noisy or conflicting observation:"
+ARCHIVE_FACTS_MARKER = "Compressed archive facts:"
+ARCHIVE_FALLBACK_MARKER = "Compressed archive:"
+FACT_INDEX_MARKER = "BA-HAM compact final deliverable evidence index"
 
 
 def new_id(counter: Iterator[int], prefix: str = "m") -> str:
     return f"{prefix}{next(counter):05d}"
 
 
+def _split_fact_list(text: str, *, sep: str = ",") -> list[str]:
+    return [fact.strip() for fact in text.split(sep) if fact.strip()]
+
+
 def extract_observed_evidence(content: str) -> list[str]:
-    """Extract visible evidence phrases, not hidden benchmark answer labels."""
+    """Extract visible evidence phrases, not hidden benchmark answer labels.
+
+    Also understands BA-HAM archive compression and the compact fact-index
+    prose formats so archival does not silently destroy recoverable facts.
+    """
     if EVIDENCE_MARKER in content:
         tail = content.split(EVIDENCE_MARKER, 1)[1].split(NOISE_MARKER, 1)[0]
-        tail = tail.rstrip(".").strip()
-        return [fact.strip() for fact in tail.split(",") if fact.strip()]
+        return _split_fact_list(tail.rstrip(".").strip())
+    if ARCHIVE_FACTS_MARKER in content:
+        tail = content.split(ARCHIVE_FACTS_MARKER, 1)[1].strip()
+        return _split_fact_list(tail.rstrip(".").strip())
+    if FACT_INDEX_MARKER in content and ": " in content:
+        tail = content.split(": ", 1)[1].strip()
+        return _split_fact_list(tail, sep=";")
     if content.startswith("FINISH:"):
         answer = content[len("FINISH:") :].strip()
         return [answer] if answer else []
@@ -33,6 +49,28 @@ def extract_observed_evidence(content: str) -> list[str]:
             return lines[:4]
         return [result[:240]] if result else []
     return []
+
+
+def _is_low_value_fact(fact: str) -> bool:
+    """True when a fact is primarily distractor/noise wording.
+
+    Match whole tokens so legitimate phrases like "budget note metric" are not
+    discarded just because they contain the substring ``note``.
+    """
+    import re
+
+    tokens = set(re.findall(r"[a-z0-9_]+", fact.lower()))
+    low_value = {
+        "noise",
+        "note",
+        "temporary",
+        "cosmetic",
+        "format",
+        "display",
+        "deadline",
+        "theme",
+    }
+    return bool(tokens & low_value)
 
 
 def extract_keywords(text: str, limit: int = 10) -> list[str]:
@@ -165,6 +203,13 @@ class MemoryStore:
                 source_ids=[i.id for i in recent],
             )
 
+    def _item_facts(self, item: MemoryItem) -> list[str]:
+        """Return durable facts for an item (metadata first, then prose parse)."""
+        stored = item.metadata.get("facts")
+        if isinstance(stored, list) and stored:
+            return [str(fact).strip() for fact in stored if str(fact).strip()]
+        return extract_observed_evidence(item.content)
+
     def update_baham_fact_index(
         self, task_id: str, step: int, task_description: str = ""
     ) -> None:
@@ -174,6 +219,9 @@ class MemoryStore:
         small, provenance-linked semantic index of trusted facts likely to matter
         for the final deliverable. This improves recall while reducing redundant
         token spend.
+
+        Facts are read from structured ``metadata["facts"]`` when present so
+        archive compression cannot erase early evidence from the index.
         """
         trusted_items = [
             item
@@ -186,28 +234,15 @@ class MemoryStore:
         facts: list[str] = []
         source_ids: list[str] = []
         for item in trusted_items:
-            item_facts = extract_observed_evidence(item.content)
+            item_facts = self._item_facts(item)
             if item_facts:
                 source_ids.append(item.id)
             for fact in item_facts:
-                low_value = any(
-                    marker in fact.lower()
-                    for marker in (
-                        "noise",
-                        "note",
-                        "temporary",
-                        "cosmetic",
-                        "format",
-                        "display",
-                        "deadline",
-                        "theme",
-                    )
-                )
                 if (
                     fact not in facts
                     and not fact.startswith("poisoned")
                     and fact != "stale unlimited budget"
-                    and not low_value
+                    and not _is_low_value_fact(fact)
                 ):
                     facts.append(fact)
         if not facts:
@@ -219,9 +254,10 @@ class MemoryStore:
             for item in self.semantic
             if item.metadata.get("kind") != "baham_fact_index"
         ]
+        kept = facts[-16:]
         content = (
             "BA-HAM compact final deliverable evidence index for quality-cost retrieval: "
-            + "; ".join(facts[-16:])
+            + "; ".join(kept)
         )
         self.add(
             Tier.SEMANTIC,
@@ -230,7 +266,7 @@ class MemoryStore:
             step,
             salience=1.0,
             source_ids=source_ids[-16:],
-            metadata={"kind": "baham_fact_index"},
+            metadata={"kind": "baham_fact_index", "facts": kept},
         )
 
     def cache_plan(self, task_id: str, step: int, plan: str) -> None:
@@ -247,11 +283,14 @@ class MemoryStore:
         while len(self.episodic) > budget.max_archive_items:
             item = self.episodic.pop(0)
             item.tier = Tier.ARCHIVE
-            facts = extract_observed_evidence(item.content)
+            facts = self._item_facts(item)
             if facts:
-                item.content = "Compressed archive facts: " + ", ".join(facts)
+                # Persist structured facts so later index rebuilds do not depend
+                # on re-parsing compressed prose.
+                item.metadata["facts"] = facts
+                item.content = f"{ARCHIVE_FACTS_MARKER} " + ", ".join(facts)
             else:
-                item.content = "Compressed archive: " + item.content[:120]
+                item.content = f"{ARCHIVE_FALLBACK_MARKER} " + item.content[:120]
             self.archive.append(item)
 
     def retrieve_baham(
@@ -265,13 +304,25 @@ class MemoryStore:
             Tier.ARCHIVE: 0.05,
             Tier.EPISODIC: 0.0,
         }
+        recall_cues = (
+            "final deliverable",
+            "recover",
+            "produce",
+            "synthesize",
+            "step ",
+            "recall",
+            "earlier",
+            "previous",
+        )
+        is_recall_query = any(cue in query.lower() for cue in recall_cues)
         scorer = hybrid_relevance if hybrid else relevance
+        by_id = {item.id: item for item in self.owned_items()}
         for item in self.owned_items():
             rel = scorer(query, item.content)
-            if item.metadata.get("kind") == "baham_fact_index" and any(
-                cue in query.lower()
-                for cue in ("final deliverable", "recover", "produce", "synthesize")
-            ):
+            is_index = item.metadata.get("kind") == "baham_fact_index"
+            if is_index and is_recall_query:
+                # Keep the index eligible even when hybrid similarity prefers
+                # short archive noise over the longer evidence summary.
                 rel = max(rel, budget.relevance_threshold)
             safety = (
                 item.trust
@@ -279,12 +330,15 @@ class MemoryStore:
                 - (0.30 if item.poisoned else 0.0)
                 - (0.15 if item.stale else 0.0)
             )
+            index_bonus = 0.0
+            if is_index:
+                index_bonus = 2.25 if is_recall_query else 0.45
             utility = (
                 (1.0 * item.salience)
                 + (1.8 * rel)
                 + safety
                 + tier_bonus[item.tier]
-                + (0.45 if item.metadata.get("kind") == "baham_fact_index" else 0.0)
+                + index_bonus
                 - (budget.cost_weight * item.token_cost / 55)
                 - (budget.risk_weight * item.risk)
             )
@@ -296,24 +350,56 @@ class MemoryStore:
                 scored.append((utility, item))
         scored.sort(key=lambda x: x[0], reverse=True)
         selected: list[MemoryItem] = []
+        selected_ids: set[str] = set()
         selected_terms: set[str] = set()
         tokens_used = 0
+
+        def _try_add(item: MemoryItem, *, require_novelty: bool = True) -> bool:
+            nonlocal tokens_used
+            if item.id in selected_ids:
+                return False
+            if len(selected) >= budget.max_retrievals_per_step:
+                return False
+            item_terms = terms(item.content)
+            novelty = len(item_terms - selected_terms) / max(1, len(item_terms))
+            if require_novelty and selected and novelty < 0.20:
+                return False
+            if tokens_used + item.token_cost > budget.max_context_tokens:
+                return False
+            selected.append(item)
+            selected_ids.add(item.id)
+            selected_terms.update(item_terms)
+            tokens_used += item.token_cost
+            return True
+
+        def _expand_index(index_item: MemoryItem) -> None:
+            for source_id in index_item.source_ids:
+                source = by_id.get(source_id)
+                if source is None:
+                    continue
+                _try_add(source, require_novelty=False)
+                if len(selected) >= budget.max_retrievals_per_step:
+                    break
+
+        # On delayed-recall queries, pin the compact fact index first so hybrid
+        # scoring cannot bury early facts under short archive distractors.
+        if is_recall_query:
+            for _, item in scored:
+                if item.metadata.get("kind") == "baham_fact_index":
+                    if _try_add(item, require_novelty=False):
+                        _expand_index(item)
+                    break
+
         for _, item in scored:
             if len(selected) >= budget.max_retrievals_per_step:
                 break
-            item_terms = terms(item.content)
-            novelty = len(item_terms - selected_terms) / max(1, len(item_terms))
-            if selected and novelty < 0.20:
+            if not _try_add(item):
                 continue
-            if tokens_used + item.token_cost <= budget.max_context_tokens:
-                selected.append(item)
-                selected_terms.update(item_terms)
-                tokens_used += item.token_cost
-                if item.metadata.get("kind") == "baham_fact_index" and any(
-                    cue in query.lower()
-                    for cue in ("final deliverable", "recover", "produce", "synthesize")
-                ):
-                    break
+            # Soft stop on fact-index: expand provenance (archive/episodic
+            # sources) instead of hard-breaking with only the compact index.
+            if item.metadata.get("kind") == "baham_fact_index":
+                _expand_index(item)
+                break
         return selected
 
     def _scored_by_relevance(
