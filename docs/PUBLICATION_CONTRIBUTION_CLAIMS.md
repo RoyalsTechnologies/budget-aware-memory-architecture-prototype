@@ -2,48 +2,45 @@
 
 ## One-Sentence Contribution
 
-This research introduces **BA-HAM**, a budget-aware hierarchical memory architecture that enables long-horizon agents to manage retrieval, retention, abstraction, compression, and recall under explicit computational budget constraints.
+**BA-HAM** shows that long-horizon agent memory should be treated as **budgeted hierarchical control**: a five-tier store governed by an explicit controller (interpretable utility twin and/or learned discrete policy) improves the success–delayed-recall–token trade-off versus HiAgent and Agentic Plan Caching under shared evaluation protocols.
 
 ## Three Core Contributions
 
-1. **Architecture:** A hierarchical memory design for agentic systems that separates working, episodic, semantic, plan-cache, and archival memory rather than treating memory as a single retrieval store.
+1. **Architecture:** Hierarchical working / episodic / semantic / plan-cache / archive memory that separates procedural reuse from factual delayed recall.
 
-2. **Budget-Aware Control:** A memory controller that selects memory actions according to a cost-quality utility model, allowing agents to trade off recall quality, robustness, latency, and token/context cost.
+2. **Budget-Aware Control:** Dual controller over the same tiers—(a) formal utility ranking with safety/relevance gates (`baham_utility`), (b) learned discrete route×k×maintenance policy (`baham`) with utility fallback and hard index/archive constraints.
 
-3. **Evaluation Framework:** A reproducible evaluation protocol comparing BA-HAM against no-memory, full-context, fixed-RAG, and summary-only baselines across budget regimes, long-horizon delayed-recall tasks, stress conditions, and ablations.
-
-## Strong Abstract Draft
-
-Long-horizon agentic systems must preserve task-relevant information across extended interactions, yet indiscriminate context retention increases computational cost and may expose agents to stale, noisy, or poisoned memory. Existing approaches such as full-context retention, fixed retrieval-augmented generation, and summary-only memory provide partial solutions but often lack explicit control over memory use under constrained budgets. This study proposes **BA-HAM: Budget-Aware Hierarchical Agent Memory**, a memory architecture that organizes agent memory into working, episodic, semantic, plan-cache, and compressed archival tiers governed by a budget-aware controller. The controller selects memory actions by balancing expected task utility against token, latency, redundancy, and risk costs. A deterministic prototype evaluates BA-HAM against no-memory, full-context, fixed-RAG, and summary-only baselines across strict, balanced, and generous budget regimes using long-horizon synthesis, planning, and adversarial-memory tasks. Pilot results indicate that BA-HAM can improve cost-normalized performance while preserving substantial delayed recall, although aggressive budget control may reduce raw success relative to high-cost baselines. These findings suggest that budget-aware memory control is a promising design principle for scalable long-horizon agents and motivate further evaluation with tokenizer-accurate costing, randomized task variants, and real LLM-based agent workloads.
+3. **Evaluation Framework:** Focused SOTA comparison (HiAgent, APC) plus mechanism ablations, delayed-recall and cost-normalized metrics, and reproducible dashboard/CLI artifacts—including long-horizon coding/forex agent bridges.
 
 ## Claim Ladder
 
-### Conservative Claim
+### Conservative Claim (always safe)
 
-BA-HAM provides a reproducible prototype and evaluation framework for studying quality-cost tradeoffs in long-horizon agent memory.
+BA-HAM provides a reproducible architecture and evaluation protocol for studying quality–cost–robustness trade-offs in long-horizon agent memory under explicit budget regimes.
 
-### Moderate Claim
+### Moderate Claim (supported by current evidence)
 
-Pilot results suggest that BA-HAM improves cost-normalized long-horizon memory performance relative to full-context and fixed-retrieval baselines under constrained budgets.
+Under the controlled SOTA vs. BA-HAM protocol, budgeted hierarchical control achieves a better success–recall–cost operating point than HiAgent and substantially better factual delayed recall than APC, with ~62% lower mean tokens than HiAgent at matched/high quality.
 
-### Strong Claim, Only After Further Experiments
+### Strong Claim (only after further experiments)
 
-Across diverse long-horizon tasks and budget regimes, BA-HAM achieves a superior Pareto tradeoff between task success and memory cost while maintaining delayed recall and robustness under noisy, stale, conflicting, and poisoned memory conditions.
+Across held-out tasks, public agent benchmarks, and model families, a learned BA-HAM controller consistently dominates both its utility twin and flat learned (non-hierarchical) controllers on the Pareto frontier.
 
-## What Not to Claim Yet
+## What Not to Claim
 
 Avoid claiming that:
 
-- BA-HAM universally outperforms all memory architectures.
-- BA-HAM has been validated on real-world production agents.
-- The current synthetic benchmark proves general agent-memory superiority.
-- The current word-count cost model equals real token/API cost.
-- Plan-cache and archive tiers are fully validated by current ablations.
+- BA-HAM invents hierarchical or cognitive memory tiers.
+- BA-HAM “solves” the memory trilemma in an absolute sense.
+- Near-100% synthetic scores generalize to all production agents.
+- The current linear REINFORCE policy is a novel deep-RL algorithm.
+- APC is useless in general (it is weak on *factual delayed recall*, not on all procedural tasks).
+- Token-normalized utility equals real provider billing without qualification.
 
-## Best Publication Framing
+## Best Publication / Defense Framing
 
-The paper should be framed as a **systems-and-evaluation contribution**:
+Frame as a **systems-and-evaluation** contribution:
 
-> We identify budget-aware memory control as an under-specified problem in long-horizon agents, propose BA-HAM as a concrete architecture, and provide a reproducible prototype and benchmark protocol showing how memory quality, recall, robustness, and cost can be evaluated jointly.
+> We identify budget-blindness in structured agent memory as an under-specified problem, propose BA-HAM as a concrete hierarchical store with dual budget-aware controllers, and provide a reproducible protocol showing improved quality–cost trade-offs versus HiAgent and APC.
 
-This framing is stronger than claiming only a new algorithm, because the research contributes both an architecture and an evaluation lens.
+This is stronger than claiming only a new learning algorithm or only a new taxonomy.

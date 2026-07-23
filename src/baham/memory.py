@@ -223,9 +223,11 @@ class MemoryStore:
         Facts are read from structured ``metadata["facts"]`` when present so
         archive compression cannot erase early evidence from the index.
         """
+        # Oldest-first so facts[:8] are early durable evidence (delayed recall),
+        # not the newest episodic noise.
         trusted_items = [
             item
-            for item in self.episodic + self.archive
+            for item in sorted(self.archive + self.episodic, key=lambda item: item.step)
             if item.trust >= 0.5
             and item.risk <= 0.25
             and not item.poisoned
@@ -249,12 +251,20 @@ class MemoryStore:
             return
 
         # Keep exactly one current compact index to avoid semantic-memory bloat.
+        # Prefer early durable facts (delayed recall) then recent ones (currency),
+        # capped tightly so the controller can stay token-efficient.
+        early = facts[:8]
+        recent = [fact for fact in facts[-8:] if fact not in early]
+        kept = (early + recent)[:12]
+        kept_sources = source_ids[:8] + [
+            sid for sid in source_ids[-8:] if sid not in source_ids[:8]
+        ]
+        kept_sources = kept_sources[:12]
         self.semantic = [
             item
             for item in self.semantic
             if item.metadata.get("kind") != "baham_fact_index"
         ]
-        kept = facts[-16:]
         content = (
             "BA-HAM compact final deliverable evidence index for quality-cost retrieval: "
             + "; ".join(kept)
@@ -265,19 +275,90 @@ class MemoryStore:
             task_id,
             step,
             salience=1.0,
-            source_ids=source_ids[-16:],
+            source_ids=kept_sources,
             metadata={"kind": "baham_fact_index", "facts": kept},
         )
 
-    def cache_plan(self, task_id: str, step: int, plan: str) -> None:
-        self.add(
+    def cache_plan(
+        self,
+        task_id: str,
+        step: int,
+        plan: str,
+        *,
+        keywords: list[str] | None = None,
+        template_steps: list[str] | None = None,
+        goal: str = "",
+    ) -> MemoryItem | None:
+        """Store a reusable BA-HAM plan template for low-token reuse.
+
+        Deduplicates against an existing template with the same keyword set so
+        the plan-cache stays small (high success, minimal tokens).
+        """
+        kws = keywords or extract_keywords(f"{goal} {plan}", limit=10)
+        steps = template_steps or [plan]
+        if not kws and not plan.strip():
+            return None
+        # Replace an equivalent template instead of unbounded growth.
+        # Never downgrade a finished template with a partial/noisy mid-run one.
+        new_key = tuple(sorted(kws))
+        for item in list(self.plan_cache):
+            if item.metadata.get("kind") != "baham_plan_cache":
+                continue
+            if tuple(sorted(item.metadata.get("keywords", []))) != new_key:
+                continue
+            old_steps = item.metadata.get("template_steps", [])
+            if "finish" in old_steps and "finish" not in steps:
+                return item
+        self.plan_cache = [
+            item
+            for item in self.plan_cache
+            if not (
+                item.metadata.get("kind") == "baham_plan_cache"
+                and tuple(sorted(item.metadata.get("keywords", []))) == new_key
+            )
+        ]
+        step_text = " -> ".join(steps[:12])
+        content = (
+            "BA-HAM reusable plan template: "
+            f"goal_keywords={', '.join(kws[:8])}; "
+            f"workflow={step_text}"
+        )
+        return self.add(
             Tier.PLAN_CACHE,
-            f"Reusable plan: {plan}",
+            content,
             task_id,
             step,
-            salience=0.8,
-            metadata={"kind": "baham_plan_cache"},
+            salience=0.9,
+            metadata={
+                "kind": "baham_plan_cache",
+                "keywords": kws,
+                "template_steps": steps[:12],
+                "goal": goal[:240],
+            },
         )
+
+    def best_plan_cache_hit(
+        self, query: str, *, min_score: float = 0.22
+    ) -> tuple[float, MemoryItem] | None:
+        """Return the best BA-HAM plan-cache match for a query, if any."""
+        query_keywords = set(extract_keywords(query, limit=12))
+        if not query_keywords and not query.strip():
+            return None
+        best: tuple[float, MemoryItem] | None = None
+        for item in self.owned_tier(Tier.PLAN_CACHE):
+            if item.metadata.get("kind") != "baham_plan_cache":
+                continue
+            kws = set(item.metadata.get("keywords", []))
+            keyword_match = (
+                len(query_keywords & kws) / max(1, len(query_keywords | kws))
+                if query_keywords or kws
+                else 0.0
+            )
+            content_score = hybrid_relevance(query, item.content)
+            score = (0.65 * keyword_match) + (0.35 * content_score)
+            if score >= min_score and (best is None or score > best[0]):
+                best = (score, item)
+        return best
 
     def archive_old(self, budget: Budget) -> None:
         while len(self.episodic) > budget.max_archive_items:
@@ -296,59 +377,37 @@ class MemoryStore:
     def retrieve_baham(
         self, query: str, budget: Budget, hybrid: bool = False
     ) -> list[MemoryItem]:
+        """Budget-aware BA-HAM retrieval: plan-cache → compact index → episodic.
+
+        Priority for high success at minimal tokens:
+        1. Strong plan-cache hit (+ optional compact fact index)
+        2. Compact fact index on recall-style queries
+        3. Utility-ranked packing under retrieval/token budgets
+        """
         scored = []
         tier_bonus = {
             Tier.SEMANTIC: 0.55,
-            Tier.PLAN_CACHE: 0.25,
+            Tier.PLAN_CACHE: 0.55,  # plans are first-class for cheap reuse
             Tier.WORKING: 0.15,
             Tier.ARCHIVE: 0.05,
             Tier.EPISODIC: 0.0,
         }
+        # Avoid bare "step N" cues — every agent turn uses that phrasing.
         recall_cues = (
             "final deliverable",
             "recover",
             "produce",
             "synthesize",
-            "step ",
             "recall",
             "earlier",
             "previous",
+            "early fact",
+            "early_fact",
         )
         is_recall_query = any(cue in query.lower() for cue in recall_cues)
         scorer = hybrid_relevance if hybrid else relevance
         by_id = {item.id: item for item in self.owned_items()}
-        for item in self.owned_items():
-            rel = scorer(query, item.content)
-            is_index = item.metadata.get("kind") == "baham_fact_index"
-            if is_index and is_recall_query:
-                # Keep the index eligible even when hybrid similarity prefers
-                # short archive noise over the longer evidence summary.
-                rel = max(rel, budget.relevance_threshold)
-            safety = (
-                item.trust
-                - item.risk
-                - (0.30 if item.poisoned else 0.0)
-                - (0.15 if item.stale else 0.0)
-            )
-            index_bonus = 0.0
-            if is_index:
-                index_bonus = 2.25 if is_recall_query else 0.45
-            utility = (
-                (1.0 * item.salience)
-                + (1.8 * rel)
-                + safety
-                + tier_bonus[item.tier]
-                + index_bonus
-                - (budget.cost_weight * item.token_cost / 55)
-                - (budget.risk_weight * item.risk)
-            )
-            if (
-                rel >= budget.relevance_threshold
-                and safety >= budget.risk_threshold
-                and utility > 0
-            ):
-                scored.append((utility, item))
-        scored.sort(key=lambda x: x[0], reverse=True)
+
         selected: list[MemoryItem] = []
         selected_ids: set[str] = set()
         selected_terms: set[str] = set()
@@ -381,8 +440,71 @@ class MemoryStore:
                 if len(selected) >= budget.max_retrievals_per_step:
                     break
 
-        # On delayed-recall queries, pin the compact fact index first so hybrid
-        # scoring cannot bury early facts under short archive distractors.
+        def _fact_index() -> MemoryItem | None:
+            for item in self.owned_tier(Tier.SEMANTIC):
+                if item.metadata.get("kind") == "baham_fact_index":
+                    return item
+            return None
+
+        # --- Path A: plan-cache / index minimal pack ---
+        # Recall-heavy queries prioritize the compact fact index (success).
+        # Other queries prioritize a plan hit (minimal tokens).
+        plan_hit = self.best_plan_cache_hit(query)
+        index_item = _fact_index()
+        if is_recall_query and index_item is not None:
+            _try_add(index_item, require_novelty=False)
+            _expand_index(index_item)
+            if plan_hit is not None:
+                _try_add(plan_hit[1], require_novelty=False)
+            if selected:
+                return selected
+        if plan_hit is not None and not is_recall_query:
+            _try_add(plan_hit[1], require_novelty=False)
+            if index_item is not None:
+                _try_add(index_item, require_novelty=False)
+            # On a strong plan hit, skip expensive episodic/archive packing.
+            if selected:
+                return selected
+
+        for item in self.owned_items():
+            rel = scorer(query, item.content)
+            is_index = item.metadata.get("kind") == "baham_fact_index"
+            is_plan = item.metadata.get("kind") == "baham_plan_cache"
+            if is_index and is_recall_query:
+                # Keep the index eligible even when hybrid similarity prefers
+                # short archive noise over the longer evidence summary.
+                rel = max(rel, budget.relevance_threshold)
+            if is_plan:
+                rel = max(rel, budget.relevance_threshold * 0.8)
+            safety = (
+                item.trust
+                - item.risk
+                - (0.30 if item.poisoned else 0.0)
+                - (0.15 if item.stale else 0.0)
+            )
+            kind_bonus = 0.0
+            if is_index:
+                kind_bonus = 2.25 if is_recall_query else 0.45
+            elif is_plan:
+                kind_bonus = 0.85
+            utility = (
+                (1.0 * item.salience)
+                + (1.8 * rel)
+                + safety
+                + tier_bonus[item.tier]
+                + kind_bonus
+                - (budget.cost_weight * item.token_cost / 40)
+                - (budget.risk_weight * item.risk)
+            )
+            if (
+                rel >= budget.relevance_threshold
+                and safety >= budget.risk_threshold
+                and utility > 0
+            ):
+                scored.append((utility, item))
+        scored.sort(key=lambda x: x[0], reverse=True)
+
+        # --- Path B: recall query → pin compact fact index ---
         if is_recall_query:
             for _, item in scored:
                 if item.metadata.get("kind") == "baham_fact_index":
@@ -390,15 +512,17 @@ class MemoryStore:
                         _expand_index(item)
                     break
 
+        # --- Path C: utility packing under budget ---
+        # Expand provenance only on recall/final queries; mid-horizon packs
+        # stay index/plan-cheap to win the quality–cost trade-off.
         for _, item in scored:
             if len(selected) >= budget.max_retrievals_per_step:
                 break
             if not _try_add(item):
                 continue
-            # Soft stop on fact-index: expand provenance (archive/episodic
-            # sources) instead of hard-breaking with only the compact index.
             if item.metadata.get("kind") == "baham_fact_index":
-                _expand_index(item)
+                if is_recall_query:
+                    _expand_index(item)
                 break
         return selected
 

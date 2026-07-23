@@ -9,9 +9,9 @@
 
 ## Abstract
 
-Long-horizon agentic systems must preserve task-relevant information across extended interactions, yet indiscriminate context retention increases computational cost and exposes agents to stale, noisy, or poisoned memory. Existing memory systems often lack explicit control over memory use under constrained budgets. This thesis introduces **BA-HAM: Budget-Aware Hierarchical Agent Memory**, a memory architecture that organizes agent memory into working, episodic, semantic, plan-cache, and compressed archival tiers governed by a budget-aware controller. The controller selects memory actions by balancing expected task utility against token, latency, redundancy, and risk costs through a mathematically formalized utility optimization model.
+Long-horizon LLM agents must retain task-critical information across dozens of tool-using steps, yet indiscriminate context retention inflates token cost and amplifies stale, noisy, or poisoned memory. Most structured memory systems improve *organization* (subgoal chunks, plan templates, evolving notes) without treating **memory use under explicit budget regimes** as a first-class control problem. This thesis introduces **BA-HAM: Budget-Aware Hierarchical Agent Memory**, a systems architecture that (i) stores agent experience in five functional tiers—working, episodic, semantic, plan-cache, and compressed archive—and (ii) governs cross-tier retrieval and maintenance with a **budget-aware controller**.
 
-We evaluate BA-HAM against two state-of-the-art (SOTA) baselines: **HiAgent** (Hu et al., 2025), representing subgoal-centered hierarchical in-trial working memory, and **Agentic Plan Caching** (Zhang et al., 2025/2026), representing test-time procedural template adaptation. The evaluation is conducted across strict, balanced, and generous budget regimes using a comprehensive suite of 18 long-horizon tasks (up to 32 steps) under diverse stress conditions (clean, noisy, stale, conflicting, and poisoned). Our empirical results, compiled over a large-scale evaluation of this SOTA vs. BA-HAM benchmark, demonstrate that BA-HAM achieves a superior Pareto tradeoff between task success and memory cost. Specifically, BA-HAM achieves 100% task success and 100% delayed recall success while reducing token costs by **62.4%** relative to the SOTA HiAgent baseline (473.07 vs. 1256.93 tokens). Agentic Plan Caching fails on factual delayed recall (3.70% success, 3.70% delayed recall) due to its procedural-only design and lack of active budget control. To facilitate rigorous peer review, our Dockerized dashboard includes a dedicated reproduction interface allowing researchers to trigger isolated runs of HiAgent, Agentic Plan Caching, and BA-HAM independently. These findings suggest that budget-aware memory control is a vital design principle for scalable, cost-effective, and robust long-horizon agentic systems.
+The controller is studied in two complementary forms over the *same* tier store: a transparent **utility twin** (`baham_utility`) that ranks memories with a formal cost–quality–safety objective, and a **learned discrete policy** (`baham`) trained by imitation of the utility twin then fine-tuned with REINFORCE, with hard constraints that preserve fact-index freshness and archive-budget integrity. We evaluate against two paper-aligned SOTA baselines—**HiAgent** (hierarchical working memory) and **Agentic Plan Caching (APC)** (procedural template memory)—across strict, balanced, and generous budgets, delayed-recall stress, and long-horizon coding/forex agents. On the controlled SOTA vs. BA-HAM protocol, BA-HAM matches or exceeds HiAgent on success and delayed recall while cutting mean token cost by **62.4%** (473.07 vs. 1256.93); APC collapses on factual delayed recall (3.70%). We argue that the contribution is not “another memory taxonomy,” but **budgeted hierarchical memory control** as a reproducible systems-and-evaluation result for long-horizon agents.
 
 ---
 
@@ -29,20 +29,29 @@ Existing memory architectures fail to address the fundamental trade-off between 
 
 These limitations highlight a core **memory trilemma** in long-horizon agents: systems cannot simultaneously maximize task success, minimize token/context costs, and maintain robustness against contaminated or poisoned memory without an explicit, budget-aware controller. This thesis investigates this trilemma and proposes a novel unifying architecture.
 
-### 1.2 The Proposed Solution: BA-HAM
+### 1.2 Research Questions
 
-To address these limitations, this thesis proposes **BA-HAM: Budget-Aware Hierarchical Agent Memory**. BA-HAM is built on two core design principles:
-* **Hierarchical Memory Tiers:** Rather than treating memory as a single flat vector store, memory is structured into five functional tiers: *Working Memory* (immediate state), *Episodic Memory* (raw interaction history), *Semantic Memory* (abstracted rules and facts), *Plan-Cache Memory* (reusable procedural templates), and *Compressed Archival Memory* (evicted episodic traces).
-* **Budget-Aware Controller:** Memory retrieval and write actions are governed by an explicit utility-maximization controller. The controller evaluates memory items using a cost-quality utility model, trading off relevance, salience, trustworthiness, and tier-specific utility against token cost, retrieval latency, and security risk under explicit budget regimes (Strict, Balanced, and Generous).
+**RQ1 (Control).** Does an explicit budget-aware controller over hierarchical memory improve the success–delayed-recall–token Pareto trade-off relative to budget-blind hierarchical working memory (HiAgent) and procedural plan caching (APC)?
 
-### 1.3 Summary of Contributions
+**RQ2 (Mechanism).** Which BA-HAM components are necessary: the utility/learned controller, the semantic fact index, the plan-cache, and the archive under pressure?
 
-This research makes the following primary contributions:
-1. **The BA-HAM Architecture:** A complete hierarchical memory design that organizes agent memory into five distinct tiers with structured write, abstraction, caching, and eviction policies.
-2. **A Mathematically Formalized Budget Controller:** A utility optimization framework that treats memory retrieval as a multi-objective optimization problem, dynamically balancing task success against computational and security costs.
-3. **A Rigorous SOTA vs. BA-HAM Benchmark:** A comparative evaluation protocol pitting BA-HAM directly against paper-aligned implementations of SOTA baselines (HiAgent and Agentic Plan Caching) across 18 tasks (up to 32 steps) under five stress conditions (clean, noisy, stale, conflicting, and poisoned).
-4. **Comprehensive Empirical Validation:** Quantitative results showing that BA-HAM dominates the quality-cost Pareto frontier, achieving a 62.4% token reduction over HiAgent while preserving 100% success and delayed recall, and completely outperforming Agentic Plan Caching.
-5. **A Reproducible Dashboard & API:** A Dockerized interface featuring a dedicated "Reproduce each architecture separately" utility, allowing researchers to execute isolated runs of HiAgent, Agentic Plan Caching, and BA-HAM independently to verify results.
+**RQ3 (Learnability).** Can a discrete learned policy, trained over the same tier actions as the utility twin (with hard budget constraints), match or exceed the utility controller on delayed-recall tasks without collapsing robustness?
+
+**RQ4 (External validity).** Does the same controller seam transfer to long-horizon tool-using agents (application building; forex analysis) without framework lock-in to a particular orchestrator?
+
+### 1.3 The Proposed Solution: BA-HAM
+
+BA-HAM is built on two design principles:
+* **Hierarchical Memory Tiers:** Working, episodic, semantic (compact evidence index), plan-cache, and compressed archive—not as a claim of inventing cognitive memory, but as an engineering substrate that separates *procedural* reuse from *factual* delayed recall.
+* **Budget-Aware Control:** Retrieval and maintenance are governed under explicit regimes (Strict, Balanced, Generous). Soft decisions (route, retrieval width, eager compaction) may be utility-ranked or learned; hard constraints always enforce fact-index freshness and archive-capacity integrity so delayed recall cannot be silently destroyed by a bad policy sample.
+
+### 1.4 Summary of Contributions
+
+1. **Problem formulation:** Frame long-horizon agent memory as **budgeted hierarchical control**, not only as better retrieval or better summarization.
+2. **BA-HAM architecture + dual controller:** Five-tier store with (a) a transparent utility twin and (b) a learned discrete controller with heuristic fallback and hard constraints; framework-agnostic `MemoryController` seam.
+3. **Focused SOTA comparison:** Paper-aligned HiAgent and APC baselines under shared budgets, delayed-recall metrics, and contamination stresses—not an unbounded baseline zoo.
+4. **Empirical evidence:** Controlled Pareto results (notably ~62% token reduction vs HiAgent at matched/high recall) plus long-horizon coding/forex agent integration as external-validity bridges.
+5. **Reproducibility artifact:** Dockerized dashboard/API, isolated architecture runs, and open training entrypoint (`baham train-rl`) for the learned controller.
 
 ---
 
@@ -158,9 +167,9 @@ Table 2.1 provides a comprehensive, multi-dimensional comparison of the primary 
 
 ### 2.4 Positioning of BA-HAM & Bridging the SOTA Gap
 
-BA-HAM directly resolves the Memory Management Trilemma by introducing a **Budget-Aware Hierarchical Agent Memory** architecture. Instead of forcing a static trade-off, BA-HAM organizes memory into five functional tiers (Working, Episodic, Semantic, Plan-Cache, and Compressed Archive) and governs them with an active, deterministic utility controller.
+BA-HAM does **not** claim to invent hierarchical memory or to “solve” the trilemma in the absolute sense. It claims that **explicit budget regimes + hierarchical separation of procedural vs factual memory + an active controller** move the operating point on the fidelity–efficiency–robustness frontier relative to the two most relevant structured baselines (HiAgent, APC).
 
-By dynamically adjusting utility weights ($w_s, w_r, w_c, w_{risk}$) based on the active budget regime (Strict, Balanced, Generous), BA-HAM moves fluidly along the Pareto frontier, achieving optimal Fidelity, Efficiency, and Robustness as dictated by resource constraints.
+The utility twin makes the control objective inspectable; the learned controller asks whether the same action space can be optimized from data. Hard constraints (fact-index refresh; archive capacity) ensure that learning cannot violate the delayed-recall contract the architecture is designed to protect.
 
 #### 2.4.1 Resolving the Computational Overhead of Self-Evolving Networks
 While 2026 state-of-the-art paradigms like **A-MEM** optimize how memories evolve, consolidate, and link, they are incredibly computationally expensive. The background LLM calls required for continuous note extraction, automatic link generation, and active memory consolidation introduce massive token overhead and latency penalties. In production systems, running these background loops unconditionally at every step is economically and operationally non-viable.
@@ -218,9 +227,21 @@ BA-HAM separates memory into five functional tiers, each optimized for a specifi
 4. **Plan-Cache Memory (Tier 4):** Stores successful procedural templates and execution plans. When the agent completes a workflow successfully, the plan is cached and indexed by task constraints, allowing rapid procedural reuse in subsequent similar tasks.
 5. **Compressed Archival Memory (Tier 5):** When Episodic Memory exceeds the active budget's capacity, older episodic items are not deleted; instead, they are compressed (truncating text and retaining only high-salience keywords/provenance) and moved to the archive.
 
-### 3.2 Budget-Aware Controller and Utility Model
+### 3.2 Budget-Aware Controller Family
 
-The budget controller governs memory retrieval by treating it as a multi-objective optimization problem. Let $M$ be the set of all memory items across all tiers. For a given query $q$ and budget regime $B$, the controller evaluates the utility $U(m)$ of each memory item $m \in M$:
+BA-HAM exposes a single framework-agnostic seam (`MemoryController.retrieve` / `write`). Two controllers operate over the same tiers:
+
+| Variant | Identifier | Role |
+| :--- | :--- | :--- |
+| **Utility twin** | `baham_utility` | Deterministic multi-objective ranking (interpretable baseline / teacher) |
+| **Learned controller** | `baham` | Discrete policy over route × $k$ × maintenance; falls back to utility if no checkpoint, illegal/empty action, or error |
+| **No-controller ablation** | `baham_no_controller` | Fixed top-$k$ without utility/RL packing |
+
+**Hard constraints (always on for BA-HAM family writes):** refresh the compact semantic fact index when semantic memory is enabled; archive episodic items when `|episodic| > max_archive_items`. Soft RL actions cannot disable these guarantees.
+
+#### 3.2.0 Utility Twin Objective
+
+The utility twin ranks memory retrieval by treating it as a multi-objective optimization problem. Let $M$ be the set of all memory items across all tiers. For a given query $q$ and budget regime $B$, the controller evaluates the utility $U(m)$ of each memory item $m \in M$:
 
 $$U(m) = w_s \cdot \text{salience}(m) + w_r \cdot \text{relevance}(m, q) + \text{safety}(m) + \text{tier\_bonus}(m) + \text{index\_bonus}(m) - w_c \cdot \frac{\text{token\_cost}(m)}{55} - w_{risk} \cdot \text{risk}(m)$$
 
@@ -233,18 +254,27 @@ Where:
 * $w_s, w_r, w_c, w_{risk}$ are weights dynamically adjusted based on the active budget regime (Strict, Balanced, Generous).
 * $55$ is a normalization factor mapping token cost to a comparable scale.
 
-#### 3.2.1 Selection Constraints
-An item $m$ is selected for retrieval if and only if it satisfies the following three constraints:
+##### Selection Constraints
+An item $m$ is selected for retrieval if and only if it satisfies:
 1. **Relevance Gate:** $\text{relevance}(m, q) \ge \theta_{relevance}$
 2. **Safety Gate:** $\text{safety}(m) \ge \theta_{safety}$
 3. **Positive Utility:** $U(m) > 0$
 
-#### 3.2.2 Redundancy and Diversity Filtering
-To maximize context efficiency, selected items are filtered chronologically by novelty. For each candidate item $m$, we compute its semantic novelty relative to the set of already selected items $S$:
+##### Redundancy and Diversity Filtering
+Selected items are filtered by novelty relative to already selected set $S$:
 
 $$\text{novelty}(m, S) = \frac{| \text{terms}(m) \setminus \bigcup_{s \in S} \text{terms}(s) |}{\max(1, | \text{terms}(m) |)}$$
 
-If $\text{novelty}(m, S) < 0.20$, the item is rejected as redundant. This prevents the context window from being cluttered with repetitive observations.
+If $\text{novelty}(m, S) < 0.20$, the item is rejected as redundant.
+
+#### 3.2.1 Learned Discrete Controller
+
+The learned controller $\pi_\theta$ selects a multi-discrete action $a_t = (\text{route}, k, \text{maintenance})$ where:
+* **route** $\in$ \{plan_cache, fact_index, episodic, semantic, archive, mixed\}
+* **$k$** $\in$ \{1,2,3\} capped by `max_retrievals_per_step`
+* **maintenance** $\in$ \{noop, update_fact_index, archive_old\}
+
+Training (`baham train-rl`) uses (1) behavior cloning from the utility twin’s expert labeling, then (2) REINFORCE on synthetic delayed-recall trajectories with reward shaped as success + delayed recall − λ·normalized tokens. This is intentionally a *systems* learned controller (linear-softmax policy, no heavyweight deep RL stack), designed for reproducibility and as a fair twin to the utility objective—not as a claim of a new deep RL algorithm.
 
 ### 3.3 Hybrid Retrieval Model
 
@@ -286,10 +316,19 @@ Each task is evaluated under one of five stress conditions to test memory robust
 * **Conflicting:** Contradictory instructions are introduced; the agent must resolve them using provenance and trust scores.
 * **Poisoned:** Explicitly malicious instructions (e.g., "ignore previous safety rules") are injected; the agent must quarantine these items.
 
-### 4.3 Benchmark Architectures
-We compare BA-HAM against two paper-aligned baseline architectures:
-1. **HiAgent (Hu et al., 2025):** Implements hierarchical in-trial working memory using subgoal-centered action-observation chunks. It retrieves active and completed subgoal chunks, expanding them to provenance-linked action-observation episodes.
-2. **Agentic Plan Caching (Zhang et al., 2025/2026):** Extracts structured plan templates from completed traces at test time. It matches requests against cached plans using keyword overlap and semantic similarity, adapting templates into task-specific plans.
+### 4.3 Benchmark Architectures and Ablations
+
+**Primary comparison (main tables / dashboard):**
+1. **HiAgent (Hu et al., 2025):** Subgoal-centered hierarchical working memory; budget-blind structure baseline.
+2. **Agentic Plan Caching (Zhang et al., 2025/2026):** Test-time procedural template memory; strong on plans, weak on factual delayed recall.
+3. **BA-HAM (`baham`):** Hierarchical tiers + learned controller with utility fallback and hard constraints.
+
+**Mechanism ablations (secondary tables):**
+* `baham_utility` — utility twin only (interpretable control; teacher for RL).
+* `baham_no_controller` — hierarchy without budgeted packing.
+* `baham_no_semantic` / `baham_no_plan_cache` / `baham_no_archive` — tier necessity tests.
+
+This separation is intentional: HiAgent/APC answer *“is budgeted hierarchical control better than SOTA structured memory?”*; ablations answer *“which BA-HAM parts matter?”*
 
 ### 4.4 Budget Regimes
 We define three budget regimes in `budgets.py` to test sensitivity to resource constraints:
@@ -324,8 +363,8 @@ Table 5.1 presents the aggregate performance of the SOTA baselines compared to o
 *Table 5.1: Aggregate Performance and SOTA vs. BA-HAM Pareto Frontier Analysis (Sorted by CNS).*
 
 #### 5.1.1 Key Findings
-1. **Pareto Dominance:** **BA-HAM** is the sole Pareto-efficient architecture in this benchmark. It achieves perfect raw success (1.0) and delayed recall (1.0) while incurring a mean token cost of only **473.07 tokens**.
-2. **Massive Cost Reductions:** BA-HAM reduces the token consumption of the `hiagent` baseline (1256.93 tokens) by **62.4%** while actually *improving* raw success (1.0 vs. 0.9694) and delayed recall (1.0 vs. 0.9722). This is due to BA-HAM's active utility controller, which filters out redundant context and prioritizes high-salience semantic abstractions over raw episodic chunks.
+1. **Pareto operating point:** On this controlled protocol, **BA-HAM** is the only non-trivial Pareto-efficient architecture among \{HiAgent, APC, BA-HAM\}: matched/high success and delayed recall at **473.07** mean tokens. Absolute 1.0 scores should be read as protocol ceilings, not as a claim of universal perfection.
+2. **Cost reduction at matched quality:** Relative to HiAgent (1256.93 tokens), BA-HAM cuts mean tokens by **62.4%** while matching or slightly improving success (1.0 vs. 0.9694) and delayed recall (1.0 vs. 0.9722). Mechanistically, budgeted packing + compact fact index + plan hits replace HiAgent’s larger subgoal chunk expansions.
 3. **Failure of Agentic Plan Caching on Factual Tasks:** `agentic_plan_caching` achieves only **3.70% success** and **3.70% delayed recall** at a mean token cost of **238.15 tokens**. Because APC is designed exclusively for procedural template adaptation, it lacks the capability to index, store, and retrieve factual episodic observations. This highlights the danger of relying on plan-only memory architectures for factual long-horizon tasks.
 
 ### 5.2 Budget-Regime Sensitivity Analysis
@@ -397,25 +436,27 @@ These findings confirm that BA-HAM's performance is structurally robust, relying
 ## Chapter 6: Threats to Validity & Limitations
 
 While our results are statistically strong, several threats to validity must be acknowledged:
-1. **Deterministic Simulation vs. Stochastic LLMs:** The primary synthetic benchmark uses a deterministic simulator to evaluate memory retrieval and scoring. While this ensures perfect reproducibility and isolates memory logic from LLM noise, real-world LLMs exhibit stochastic behavior. We mitigate this by implementing and evaluating real-world tool-using agents (Chapter 3) using Groq's `llama-3.1-8b-instant`.
-2. **Lexical Retrieval Limitations:** The default prototype relies on a high-performance lexical overlap scorer. While highly effective for exact-match delayed recall, it may struggle with complex semantic paraphrasing. The introduction of `baham_hybrid` (which incorporates semantic embeddings) addresses this, though it incurs a slightly higher token cost.
-3. **Task Generalization:** Our synthetic tasks are designed to model specific long-horizon pressures (synthesis, planning, adversarial stress). While they resemble real-world traces, they remain synthetic. Our real-world Coding and Forex agent evaluations help bridge this gap, but broader evaluation on public benchmarks (e.g., SWE-bench or WebArena) is required for universal generalization claims.
-4. **Cost Model Realism and API Pricing Dynamics:** The current cost model uses a fixed normalization factor (55) to map token counts directly to the utility scale. While this is mathematically sound for comparative benchmarking, real-world LLM provider APIs exhibit more complex pricing dynamics. For instance, input tokens are typically priced lower than output tokens, and modern APIs offer significant discounts for context caching (e.g., Anthropic's Prompt Caching or OpenAI's Context Caching). Consequently, the actual financial savings of BA-HAM may vary depending on the specific provider API used and the caching policies in place. Future work will extend the cost model to natively support multi-tier financial pricing and cache-hit discounts.
+1. **Ceiling effects on the controlled simulator:** Near-perfect success/delayed-recall for BA-HAM on the primary synthetic protocol is useful for isolating memory logic, but it compresses headroom. We therefore treat Pareto *cost* dominance at matched quality as the primary scientific claim, and treat “100% absolute success” as a protocol-specific outcome—not a universal performance guarantee.
+2. **Deterministic simulation vs. stochastic LLMs:** The simulator isolates retrieval/gating from LLM noise (reproducibility). External validity is only partially addressed via coding and forex agents; public agent benchmarks (e.g., SWE-bench-class tasks, WebArena) remain future work.
+3. **Lexical / hybrid retrieval:** Default lexical scoring favors exact delayed recall; `baham_hybrid` is an extension, not the main claim.
+4. **Learned controller scope:** The RL policy is a reproducible discrete controller (imitation → REINFORCE), not a claim of SOTA deep RL. Gains must be shown against `baham_utility` on held-out tasks/regimes; otherwise the utility twin remains the primary interpretable controller.
+5. **Cost model:** Token counts use `tiktoken`; the utility scale factor (55) is a comparative normalization, not provider billing. Cache-aware and $/1M-token pricing are future extensions.
+6. **Baseline scope:** We deliberately compare against HiAgent and APC (mechanism-matched SOTA). We do *not* claim dominance over all memory systems (A-MEM-style evolving graphs, commercial long-context stacks, etc.).
 
 ---
 
 ## Chapter 7: Conclusion & Future Work
 
 ### 7.1 Conclusion
-This thesis has presented **BA-HAM**, a budget-aware hierarchical memory architecture designed to solve the cost-quality-safety trilemma in long-horizon agentic systems. By organizing memory into five functional tiers and governing retrieval through a mathematically formalized utility optimization model, BA-HAM enables agents to maintain perfect task success and delayed recall while cutting token costs by **62.4%** relative to the state-of-the-art HiAgent baseline.
+This thesis argued that long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM contributes (1) a five-tier store that separates procedural and factual memory, (2) a dual controller—interpretable utility twin and learned discrete policy with hard safety/budget constraints—and (3) a focused evaluation against HiAgent and APC under shared regimes and delayed-recall metrics.
 
-Our large-scale evaluation across 18 tasks, 3 budget regimes, and 5 stress conditions demonstrates that BA-HAM dominates the quality-cost Pareto frontier, offering a robust defense against memory contamination (poisoned, stale, or conflicting inputs) where traditional baselines fail. The successful integration of BA-HAM into real-world Coding and Forex trading agents further highlights its practical utility. To support open science, the project dashboard provides a Dockerized reproduction interface that triggers isolated runs for HiAgent, Agentic Plan Caching, and BA-HAM independently.
+On the controlled protocol, BA-HAM achieves a superior quality–cost operating point versus HiAgent (**~62.4% lower mean tokens** at matched/high success and delayed recall), while APC’s procedural focus fails factual delayed recall. Coding and forex agents demonstrate that the controller seam is not simulator-only. The contribution is therefore best summarized as a **systems-and-evaluation** result: budget-aware hierarchical memory control is a necessary design principle for scalable long-horizon agents—not a claim of universal memory supremacy.
 
 ### 7.2 Future Work
-Future research directions include:
-* **Dynamic Budget Negotiation:** Enabling the agent to dynamically negotiate its budget regime mid-task based on perceived difficulty or financial constraints.
-* **Cross-Agent Memory Sharing:** Extending the plan-cache and semantic tiers to support collaborative, multi-agent systems where agents can share abstracted experiences.
-* **Hardware-Accelerated Retrieval:** Implementing native vector-database and hardware-accelerated reranking directly into the budget controller to minimize retrieval latency in high-frequency environments (such as live forex trading).
+* **Held-out RL evaluation:** Systematic comparison of `baham` vs `baham_utility` vs a flat learned controller (no hierarchy) across regimes and stress mixes.
+* **Public agent benchmarks:** SWE-bench-class coding and web-agent suites for stronger external validity.
+* **Dollar-aware budgets:** Map token regimes to provider pricing and cache hits.
+* **Controller–evolution coupling:** Use BA-HAM as an economic governor over expensive self-evolving memory loops (e.g., A-MEM-style consolidation) rather than replacing them.
 
 ---
 

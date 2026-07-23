@@ -30,9 +30,11 @@ ARCHITECTURE_LABELS = {
     "hiagent": "HiAgent",
     "agentic_plan_caching": "Agentic Plan Caching",
     "baham": "BA-HAM",
+    "baham_utility": "BA-HAM Utility Twin",
     "HiAgent": "HiAgent",
     "Agentic Plan Caching": "Agentic Plan Caching",
     "BA-HAM": "BA-HAM",
+    "BA-HAM Utility Twin": "BA-HAM Utility Twin",
 }
 BENCHMARK_ARCHITECTURES = set(ARCHITECTURE_LABELS)
 
@@ -40,6 +42,7 @@ REPRODUCIBLE_ARCHITECTURES = {
     "hiagent": Architecture.HIAGENT,
     "agentic_plan_caching": Architecture.AGENTIC_PLAN_CACHING,
     "baham": Architecture.BAHAM,
+    "baham_utility": Architecture.BAHAM_UTILITY,
 }
 AGENT_ARCHITECTURES = set(REPRODUCIBLE_ARCHITECTURES)
 AGENT_BUDGET_REGIMES = {r.value for r in BudgetRegime}
@@ -510,7 +513,8 @@ class AgentRunRequest(BaseModel):
     def validate_architecture(cls, value: str) -> str:
         if value not in AGENT_ARCHITECTURES:
             raise ValueError(
-                "architecture must be baham, hiagent, or agentic_plan_caching"
+                "architecture must be baham, baham_utility, hiagent, or "
+                "agentic_plan_caching"
             )
         return value
 

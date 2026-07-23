@@ -42,6 +42,12 @@ To analyze a pair and place a trade, follow this workflow:
    resulting open position.
 
 Rules:
+- Match tools to the goal. If the goal only asks for account summary / balance /
+  currency / open trade count: call account_summary, then finish immediately
+  with those facts. Do NOT call get_prices, get_rsi, or place orders unless the
+  goal explicitly asks to analyze a pair or trade.
+- On finish, restate every early fact the goal requires (e.g. numeric balance,
+  currency, open trade count). Do not finish with only the last tool dump.
 - Gather evidence with read-only tools before placing an order.
 - If place_market_order reports a units limit, retry within the limit.
 - Never invent tool results. Keep thoughts brief.

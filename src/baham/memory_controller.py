@@ -40,6 +40,12 @@ MEMORY_CONTROL_LAYER: tuple[str, ...] = (
     "baham.budgets",
     "baham.comparators",
     "baham.costing",
+    "baham.rl",
+    "baham.rl.actions",
+    "baham.rl.state",
+    "baham.rl.policy",
+    "baham.rl.apply",
+    "baham.rl.controller",
 )
 
 

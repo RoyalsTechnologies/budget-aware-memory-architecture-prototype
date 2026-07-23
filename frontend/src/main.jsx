@@ -223,7 +223,8 @@ function AgentPlayground({ onRecorded }) {
               <Form.Item label="Memory Architecture" name="architecture">
                 <Select
                   options={[
-                    { value: 'baham', label: 'BA-HAM (Budget-Aware Hierarchical)' },
+                    { value: 'baham', label: 'BA-HAM (learned controller + utility fallback)' },
+                    { value: 'baham_utility', label: 'BA-HAM Utility Twin (interpretable ablation)' },
                     { value: 'hiagent', label: 'HiAgent (Subgoal-Centered Working)' },
                     { value: 'agentic_plan_caching', label: 'Agentic Plan Caching (APC)' },
                   ]}
@@ -569,13 +570,15 @@ const EVIDENCE_SOURCES = [
 // Same three memory architectures as the Experiment tab; labels match the
 // dashboard aggregate names returned by /api/experiment-group/{base}.
 const BENCHMARK_ARCHITECTURES = [
-  { value: 'BA-HAM', label: 'BA-HAM (Budget-Aware Hierarchical)' },
+  { value: 'BA-HAM', label: 'BA-HAM (learned + fallback)' },
+  { value: 'BA-HAM Utility Twin', label: 'BA-HAM Utility Twin (ablation)' },
   { value: 'HiAgent', label: 'HiAgent (Subgoal-Centered Working)' },
   { value: 'Agentic Plan Caching', label: 'Agentic Plan Caching (APC)' },
 ];
 
 const ARCHITECTURE_KEY_TO_LABEL = {
   baham: 'BA-HAM',
+  baham_utility: 'BA-HAM Utility Twin',
   hiagent: 'HiAgent',
   agentic_plan_caching: 'Agentic Plan Caching',
 };

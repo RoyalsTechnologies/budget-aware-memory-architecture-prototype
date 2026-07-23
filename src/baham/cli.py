@@ -39,8 +39,8 @@ def main(argv: list[str] | None = None) -> None:
         "--architecture",
         action="append",
         default=[],
-        choices=["hiagent", "agentic_plan_caching", "baham"],
-        help="architecture to evaluate (repeatable; default: all three)",
+        choices=["hiagent", "agentic_plan_caching", "baham", "baham_utility"],
+        help="architecture to evaluate (repeatable; default: hiagent, apc, baham)",
     )
     coding_eval.add_argument(
         "--budget-regime",
@@ -180,6 +180,26 @@ def main(argv: list[str] | None = None) -> None:
     forex_bench.add_argument("--architecture", default=Architecture.BAHAM.value)
     forex_bench.add_argument("--max-steps", type=int, default=8)
     forex_bench.add_argument("--live-orders", action="store_true")
+    train_rl = sub.add_parser(
+        "train-rl",
+        help="train BA-HAM RL memory controller (imitate utility, then REINFORCE)",
+    )
+    train_rl.add_argument(
+        "--out",
+        type=Path,
+        default=Path("outputs/rl/baham_policy.json"),
+        help="policy checkpoint path",
+    )
+    train_rl.add_argument("--n-tasks", type=int, default=24)
+    train_rl.add_argument("--imitate-epochs", type=int, default=25)
+    train_rl.add_argument("--rl-epochs", type=int, default=15)
+    train_rl.add_argument("--episodes-per-epoch", type=int, default=16)
+    train_rl.add_argument("--seed", type=int, default=0)
+    train_rl.add_argument(
+        "--budget-regime",
+        default=BudgetRegime.BALANCED.value,
+        choices=[r.value for r in BudgetRegime],
+    )
     args = parser.parse_args(argv)
     if args.cmd == "coding-eval":
         architectures = (
@@ -353,6 +373,20 @@ def main(argv: list[str] | None = None) -> None:
             )
         )
         print(f"Wrote benchmark to {args.out}")
+    elif args.cmd == "train-rl":
+        from .rl.train import train_baham_rl
+
+        result = train_baham_rl(
+            out=args.out,
+            n_tasks=args.n_tasks,
+            imitate_epochs=args.imitate_epochs,
+            rl_epochs=args.rl_epochs,
+            episodes_per_epoch=args.episodes_per_epoch,
+            seed=args.seed,
+            regime=args.budget_regime,
+        )
+        print(json.dumps(result.__dict__, indent=2))
+        print(f"Wrote BA-HAM RL policy to {result.checkpoint}")
 
 
 if __name__ == "__main__":

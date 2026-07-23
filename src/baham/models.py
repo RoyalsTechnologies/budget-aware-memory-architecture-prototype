@@ -25,6 +25,7 @@ class Architecture(str, Enum):
     HIAGENT = "hiagent"
     AGENTIC_PLAN_CACHING = "agentic_plan_caching"
     BAHAM = "baham"
+    BAHAM_UTILITY = "baham_utility"
     BAHAM_HYBRID = "baham_hybrid"
     BAHAM_NO_SEMANTIC = "baham_no_semantic"
     BAHAM_NO_PLAN_CACHE = "baham_no_plan_cache"
@@ -34,6 +35,11 @@ class Architecture(str, Enum):
     @property
     def is_baham_family(self) -> bool:
         return self.value.startswith("baham")
+
+    @property
+    def uses_rl_controller(self) -> bool:
+        """True when BA-HAM should prefer the learned controller (with fallback)."""
+        return self is Architecture.BAHAM
 
     @property
     def uses_hybrid_retrieval(self) -> bool:

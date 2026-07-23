@@ -103,6 +103,34 @@ class LlmCredentialsTest(unittest.TestCase):
                 llm_credentials()
 
 
+class CallChatErrorHandlingTest(unittest.TestCase):
+    def test_http_404_is_not_reported_as_connection_failure(self):
+        """HTTPError subclasses URLError; 404 must surface as HTTP 404."""
+        env = {
+            "OPENAI_API_KEY": "",
+            "OPENROUTER_API_KEY": "",
+            "GROQ_API_KEY": "",
+            "OLLAMA_API_KEY": "ollama",
+            "OPENAI_BASE_URL": "",
+            "OLLAMA_BASE_URL": "http://localhost:11434/v1",
+            "AGENT_MODEL": "missing-model",
+        }
+
+        def _raise_404(*_args, **_kwargs):
+            raise urllib.error.HTTPError(
+                url="http://localhost:11434/v1/chat/completions",
+                code=404,
+                msg="Not Found",
+                hdrs=None,
+                fp=None,
+            )
+
+        with patch.dict(os.environ, env, clear=False):
+            with patch("baham.llm.urllib.request.urlopen", side_effect=_raise_404):
+                with self.assertRaisesRegex(RuntimeError, r"Model API HTTP 404"):
+                    call_chat([{"role": "user", "content": "hi"}], timeout=5)
+
+
 class ExtractCompletionContentTest(unittest.TestCase):
     def test_missing_choices_raises_clear_error(self):
         with self.assertRaisesRegex(RuntimeError, "no completion choices"):

@@ -103,13 +103,40 @@ def result_to_eval_row(
     )
 
 
+def _normalize_recall_text(text: str) -> str:
+    """Normalize currency/number formatting for delayed-recall matching.
+
+    Makes ``$99,998.63`` equivalent to ``99998.63`` so LLM pretty-printing
+    does not falsely fail forex delayed-recall checks.
+    """
+    import re
+
+    normalized = text.lower()
+    for symbol in ("$", "€", "£", "¥"):
+        normalized = normalized.replace(symbol, "")
+    # Drop thousand separators: 99,998.63 -> 99998.63 (and spaced 99 998.63).
+    normalized = re.sub(r"(?<=\d)[, ](?=\d{3}(\D|$))", "", normalized)
+    return normalized
+
+
+def _recall_check_matches(check: str, haystack: str) -> bool:
+    needle = check.lower()
+    if needle in haystack:
+        return True
+    norm_needle = _normalize_recall_text(check)
+    norm_haystack = _normalize_recall_text(haystack)
+    return bool(norm_needle) and norm_needle in norm_haystack
+
+
 def _early_recall_score(
     final_answer: str, workspace_text: str, early_checks: list[str]
 ) -> float:
     if not early_checks:
         return 1.0
     haystack = f"{final_answer}\n{workspace_text}".lower()
-    passed = sum(1 for check in early_checks if check.lower() in haystack)
+    passed = sum(
+        1 for check in early_checks if _recall_check_matches(check, haystack)
+    )
     return passed / len(early_checks)
 
 
@@ -132,7 +159,11 @@ def _log_observation(log: Any) -> str:
 
 
 def infer_early_recall_checks(logs: list[Any], goal: str = "") -> list[str]:
-    """Derive delayed-recall substring checks from early tool observations."""
+    """Derive delayed-recall substring checks from early tool observations.
+
+    Checks are goal-scoped so a wandering agent (e.g. account goal that later
+    calls ``get_rsi``) does not invent extra required facts like ``EUR_USD``.
+    """
     import re
 
     tool_logs = [
@@ -147,20 +178,49 @@ def infer_early_recall_checks(logs: list[Any], goal: str = "") -> list[str]:
     if not tool_logs:
         return []
 
-    early_count = max(1, min(len(tool_logs), max(2, len(tool_logs) // 2)))
-    early = tool_logs[:early_count]
+    goal_l = goal.lower()
+    goal_pairs = re.findall(r"[A-Z]{3}_[A-Z]{3}", goal)
+    account_goal = any(
+        key in goal_l for key in ("account summary", "account", "balance", "open trade")
+    )
+    # Do not treat "open trade count" as a market/trading goal.
+    market_goal = bool(goal_pairs) or any(
+        key in goal_l
+        for key in ("rsi", "price", "pair", "place order", "market order", "analyze")
+    )
+    # Pure account-summary goals: only facts from account_summary.
+    if account_goal and not market_goal:
+        early = [
+            log for log in tool_logs if _log_action(log) == "account_summary"
+        ][:1] or tool_logs[:1]
+    else:
+        early_count = max(1, min(len(tool_logs), max(2, len(tool_logs) // 2)))
+        early = tool_logs[:early_count]
+
     checks: list[str] = []
     for log in early:
         obs = _log_observation(log)
-        checks.extend(re.findall(r"[A-Z]{3}_[A-Z]{3}", obs))
+        action = _log_action(log)
+        if not (account_goal and not market_goal):
+            checks.extend(re.findall(r"[A-Z]{3}_[A-Z]{3}", obs))
         # Prefer quoted string balances; also accept bare JSON numbers.
         for match in re.findall(r'"balance"\s*:\s*"([^"]+)"', obs):
-            checks.append(match)
+            # Canonical numeric form so later "$99,998.63" answers still match.
+            checks.append(_normalize_recall_text(match).strip() or match)
         for match in re.findall(r'"balance"\s*:\s*([0-9]+(?:\.[0-9]+)?)', obs):
-            checks.append(match)
+            checks.append(_normalize_recall_text(match).strip() or match)
+        if action == "account_summary" or (account_goal and not market_goal):
+            for match in re.findall(r'"openTradeCount"\s*:\s*(\d+)', obs):
+                # Keep distinctive enough: require the phrase in the answer via
+                # a composite check handled in scoring for short digits.
+                if len(match) >= 3:
+                    checks.append(match)
         # Skip bare currency codes (USD/EUR/...) — too weak for delayed recall.
-        for match in re.findall(r"RSI[=:\s]+([\d.]+)", obs, flags=re.IGNORECASE):
-            checks.append(match)
+        if market_goal or not account_goal:
+            for match in re.findall(r"RSI[=:\s]+([\d.]+)", obs, flags=re.IGNORECASE):
+                checks.append(match)
+            for match in re.findall(r'"rsi"\s*:\s*([0-9]+(?:\.[0-9]+)?)', obs):
+                checks.append(match)
         for match in re.findall(r"[\w./-]+\.(?:py|js|jsx|json|md|txt)", obs):
             if "/" in match or match.startswith(
                 ("app/", "src/", "backend/", "frontend/")

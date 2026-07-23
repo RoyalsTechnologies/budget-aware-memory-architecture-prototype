@@ -102,6 +102,68 @@ class CodingEvaluationTest(unittest.TestCase):
         self.assertEqual(score, 1.0)
         self.assertTrue(used)
 
+    def test_currency_formatting_does_not_break_delayed_recall(self):
+        from baham.coding_evaluation import measure_agent_delayed_recall
+
+        logs = [
+            type(
+                "Log",
+                (),
+                {
+                    "action": "account_summary",
+                    "observation": '{"account":{"balance":"99998.63","currency":"USD"}}',
+                },
+            )(),
+            type("Log", (), {"action": "finish", "observation": "done"})(),
+        ]
+        score, checks = measure_agent_delayed_recall(
+            logs=logs,
+            final_answer="Account Summary:\n- Balance: $99,998.63 USD\n- Open Trade Count: 2",
+            goal="Check the forex account summary",
+        )
+        self.assertIn("99998.63", checks)
+        self.assertEqual(score, 1.0)
+
+    def test_account_goal_ignores_wandering_market_tools(self):
+        """Account-summary goals must not require EUR_USD if the agent wanders."""
+        from baham.coding_evaluation import measure_agent_delayed_recall
+
+        logs = [
+            type(
+                "Log",
+                (),
+                {
+                    "action": "account_summary",
+                    "observation": '{"account":{"balance":"99998.63","openTradeCount":2}}',
+                },
+            )(),
+            type(
+                "Log",
+                (),
+                {
+                    "action": "get_rsi",
+                    "observation": '{"instrument":"EUR_USD","rsi":48.15}',
+                },
+            )(),
+            type("Log", (), {"action": "finish", "observation": "done"})(),
+        ]
+        score, checks = measure_agent_delayed_recall(
+            logs=logs,
+            final_answer="Balance: $99,998.63 USD; open trades: 2",
+            goal="Check the forex account summary and report balance, currency, and open trade count.",
+        )
+        self.assertIn("99998.63", checks)
+        self.assertNotIn("EUR_USD", checks)
+        self.assertEqual(score, 1.0)
+
+        # Wandering finish that drops the balance still fails recall.
+        score_bad, _ = measure_agent_delayed_recall(
+            logs=logs,
+            final_answer="Completed after get_rsi for EUR_USD.",
+            goal="Check the forex account summary and report balance, currency, and open trade count.",
+        )
+        self.assertEqual(score_bad, 0.0)
+
     def test_forgot_early_facts_scores_zero(self):
         from baham.coding_evaluation import measure_agent_delayed_recall
 

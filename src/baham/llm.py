@@ -108,18 +108,7 @@ def call_chat(
                 time.sleep(2.0 * (attempt + 1))
                 continue
             break
-        except urllib.error.URLError as e:
-            reason = str(getattr(e, "reason", e))
-            if "timed out" in reason.lower() or isinstance(e.reason, TimeoutError):
-                raise RuntimeError(
-                    f"Model API timed out after {timeout}s ({base_url}, model "
-                    f"'{resolved_model}'). Local models are slow on long prompts; "
-                    "raise LLM_TIMEOUT (seconds) or use a smaller/faster model."
-                ) from e
-            raise RuntimeError(
-                f"Model API connection failed ({base_url}): {reason}. "
-                "Check that Ollama is running and OLLAMA_BASE_URL is reachable."
-            ) from e
+        # HTTPError is a URLError subclass — handle it before the generic case.
         except urllib.error.HTTPError as e:
             err = e.read().decode("utf-8", errors="replace")
             if e.code == 429 and attempt < 4:
@@ -133,7 +122,27 @@ def call_chat(
                 )
                 time.sleep(wait)
                 continue
+            if e.code == 404:
+                raise RuntimeError(
+                    f"Model API HTTP 404 ({base_url}, model '{resolved_model}'): "
+                    f"{err[:800] or 'Not Found'}. For Ollama, confirm the model is "
+                    f"pulled (`ollama pull {resolved_model}`) and OLLAMA_BASE_URL "
+                    "points at the OpenAI-compatible /v1 endpoint."
+                ) from e
             raise RuntimeError(f"Model API HTTP {e.code}: {err[:1000]}") from e
+        except urllib.error.URLError as e:
+            reason = str(getattr(e, "reason", e))
+            if "timed out" in reason.lower() or isinstance(e.reason, TimeoutError):
+                raise RuntimeError(
+                    f"Model API timed out after {timeout}s ({base_url}, model "
+                    f"'{resolved_model}'). Local models are slow on long prompts; "
+                    "raise LLM_TIMEOUT (seconds) or use a smaller/faster model."
+                ) from e
+            raise RuntimeError(
+                f"Model API connection failed ({base_url}): {reason}. "
+                "Check that Ollama is running and OLLAMA_BASE_URL is reachable "
+                "(from Docker use http://host.docker.internal:11434/v1)."
+            ) from e
     if data is None:
         raise RuntimeError("Model API call failed without a response")
     latency_ms = (time.perf_counter() - started) * 1000

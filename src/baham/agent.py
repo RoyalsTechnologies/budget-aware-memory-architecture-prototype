@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from pathlib import Path
+from typing import TYPE_CHECKING
+
 from .models import (
     Architecture,
     Budget,
@@ -21,6 +24,9 @@ from .comparators import (
 )
 from .memory import MemoryStore, extract_keywords
 
+if TYPE_CHECKING:
+    from .rl.controller import BahamRlController
+
 
 class SimulatedAgent:
     def __init__(
@@ -28,6 +34,11 @@ class SimulatedAgent:
         architecture: Architecture | str,
         budget_regime: BudgetRegime | str,
         budget: Budget,
+        *,
+        rl_controller: BahamRlController | None = None,
+        rl_checkpoint: Path | None = None,
+        prefer_rl: bool | None = None,
+        rl_horizon: int | None = None,
     ):
         self.architecture = Architecture(architecture)
         self.budget_regime = BudgetRegime(budget_regime)
@@ -36,9 +47,25 @@ class SimulatedAgent:
         self.summary = ""
         self._hiagent = HiAgentSubgoalState()
         self._apc_trace: list[ApcTraceStep] = []
+        # BA-HAM plan-cache trace: tool/plan steps for reusable low-token templates.
+        self._baham_plan_trace: list[str] = []
         self.retrieval_calls = 0
         self.token_cost = 0
         self.final_notes: list[str] = []
+        self._step_counter = 0
+        self._rl_horizon = rl_horizon or 32
+        # Default BA-HAM uses RL with utility fallback; baham_utility forces heuristic.
+        if prefer_rl is None:
+            prefer_rl = self.architecture.uses_rl_controller
+        self.prefer_rl = prefer_rl
+        if rl_controller is not None:
+            self._rl = rl_controller
+        elif self.prefer_rl:
+            from .rl.controller import BahamRlController
+
+            self._rl = BahamRlController.maybe_load(rl_checkpoint)
+        else:
+            self._rl = None
 
     def _retrieve(self, query: str):
         if self.architecture is Architecture.NO_MEMORY:
@@ -67,6 +94,22 @@ class SimulatedAgent:
                 self.budget.max_retrievals_per_step,
                 hybrid=self.architecture.uses_hybrid_retrieval,
             )
+        # BA-HAM family: RL controller when enabled, else utility heuristic.
+        if (
+            self.prefer_rl
+            and self._rl is not None
+            and self.architecture.uses_rl_controller
+        ):
+            step = max(1, self._step_counter)
+            return self._rl.retrieve(
+                self.memory,
+                self.budget,
+                query,
+                hybrid=self.architecture.uses_hybrid_retrieval,
+                step=step,
+                horizon=self._rl_horizon,
+                budget_regime=self.budget_regime,
+            )
         return self.memory.retrieve_baham(
             query, self.budget, hybrid=self.architecture.uses_hybrid_retrieval
         )
@@ -82,6 +125,9 @@ class SimulatedAgent:
 
     def write(self, task: Task, step: int, observation: str, plan: str) -> None:
         """Commit a step observation into tiered memory under budget policy."""
+        self._step_counter = step
+        if task.horizon_steps:
+            self._rl_horizon = max(self._rl_horizon, task.horizon_steps)
         self._write_memory(task, step, observation, plan)
 
     def _add_episode(self, task: Task, step_idx: int, observation: str) -> MemoryItem:
@@ -319,26 +365,97 @@ class SimulatedAgent:
             salience=0.85,
         )
         self._add_episode(task, step_idx, observation)
-        if self.architecture.is_baham_family:
-            if self.architecture.uses_semantic_memory:
-                if (
-                    step_idx % 2 == 1
-                    or any(
-                        term in observation
-                        for term in (
-                            "repeated",
-                            "abstraction",
-                            "semantic",
-                            "policy",
-                            "metric",
-                        )
+        if not self.architecture.is_baham_family:
+            return
+        if self.architecture.uses_semantic_memory:
+            if (
+                step_idx % 2 == 1
+                or any(
+                    term in observation
+                    for term in (
+                        "repeated",
+                        "abstraction",
+                        "semantic",
+                        "policy",
+                        "metric",
                     )
-                    or task.task_type == "real_agent"
-                ):
-                    self.memory.summarize_to_semantic(task.id, step_idx)
-                self.memory.update_baham_fact_index(task.id, step_idx, task.description)
-            if self.architecture.uses_plan_cache:
-                if "plan" in plan or "matrix" in observation:
-                    self.memory.cache_plan(task.id, step_idx, plan)
-            if self.architecture.uses_archive:
-                self.memory.archive_old(self.budget)
+                )
+                or task.task_type == "real_agent"
+            ):
+                self.memory.summarize_to_semantic(task.id, step_idx)
+        if self.architecture.uses_plan_cache:
+            self._update_baham_plan_cache(task, step_idx, observation, plan)
+        # Maintenance: RL soft choice + hard index/archive guarantees for BA-HAM;
+        # baham_utility / ablations keep the pure utility write path.
+        if (
+            self.prefer_rl
+            and self._rl is not None
+            and self.architecture.uses_rl_controller
+        ):
+            self._rl.maintain(
+                self.memory,
+                task,
+                step_idx,
+                self.budget,
+                query=task.query_for_final(),
+                horizon=self._rl_horizon,
+                budget_regime=self.budget_regime,
+                heuristic_fallback=True,
+            )
+            return
+        if self.architecture.uses_semantic_memory:
+            self.memory.update_baham_fact_index(task.id, step_idx, task.description)
+        if self.architecture.uses_archive:
+            self.memory.archive_old(self.budget)
+
+    def _update_baham_plan_cache(
+        self, task: Task, step_idx: int, observation: str, plan: str
+    ) -> None:
+        """Accumulate workflow steps and cache a reusable plan on success.
+
+        Real agents rarely emit the literal word ``plan``; we treat tool names
+        and FINISH as workflow steps so the plan-cache actually fills and later
+        runs can hit a low-token template.
+        """
+        plan_name = (plan or "").strip()
+        obs = observation or ""
+        is_finish = plan_name == "finish" or obs.startswith("FINISH:")
+        is_error = obs.startswith(("Tool error", "Unknown tool", "Invalid JSON"))
+        skip_names = {"", "finish", "parse_error"}
+
+        if plan_name not in skip_names and not is_error:
+            if not self._baham_plan_trace or self._baham_plan_trace[-1] != plan_name:
+                self._baham_plan_trace.append(plan_name)
+
+        # Cache on finish, classic synthetic "plan/matrix" cues, or once a
+        # short successful tool workflow is available (mid-run reuse).
+        mid_run_ready = len(self._baham_plan_trace) >= 3
+        should_cache = (
+            is_finish
+            or mid_run_ready
+            or (
+                ("plan" in plan_name.lower() or "matrix" in obs.lower())
+                and not is_error
+            )
+        )
+        if not should_cache:
+            return
+
+        steps = list(self._baham_plan_trace)
+        if is_finish and "finish" not in steps:
+            steps.append("finish")
+        if not steps:
+            steps = [plan_name or "finish"]
+
+        self.memory.cache_plan(
+            task.id,
+            step_idx,
+            plan_name or "finish",
+            keywords=extract_keywords(task.description, limit=10),
+            template_steps=steps,
+            goal=task.description,
+        )
+        # Reset only after a completed trajectory so mid-run templates can
+        # keep growing toward a finish-time plan.
+        if is_finish:
+            self._baham_plan_trace = []

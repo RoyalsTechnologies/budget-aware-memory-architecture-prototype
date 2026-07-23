@@ -142,10 +142,16 @@ class RealMemoryAgent:
         self.run_id = uuid.uuid4().hex[:12]
         self.memory = MemoryStore(architecture=self.architecture, run_id=self.run_id)
         self.token_cost = 0
-        self._sim = SimulatedAgent(self.architecture, self.budget_regime, self.budget)
+        self._sim = SimulatedAgent(
+            self.architecture,
+            self.budget_regime,
+            self.budget,
+            rl_horizon=self.max_steps,
+        )
         self._sim.memory = self.memory
         # The agent loop only ever touches memory through this framework-agnostic
-        # seam; the concrete controller (SimulatedAgent) owns BA-HAM's policy.
+        # seam; the concrete controller (SimulatedAgent) owns BA-HAM's policy
+        # (RL with utility fallback for Architecture.BAHAM).
         self._controller: MemoryController = self._sim
         self._task = self._build_real_agent_task()
 

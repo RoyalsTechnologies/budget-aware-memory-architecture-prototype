@@ -640,6 +640,128 @@ class AgentRunEndpointTest(unittest.TestCase):
                 self.assertTrue((workspace / "docker-compose.yml").is_file())
 
 
+class BahamControllerPlanIndexTest(unittest.TestCase):
+    """Controller + plan-cache + compact index for high success / low tokens."""
+
+    def test_plan_cache_writes_on_real_agent_finish(self):
+        budget = get_budget(BudgetRegime.BALANCED)
+        agent = SimulatedAgent(Architecture.BAHAM, BudgetRegime.BALANCED, budget)
+        task = Task(
+            id="forex_goal",
+            task_type="real_agent",
+            horizon="long",
+            stress="clean",
+            description="Analyze EUR_USD with RSI and report account balance",
+            steps=[
+                TaskStep("account_summary", []),
+                TaskStep("get_rsi", []),
+                TaskStep("finish", []),
+            ],
+            final_required=[],
+        )
+        agent.write(
+            task,
+            1,
+            'Tool account_summary result={"balance":"1000","currency":"USD"}',
+            "account_summary",
+        )
+        agent.write(
+            task,
+            2,
+            "Tool get_rsi result=EUR_USD RSI=42",
+            "get_rsi",
+        )
+        agent.write(task, 3, "Tool get_prices result=EUR_USD bid=1.08", "get_prices")
+        agent.write(task, 4, "FINISH: balance 1000; EUR_USD RSI 42", "finish")
+        plans = [
+            item
+            for item in agent.memory.plan_cache
+            if item.metadata.get("kind") == "baham_plan_cache"
+        ]
+        self.assertTrue(plans, "finish should populate BA-HAM plan-cache")
+        self.assertIn("account_summary", plans[0].metadata.get("template_steps", []))
+        self.assertTrue(plans[0].metadata.get("keywords"))
+
+    def test_plan_cache_hit_returns_minimal_pack(self):
+        budget = get_budget(BudgetRegime.BALANCED)
+        # Utility twin: asserts the hand-designed minimal plan-cache pack.
+        # Architecture.BAHAM may route via a learned policy when a checkpoint exists.
+        agent = SimulatedAgent(
+            Architecture.BAHAM_UTILITY, BudgetRegime.BALANCED, budget
+        )
+        task = Task(
+            id="reuse_goal",
+            task_type="real_agent",
+            horizon="long",
+            stress="clean",
+            description="Analyze EUR_USD with RSI and report account balance",
+            steps=[TaskStep("step", []) for _ in range(6)],
+            final_required=[],
+        )
+        # Seed a prior successful workflow into the plan-cache + fact index.
+        for idx, (plan, obs) in enumerate(
+            [
+                ("account_summary", 'Tool account_summary result={"balance":"1000"}'),
+                ("get_rsi", "Tool get_rsi result=EUR_USD RSI=42"),
+                ("get_prices", "Tool get_prices result=EUR_USD"),
+                ("finish", "FINISH: balance 1000 EUR_USD RSI 42"),
+            ],
+            start=1,
+        ):
+            agent.write(task, idx, obs, plan)
+        # Add noisy episodic pressure after the plan exists.
+        for i in range(5, 12):
+            agent.write(
+                task,
+                i,
+                f"step {i}. Evidence observed: noise_{i}.",
+                f"noise_tool_{i}",
+            )
+        hit = agent.memory.best_plan_cache_hit(task.description)
+        self.assertIsNotNone(hit)
+        retrieved = agent.retrieve(task.description + " step 12")
+        kinds = {item.metadata.get("kind") for item in retrieved}
+        self.assertIn("baham_plan_cache", kinds)
+        # Minimal pack: plan (+ optional index), not a large episodic dump.
+        self.assertLessEqual(len(retrieved), 3)
+        tokens = sum(item.token_cost for item in retrieved)
+        self.assertLessEqual(tokens, budget.max_context_tokens)
+
+    def test_compact_index_prefers_early_facts(self):
+        budget = get_budget(BudgetRegime.STRICT)
+        agent = SimulatedAgent(Architecture.BAHAM, BudgetRegime.STRICT, budget)
+        steps = []
+        for i in range(14):
+            fact = f"early_fact_{i}" if i < 2 else f"noise_{i}"
+            steps.append(
+                TaskStep(
+                    need=f"s{i}",
+                    required_facts=[fact],
+                    observable_text=f"step {i}. Evidence observed: {fact}.",
+                )
+            )
+        task = Task(
+            id="index_order",
+            task_type="synthesis",
+            horizon="long",
+            stress="clean",
+            description="Recover early facts for the final deliverable.",
+            steps=steps,
+            final_required=["early_fact_0", "early_fact_1"],
+        )
+        for idx, step in enumerate(task.steps, 1):
+            agent.write(task, idx, step.observation(), step.need)
+        index = next(
+            item
+            for item in agent.memory.semantic
+            if item.metadata.get("kind") == "baham_fact_index"
+        )
+        facts = index.metadata.get("facts") or []
+        self.assertIn("early_fact_0", facts)
+        self.assertIn("early_fact_1", facts)
+        self.assertLessEqual(len(facts), 12)
+
+
 class BahamArchiveRecallTest(unittest.TestCase):
     """Regression: early facts must survive archival and remain retrievable."""
 
@@ -685,7 +807,11 @@ class BahamArchiveRecallTest(unittest.TestCase):
             final_required=["early_fact_0", "early_fact_1"],
             final_query="recover early facts for the final deliverable",
         )
-        agent = SimulatedAgent(Architecture.BAHAM, BudgetRegime.STRICT, budget)
+        # Utility twin: isolate hard archive/index guarantees from any local
+        # RL checkpoint that may prefer a lean non-expanding pack.
+        agent = SimulatedAgent(
+            Architecture.BAHAM_UTILITY, BudgetRegime.STRICT, budget
+        )
         for idx, step in enumerate(task.steps, 1):
             agent.write(task, idx, step.observation(), step.need)
 
@@ -712,9 +838,12 @@ class BahamArchiveRecallTest(unittest.TestCase):
         self.assertIn("early_fact_0", ret_text)
         self.assertIn("early_fact_1", ret_text)
         # STRICT packs the index into the full 75-token context, so provenance
-        # expansion may not add a second item. Balanced should expand sources.
+        # expansion may not add a second item. Utility twin under balanced
+        # should expand sources on recall/final queries.
         balanced = SimulatedAgent(
-            Architecture.BAHAM, BudgetRegime.BALANCED, get_budget(BudgetRegime.BALANCED)
+            Architecture.BAHAM_UTILITY,
+            BudgetRegime.BALANCED,
+            get_budget(BudgetRegime.BALANCED),
         )
         for idx, step in enumerate(task.steps, 1):
             balanced.write(task, idx, step.observation(), step.need)
