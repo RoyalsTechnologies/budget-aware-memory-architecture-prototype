@@ -6,8 +6,10 @@ under ``outputs/rl/trajectories/``.
 
 from __future__ import annotations
 
+import json
 import random
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..budgets import get_budget
@@ -33,6 +35,7 @@ from .trajectories import (
 @dataclass
 class TrainResult:
     checkpoint: str
+    manifest: str
     imitate_loss: float
     episodes: int
     mean_return: float
@@ -41,6 +44,78 @@ class TrainResult:
     mean_tokens: float
     logged_episodes: int = 0
     source: str = "synthetic"
+    auto_loaded_trajectories: bool = False
+    trajectory_path: str | None = None
+    logged_steps: int = 0
+    imitation_examples: int = 0
+    synthetic_tasks: int = 0
+
+
+def default_manifest_path(checkpoint: Path) -> Path:
+    """Sidecar manifest path for a policy checkpoint."""
+    return checkpoint.with_name(f"{checkpoint.stem}.manifest.json")
+
+
+def _write_training_manifest(
+    *,
+    path: Path,
+    result: TrainResult,
+    seed: int,
+    regime: BudgetRegime,
+    n_tasks: int,
+    imitate_epochs: int,
+    rl_epochs: int,
+    episodes_per_epoch: int,
+    mix_synthetic: bool,
+    trajectory_source: str,
+    trajectory_path: Path | None,
+    logged_run_ids: list[str],
+) -> None:
+    """Persist audit-grade data provenance for the RL checkpoint.
+
+    The controller may be trained from synthetic delayed-recall tasks, logged
+    real-agent retrieve trajectories, or a mixture. Because local logs are
+    intentionally auto-discovered for convenience, the manifest makes that
+    choice explicit and citable.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "kind": "baham_rl_training_manifest_v1",
+        "created_at": datetime.now(UTC).isoformat(),
+        "checkpoint": result.checkpoint,
+        "result": asdict(result),
+        "training_config": {
+            "seed": seed,
+            "budget_regime": regime.value,
+            "n_tasks": n_tasks,
+            "imitate_epochs": imitate_epochs,
+            "rl_epochs": rl_epochs,
+            "episodes_per_epoch": episodes_per_epoch,
+            "mix_synthetic": mix_synthetic,
+        },
+        "data_provenance": {
+            "summary": result.source,
+            "uses_utility_teacher": True,
+            "utility_teacher": "BahamRlController.infer_expert_action over BA-HAM action space",
+            "uses_synthetic_tasks": "synthetic" in result.source,
+            "synthetic_tasks": result.synthetic_tasks,
+            "uses_logged_agent_trajectories": result.logged_episodes > 0,
+            "logged_episodes": result.logged_episodes,
+            "logged_steps": result.logged_steps,
+            "trajectory_source": trajectory_source,
+            "auto_loaded_trajectories": result.auto_loaded_trajectories,
+            "trajectory_path": str(trajectory_path) if trajectory_path else None,
+            "logged_run_ids": logged_run_ids,
+        },
+        "reproducibility_warning": (
+            "This checkpoint used local logged agent trajectories. Report this "
+            "manifest with results, and do not compare against runs trained "
+            "without the same trajectory set."
+            if result.logged_episodes > 0
+            else "No logged agent trajectories were used."
+        ),
+    }
+    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
 def _score_episode(
@@ -223,12 +298,20 @@ def train_baham_rl(
     ]
 
     traj_path = trajectories
+    trajectory_source = "explicit" if trajectories is not None else "none"
+    auto_loaded_trajectories = False
     if traj_path is None:
-        # Auto-pick logged real runs when present.
+        # Auto-pick logged real runs when present. The manifest below records
+        # this as trajectory_source=auto so publication runs cannot silently
+        # depend on local artifacts.
         default_dir = default_trajectories_dir()
         if default_dir.is_dir() and any(default_dir.glob("*.json")):
             traj_path = default_dir
+            trajectory_source = "auto"
+            auto_loaded_trajectories = True
     logged = load_episodes(traj_path) if traj_path is not None else []
+    if traj_path is not None and not logged and trajectory_source == "explicit":
+        trajectory_source = "explicit-empty"
 
     states: list[list[float]] = []
     actions: list[int] = []
@@ -306,8 +389,11 @@ def train_baham_rl(
         eval_t.append(t)
         eval_r.append(ret)
 
-    return TrainResult(
+    logged_steps = sum(len(ep.steps) for ep in logged)
+    logged_run_ids = [ep.run_id for ep in logged]
+    result = TrainResult(
         checkpoint=str(out),
+        manifest=str(default_manifest_path(out)),
         imitate_loss=round(imitate_loss, 6),
         episodes=total_eps,
         mean_return=round(sum(eval_r) / max(1, len(eval_r)), 6),
@@ -316,4 +402,24 @@ def train_baham_rl(
         mean_tokens=round(sum(eval_t) / max(1, len(eval_t)), 6),
         logged_episodes=len(logged),
         source="+".join(source_parts) if source_parts else "none",
+        auto_loaded_trajectories=auto_loaded_trajectories,
+        trajectory_path=str(traj_path) if traj_path else None,
+        logged_steps=logged_steps,
+        imitation_examples=len(states),
+        synthetic_tasks=len(tasks) if use_synthetic else 0,
     )
+    _write_training_manifest(
+        path=default_manifest_path(out),
+        result=result,
+        seed=seed,
+        regime=regime,
+        n_tasks=n_tasks,
+        imitate_epochs=imitate_epochs,
+        rl_epochs=rl_epochs,
+        episodes_per_epoch=episodes_per_epoch,
+        mix_synthetic=mix_synthetic,
+        trajectory_source=trajectory_source,
+        trajectory_path=traj_path,
+        logged_run_ids=logged_run_ids,
+    )
+    return result

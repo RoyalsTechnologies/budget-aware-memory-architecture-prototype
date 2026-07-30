@@ -43,6 +43,8 @@ import {
   Line,
   LineChart,
   ResponsiveContainer,
+  Scatter,
+  ScatterChart,
   Tooltip,
   XAxis,
   YAxis,
@@ -816,9 +818,289 @@ function TokenStepChart({ curves, filterArch, loading }) {
   );
 }
 
+function fmtCns(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '—';
+  if (n === 0) return '0';
+  if (n >= 0.01) return n.toFixed(4);
+  return n.toExponential(3);
+}
+
+/** Maximize success / minimize cost: non-dominated points are Pareto-efficient. */
+function markParetoEfficient(points) {
+  return points.map((p) => {
+    const dominated = points.some(
+      (q) =>
+        q.architecture !== p.architecture &&
+        q.successPct >= p.successPct &&
+        q.cost <= p.cost &&
+        (q.successPct > p.successPct || q.cost < p.cost)
+    );
+    return { ...p, pareto: !dominated };
+  });
+}
+
+function buildParetoPoints(byArchitecture) {
+  const rows = (byArchitecture || []).filter(
+    (r) => r && r.mean_cost != null && r.mean_success != null
+  );
+  const raw = rows.map((r) => {
+    const success = Number(r.mean_success) || 0;
+    const cost = Number(r.mean_cost) || 0;
+    // Prefer API mean of per-run CNS (same as backend aggregates), not mean(s)/mean(c).
+    const cns =
+      r.mean_cost_normalized_success != null &&
+      Number.isFinite(Number(r.mean_cost_normalized_success))
+        ? Number(r.mean_cost_normalized_success)
+        : success / Math.max(1, cost);
+    const recallRaw = r.mean_delayed_recall_success;
+    const recallMeasured = recallRaw != null && Number.isFinite(Number(recallRaw));
+    return {
+      architecture: r.architecture,
+      label: r.label || r.architecture,
+      cost,
+      successPct: success * 100,
+      recallPct: recallMeasured ? Number(recallRaw) * 100 : null,
+      recallMeasured,
+      robustnessPct: (Number(r.mean_robustness) || 0) * 100,
+      cns,
+      runs: r.runs || 0,
+    };
+  });
+  const cnsVals = raw.map((p) => p.cns);
+  const minCns = Math.min(...cnsVals);
+  const maxCns = Math.max(...cnsVals);
+  const span = maxCns - minCns;
+  const sized = raw.map((p) => ({
+    ...p,
+    // Explicit radius so markers stay readable even when CNS values are tiny.
+    radius: span > 0 ? 7 + (9 * (p.cns - minCns)) / span : 9,
+  }));
+  return markParetoEfficient(sized);
+}
+
+function ParetoScatterTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const p =
+    payload.find((entry) => entry?.payload?.architecture && entry.name !== 'Pareto frontier')
+      ?.payload || payload[0]?.payload;
+  if (!p?.architecture) return null;
+  return (
+    <div className="tokenChartTooltip">
+      <div className="tokenChartTooltipTitle">
+        <span className="tokenChartSwatch" style={{ background: ARCH_LINE_COLORS[p.architecture] || '#64748b', marginRight: 8 }} />
+        {p.label || p.architecture}
+        {p.pareto ? ' · Pareto' : ''}
+      </div>
+      <div className="tokenChartTooltipRow">
+        <span />
+        <span className="tokenChartName">Task success</span>
+        <span className="tokenChartValue">{p.successPct.toFixed(1)}%</span>
+      </div>
+      <div className="tokenChartTooltipRow">
+        <span />
+        <span className="tokenChartName">Token use (mean)</span>
+        <span className="tokenChartValue">{num(p.cost)}</span>
+      </div>
+      <div className="tokenChartTooltipRow">
+        <span />
+        <span className="tokenChartName">CNS</span>
+        <span className="tokenChartValue">{fmtCns(p.cns)}</span>
+      </div>
+      <div className="tokenChartTooltipRow">
+        <span />
+        <span className="tokenChartName">Delayed recall</span>
+        <span className="tokenChartValue">
+          {p.recallMeasured ? `${p.recallPct.toFixed(1)}%` : 'not measured'}
+        </span>
+      </div>
+      <div className="tokenChartTooltipRow">
+        <span />
+        <span className="tokenChartName">Runs</span>
+        <span className="tokenChartValue">{p.runs}</span>
+      </div>
+    </div>
+  );
+}
+
+function ParetoDot(props) {
+  const { cx, cy, payload, highlightArch } = props;
+  if (cx == null || cy == null || !payload) return null;
+  const color = ARCH_LINE_COLORS[payload.architecture] || '#64748b';
+  const dimmed =
+    highlightArch &&
+    highlightArch !== 'all' &&
+    payload.architecture !== highlightArch;
+  const r = payload.radius || 9;
+  const opacity = dimmed ? 0.3 : 1;
+  return (
+    <g opacity={opacity}>
+      {payload.pareto && (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={r + 6}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.75}
+          strokeDasharray="3 2"
+        />
+      )}
+      <circle cx={cx} cy={cy} r={r} fill={color} stroke="#fff" strokeWidth={2} />
+      <text
+        x={cx}
+        y={cy - r - 10}
+        textAnchor="middle"
+        fill="#334155"
+        fontSize={11}
+        fontWeight={600}
+      >
+        {payload.architecture}
+      </text>
+    </g>
+  );
+}
+
+/** Invisible shape so Scatter can still draw a connecting frontier line. */
+function HiddenParetoAnchor() {
+  return <g />;
+}
+
+function QualityCostParetoChart({ byArchitecture, filterArch }) {
+  const points = useMemo(() => buildParetoPoints(byArchitecture), [byArchitecture]);
+  const frontier = useMemo(
+    () =>
+      points
+        .filter((p) => p.pareto)
+        .slice()
+        .sort((a, b) => a.cost - b.cost || b.successPct - a.successPct),
+    [points]
+  );
+
+  if (!points.length) {
+    return (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description="No architecture aggregates yet for a quality–cost scatter."
+      />
+    );
+  }
+
+  const costs = points.map((p) => p.cost);
+  const successes = points.map((p) => p.successPct);
+  const minCost = Math.min(...costs);
+  const maxCost = Math.max(...costs);
+  const minSuccess = Math.min(...successes);
+  const maxSuccess = Math.max(...successes);
+  const xPad = Math.max(40, (maxCost - minCost) * 0.14 || maxCost * 0.1);
+  const xDomain = [Math.max(0, minCost - xPad), maxCost + xPad];
+  // Zoom Y around the data so tied-100% runs don't pin every marker to the top edge.
+  const ySpan = Math.max(18, maxSuccess - minSuccess);
+  const yPad = Math.max(6, ySpan * 0.35);
+  let yMin = Math.max(0, minSuccess - yPad);
+  let yMax = Math.min(105, maxSuccess + yPad);
+  if (yMax - yMin < 18) {
+    yMin = Math.max(0, maxSuccess - 16);
+    yMax = Math.min(105, yMin + 20);
+  }
+  const highlight = filterArch && filterArch !== 'all' ? filterArch : 'all';
+
+  return (
+    <div className="tokenChartWrap paretoChartWrap">
+      <div className="tokenChartHeader">
+        <div>
+          <Text strong>Quality–cost trade-off (Pareto / CNS)</Text>
+          <Paragraph type="secondary" className="tokenChartBlurb">
+            Task success vs mean token cost (upper-left is better). Dashed rings mark
+            non-dominated Pareto points. Larger markers mean higher CNS (success /
+            tokens); CNS is a ranking cue, not the Pareto rule.
+          </Paragraph>
+        </div>
+        <Space size={[8, 4]} wrap>
+          {points.map((p) => (
+            <Tag
+              key={p.architecture}
+              style={{
+                borderColor: ARCH_LINE_COLORS[p.architecture],
+                color: ARCH_LINE_COLORS[p.architecture],
+                background: 'transparent',
+                opacity:
+                  highlight !== 'all' && p.architecture !== highlight ? 0.4 : 1,
+              }}
+            >
+              {p.architecture}
+              {p.pareto ? ' · Pareto' : ''}
+              {` · CNS ${fmtCns(p.cns)}`}
+            </Tag>
+          ))}
+        </Space>
+      </div>
+      <ResponsiveContainer width="100%" height={360}>
+        <ScatterChart margin={{ top: 36, right: 28, left: 8, bottom: 20 }}>
+          <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" />
+          <XAxis
+            type="number"
+            dataKey="cost"
+            name="Token use"
+            domain={xDomain}
+            tickLine={false}
+            axisLine={{ stroke: '#cbd5e1' }}
+            tick={{ fill: '#64748b', fontSize: 12 }}
+            tickFormatter={(v) => num(v)}
+            label={{
+              value: 'Mean token cost → (lower better)',
+              position: 'insideBottom',
+              offset: -6,
+              fill: '#94a3b8',
+              fontSize: 12,
+            }}
+          />
+          <YAxis
+            type="number"
+            dataKey="successPct"
+            name="Success"
+            domain={[yMin, yMax]}
+            tickLine={false}
+            axisLine={{ stroke: '#cbd5e1' }}
+            tick={{ fill: '#64748b', fontSize: 12 }}
+            width={52}
+            tickFormatter={(v) => `${Number(v).toFixed(0)}%`}
+            label={{
+              value: 'Task success',
+              angle: -90,
+              position: 'insideLeft',
+              offset: 8,
+              fill: '#94a3b8',
+              fontSize: 12,
+            }}
+          />
+          <Tooltip cursor={{ strokeDasharray: '4 4' }} content={<ParetoScatterTooltip />} />
+          {frontier.length >= 2 && (
+            <Scatter
+              name="Pareto frontier"
+              data={frontier}
+              line={{ stroke: '#94a3b8', strokeWidth: 1.75, strokeDasharray: '6 4' }}
+              lineJointType="linear"
+              shape={<HiddenParetoAnchor />}
+              legendType="none"
+              isAnimationActive={false}
+            />
+          )}
+          <Scatter
+            name="Architectures"
+            data={points}
+            isAnimationActive={false}
+            shape={(props) => <ParetoDot {...props} highlightArch={highlight} />}
+          />
+        </ScatterChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 // Results page: concise per-agent, per-architecture summary. Pick an agent and
-// an architecture, then read the four headline metrics (task success, delayed
-// recall, robustness, token use) aggregated from the recorded experiment group.
+// an architecture, then read headline metrics (success, delayed recall,
+// robustness, token use, CNS) plus token-step and Pareto/CNS charts.
 function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
   const [source, setSource] = useState(agentTypeHint || 'coding');
   const [groups, setGroups] = useState([]);
@@ -974,9 +1256,15 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
           mean_delayed_recall_success: null,
           mean_robustness: null,
           mean_cost: null,
+          mean_cost_normalized_success: null,
         };
       }),
     [byArchMap]
+  );
+
+  const recordedArchRows = useMemo(
+    () => comparisonRows.filter((r) => r.recorded),
+    [comparisonRows]
   );
 
   // Delayed recall is only meaningful when it was actually measured (coding runs
@@ -1044,6 +1332,17 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
       width: 150,
       sorter: (a, b) => (a.mean_cost || 0) - (b.mean_cost || 0),
       render: (_, r) => (r.recorded && r.mean_cost != null ? num(r.mean_cost) : '—'),
+    },
+    {
+      title: 'CNS',
+      key: 'cns',
+      width: 110,
+      sorter: (a, b) =>
+        (a.mean_cost_normalized_success || 0) - (b.mean_cost_normalized_success || 0),
+      render: (_, r) =>
+        r.recorded && r.mean_cost_normalized_success != null
+          ? fmtCns(r.mean_cost_normalized_success)
+          : '—',
     },
   ];
 
@@ -1159,12 +1458,15 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
               </Paragraph>
             )}
           </Card>
-          <Card>
+          <Card className="mb">
             <TokenStepChart
               curves={tokenCurves}
               filterArch="all"
               loading={curvesLoading}
             />
+          </Card>
+          <Card>
+            <QualityCostParetoChart byArchitecture={recordedArchRows} filterArch="all" />
           </Card>
         </>
       ) : selected ? (
@@ -1179,7 +1481,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
             }
           >
             <Row gutter={[16, 16]}>
-              <Col xs={12} md={6}>
+              <Col xs={12} md={6} lg={4}>
                 <Statistic
                   title="Task success"
                   value={(Number(selected.mean_success) || 0) * 100}
@@ -1188,7 +1490,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                   valueStyle={{ color: '#16a34a' }}
                 />
               </Col>
-              <Col xs={12} md={6}>
+              <Col xs={12} md={6} lg={5}>
                 <Statistic
                   title="Delayed recall"
                   value={
@@ -1205,7 +1507,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                   }
                 />
               </Col>
-              <Col xs={12} md={6}>
+              <Col xs={12} md={6} lg={5}>
                 <Statistic
                   title="Robustness"
                   value={(Number(selected.mean_robustness) || 0) * 100}
@@ -1213,16 +1515,28 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                   suffix="%"
                 />
               </Col>
-              <Col xs={12} md={6}>
+              <Col xs={12} md={6} lg={5}>
                 <Statistic title="Token use (mean)" value={selected.mean_cost} formatter={num} />
+              </Col>
+              <Col xs={12} md={6} lg={5}>
+                <Statistic
+                  title="CNS"
+                  value={fmtCns(selected.mean_cost_normalized_success)}
+                />
               </Col>
             </Row>
           </Card>
-          <Card>
+          <Card className="mb">
             <TokenStepChart
               curves={tokenCurves}
               filterArch={selected.architecture}
               loading={curvesLoading}
+            />
+          </Card>
+          <Card>
+            <QualityCostParetoChart
+              byArchitecture={recordedArchRows}
+              filterArch={selected.architecture}
             />
           </Card>
         </>

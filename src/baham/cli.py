@@ -400,6 +400,7 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(json.dumps(result.__dict__, indent=2))
         print(f"Wrote BA-HAM RL policy to {result.checkpoint}")
+        print(f"Wrote RL training manifest to {result.manifest}")
 
 
 if __name__ == "__main__":

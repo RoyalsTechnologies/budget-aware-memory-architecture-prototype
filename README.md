@@ -8,21 +8,55 @@ The thesis topic remains broad. The implemented artifact is named **BA-HAM**: Bu
 
 - Five memory tiers: working, episodic, semantic, plan-cache, compressed archive.
 - Budget controller using quality/relevance/safety minus cost/latency/risk utility.
+- Optional learned BA-HAM RL controller trained from utility-teacher labels and logged agent trajectories.
 - Benchmark architectures: HiAgent-style hierarchical working memory, Agentic Plan Caching-style procedural memory, and BA-HAM.
 - Three budget regimes: strict, balanced, generous.
 - Synthetic long-horizon tasks with clean/noisy/stale/poisoned stress conditions.
-- JSONL logs and CSV/JSON summary outputs.
-- Fully local deterministic simulation; no API keys required.
+- JSONL logs, CSV/JSON summaries, per-step token curves, and RL training manifests.
+- Deterministic simulation and unit tests run locally; real coding/forex agents require an LLM backend.
 
 ## Quick start
 
 ```bash
 cd /Users/macintosh/development/budget-aware-memory-architectures-prototype
-PYTHONPATH=src python3 -m baham.cli run --out outputs/demo
-PYTHONPATH=src python3 -m baham.cli run --ablations --out outputs/demo_ablations
-PYTHONPATH=src python3 -m baham.cli inspect outputs/demo/summary.csv
+PYTHONPATH=src python3 -m baham.cli --help
+PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
+PYTHONPATH=src python3 -m baham.cli train-rl --out outputs/rl/baham_policy.json
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
+
+`train-rl` imitates the BA-HAM utility controller, then fine-tunes the same
+discrete memory-action policy with REINFORCE. If `outputs/rl/trajectories/`
+contains logged real-agent retrieve episodes, the command auto-loads them for
+convenience and records that fact explicitly in a sidecar manifest next to the
+checkpoint, e.g. `outputs/rl/baham_policy.manifest.json`.
+
+## RL controller training and provenance
+
+BA-HAM's learned controller is trained from two evidence sources:
+
+1. **Utility teacher labels** — the interpretable BA-HAM utility controller
+   (`infer_expert_action`) provides expert actions over the same discrete action
+   space used by the learned policy.
+2. **Agent trajectory logs** — real coding/forex agent runs can log retrieve
+   decisions under `outputs/rl/trajectories/`; those logs provide imitation
+   examples and replayed policy actions for REINFORCE.
+
+For reproducibility, every `train-rl` run now writes a sidecar manifest:
+
+```bash
+PYTHONPATH=src python3 -m baham.cli train-rl --out outputs/rl/baham_policy.json
+cat outputs/rl/baham_policy.manifest.json
+```
+
+The manifest records whether logged trajectories were used, whether they were
+auto-discovered or explicitly passed with `--trajectories`, the trajectory path,
+logged episode/run IDs, logged step count, synthetic task count, seed, budget
+regime, and training epochs. This is important: publication/defense results
+should cite the manifest and should not compare checkpoints trained with
+different hidden local trajectory sets. Use `--trajectories <path>` for an
+explicit logged dataset, or point it at an empty/nonexistent directory when you
+want a synthetic-only run.
 
 ## Research use
 
@@ -86,20 +120,17 @@ Publication-oriented contribution claims and next-step evaluation improvements a
 
 Current status: promising pilot evidence. Before submission, strengthen the work with tokenizer-aware cost estimation, repeated seeded task variants, stronger archive/plan-cache stress tests, confidence intervals, and publication-ready Pareto analyses.
 
-Seeded thesis-analysis runs now available:
+Current benchmark focus: HiAgent primary and Agentic Plan Caching secondary.
+Run the current long-horizon coding evaluation with:
 
 ```bash
-PYTHONPATH=src python3 -m baham.cli run --seeds 2 --out outputs/publication_long_seeded
-PYTHONPATH=src python3 -m baham.cli run --ablations --seeds 2 --out outputs/publication_ablations_seeded
+PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
+PYTHONPATH=src python3 -m baham.cli inspect outputs/coding_eval/summary.csv
 ```
 
-These runs produce `methods_manifest.json`, `statistical_summary.csv`, `paired_effects.csv`, `pareto_frontier.csv`, and `publication_analysis.json`.
-
-Current benchmark focus: HiAgent primary and Agentic Plan Caching secondary. Hybrid retrieval and auxiliary MAGMA-style publication runs:
-
-```bash
-PYTHONPATH=src python3 -m baham.cli run --seeds 2 --out outputs/publication_hybrid_long_seeded
-PYTHONPATH=src python3 -m baham.cli run --ablations --seeds 2 --out outputs/publication_hybrid_ablations_seeded
-```
-
-These thesis benchmark runs include only `hiagent`, `agentic_plan_caching`, and `baham`. The `hiagent` baseline is the primary deterministic proxy for hierarchical working-memory management in long-horizon agent tasks. The `agentic_plan_caching` baseline is the secondary deterministic proxy for test-time procedural memory that reuses successful plans.
+The thesis benchmark architecture set includes `hiagent`,
+`agentic_plan_caching`, and `baham` by default. The `hiagent` baseline is the
+primary deterministic proxy for hierarchical working-memory management in
+long-horizon agent tasks. The `agentic_plan_caching` baseline is the secondary
+deterministic proxy for test-time procedural memory that reuses successful
+plans.

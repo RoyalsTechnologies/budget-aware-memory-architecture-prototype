@@ -238,9 +238,7 @@ def reinforce_batch_from_episodes(
     trajs: list[list[tuple[list[float], int, list[bool]]]] = []
     returns: list[list[float]] = []
     for ep in episodes:
-        traj = [
-            (step.state, step.policy_index, step.mask) for step in ep.steps
-        ]
+        traj = [(step.state, step.policy_index, step.mask) for step in ep.steps]
         if not traj:
             continue
         trajs.append(traj)

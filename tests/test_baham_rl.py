@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -132,8 +133,13 @@ class TrainSmokeTest(unittest.TestCase):
                 rl_epochs=2,
                 episodes_per_epoch=2,
                 seed=0,
+                # Keep the smoke test independent from ambient local agent logs.
+                trajectories=Path(d) / "no_logged_trajectories",
             )
             self.assertTrue(out.is_file())
+            self.assertTrue(Path(result.manifest).is_file())
+            self.assertFalse(result.auto_loaded_trajectories)
+            self.assertEqual(result.source, "synthetic")
             self.assertGreater(result.episodes, 0)
             loaded = LinearSoftmaxPolicy.load(out)
             self.assertEqual(loaded.n_actions, N_ACTIONS)
@@ -322,6 +328,13 @@ class TrajectoryPipelineTest(unittest.TestCase):
             self.assertTrue(policy_out.is_file())
             self.assertEqual(result.logged_episodes, 1)
             self.assertIn("logged", result.source)
+            manifest = json.loads(Path(result.manifest).read_text(encoding="utf-8"))
+            provenance = manifest["data_provenance"]
+            self.assertTrue(provenance["uses_utility_teacher"])
+            self.assertTrue(provenance["uses_logged_agent_trajectories"])
+            self.assertEqual(provenance["trajectory_source"], "explicit")
+            self.assertEqual(provenance["logged_episodes"], 1)
+            self.assertIn("unit_traj", provenance["logged_run_ids"])
 
     def test_real_agent_retrieve_step_ids_match_loop(self):
         """Retrieve-before-write must still log the current loop step, not the prior write."""

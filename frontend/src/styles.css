@@ -55,3 +55,10 @@ body { margin: 0; background: #f3f6fb; }
 }
 .tokenChartName { color: #cbd5e1; }
 .tokenChartValue { color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+.paretoChartWrap {
+  margin-top: 4px;
+}
+.paretoChartWrap .recharts-scatter-symbol {
+  cursor: default;
+}
