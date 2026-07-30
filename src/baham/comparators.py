@@ -49,8 +49,7 @@ def summarize_hiagent_subgoal(subgoal: str, pairs: list[MemoryItem]) -> str:
     if unique_facts:
         return (
             f"HiAgent summarized subgoal observation for {subgoal}: "
-            f"actions={action_text}; evidence="
-            + "; ".join(unique_facts[-8:])
+            f"actions={action_text}; evidence=" + "; ".join(unique_facts[-8:])
         )
     return (
         f"HiAgent summarized subgoal observation for {subgoal}: "
@@ -97,5 +96,9 @@ def build_apc_template_from_trace(
         [task.description, task.task_type, task.horizon, *template_steps]
     )
     keywords = extract_keywords(keyword_source, limit=12)
-    reuse_conditions = [task.task_type, task.horizon, generalize_apc_text(task.description)]
+    reuse_conditions = [
+        task.task_type,
+        task.horizon,
+        generalize_apc_text(task.description),
+    ]
     return template, keywords, template_steps, reuse_conditions

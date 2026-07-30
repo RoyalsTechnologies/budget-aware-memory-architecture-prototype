@@ -37,6 +37,16 @@ import {
   CheckCircleOutlined,
   HistoryOutlined,
 } from '@ant-design/icons';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import 'antd/dist/reset.css';
 import './styles.css';
 
@@ -44,21 +54,35 @@ const { Header, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
 const API_BASE = import.meta.env.VITE_API_BASE || '';
 
-async function fetchJson(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, options);
-  if (!res.ok) {
-    const text = await res.text();
+async function fetchJson(path, options = {}, { retries = 1 } = {}) {
+  const url = `${API_BASE}${path}`;
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      const err = JSON.parse(text);
-      throw new Error(err.detail || text);
-    } catch (parseError) {
-      if (parseError instanceof Error && parseError.message !== text) {
-        throw parseError;
+      const res = await fetch(url, options);
+      if (!res.ok) {
+        const text = await res.text();
+        try {
+          const err = JSON.parse(text);
+          throw new Error(err.detail || text || `HTTP ${res.status}`);
+        } catch (parseError) {
+          if (parseError instanceof Error && parseError.message !== text) {
+            throw parseError;
+          }
+          throw new Error(text || `HTTP ${res.status}`);
+        }
       }
-      throw new Error(text);
+      return await res.json();
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      // Brief retry for transient "Failed to fetch" during API restarts.
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        continue;
+      }
     }
   }
-  return res.json();
+  throw lastError || new Error('Failed to fetch');
 }
 
 function pct(value) {
@@ -101,7 +125,7 @@ function AgentPlayground({ onRecorded }) {
     { label: 'Check account summary', value: 'Check the forex account summary and report balance, currency, and open trade count.' },
     { label: 'Get current EUR/USD & GBP/USD prices', value: 'Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.' },
     { label: 'Review open positions & trade risk', value: 'Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).' },
-    { label: 'Analyze a pair with RSI(14) & place a trade', value: 'Analyze the EUR_USD pair: check the account, get current prices, compute the 14-period RSI, decide buy or sell from the RSI signal, place a market order of 1000 units in that direction, then verify the open trade and report the RSI, decision, and order result.', allowOrders: true, maxUnits: 1000 },
+    { label: 'Analyze a pair with RSI(14) & place a trade', value: 'Analyze the EUR_USD pair: check the account, get current prices, compute the 14-period RSI, decide buy or sell from the RSI signal, place a small market order within the max-units limit in that direction, then finish with the RSI, decision, and order result.', allowOrders: true, maxUnits: 1000 },
   ];
 
   const handleExampleSelect = (ex) => {
@@ -223,8 +247,7 @@ function AgentPlayground({ onRecorded }) {
               <Form.Item label="Memory Architecture" name="architecture">
                 <Select
                   options={[
-                    { value: 'baham', label: 'BA-HAM (learned controller + utility fallback)' },
-                    { value: 'baham_utility', label: 'BA-HAM Utility Twin (interpretable ablation)' },
+                    { value: 'baham', label: 'BA-HAM (learned controller)' },
                     { value: 'hiagent', label: 'HiAgent (Subgoal-Centered Working)' },
                     { value: 'agentic_plan_caching', label: 'Agentic Plan Caching (APC)' },
                   ]}
@@ -326,8 +349,7 @@ function AgentPlayground({ onRecorded }) {
                 <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 12 }}>
                   Every run is automatically saved on the Results tab as{' '}
                   <Text code>playground_&#123;agent&#125;_&#123;name&#125;__&#123;architecture&#125;</Text>
-                  . Use the same experiment name for the same agent to compare
-                  architectures (BA-HAM, HiAgent, APC).
+                  . Compare BA-HAM, HiAgent, and APC under the same experiment name.
                 </Paragraph>
                 <Form.Item
                   name="experiment"
@@ -567,21 +589,232 @@ const EVIDENCE_SOURCES = [
   },
 ];
 
-// Same three memory architectures as the Experiment tab; labels match the
-// dashboard aggregate names returned by /api/experiment-group/{base}.
-const BENCHMARK_ARCHITECTURES = [
-  { value: 'BA-HAM', label: 'BA-HAM (learned + fallback)' },
-  { value: 'BA-HAM Utility Twin', label: 'BA-HAM Utility Twin (ablation)' },
+// Labels match /api/experiment-group aggregates.
+const DEMO_ARCHITECTURES = [
+  { value: 'BA-HAM', label: 'BA-HAM (learned controller)' },
   { value: 'HiAgent', label: 'HiAgent (Subgoal-Centered Working)' },
   { value: 'Agentic Plan Caching', label: 'Agentic Plan Caching (APC)' },
 ];
 
 const ARCHITECTURE_KEY_TO_LABEL = {
   baham: 'BA-HAM',
-  baham_utility: 'BA-HAM Utility Twin',
   hiagent: 'HiAgent',
   agentic_plan_caching: 'Agentic Plan Caching',
 };
+
+const ARCH_LINE_COLORS = {
+  'BA-HAM': '#0f766e',
+  HiAgent: '#b45309',
+  'Agentic Plan Caching': '#334155',
+};
+
+function buildTokenChartRows(curves) {
+  const maxStep = Math.max(0, ...curves.map((c) => (c.points || []).length));
+  const rows = [];
+  for (let step = 1; step <= maxStep; step += 1) {
+    const row = { step };
+    for (const curve of curves) {
+      const point = (curve.points || []).find((p) => p.step === step);
+      if (point) {
+        row[curve.architecture] = point.cumulative;
+        row[`${curve.architecture}__step`] = point.tokens;
+      }
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function TokenStepTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="tokenChartTooltip">
+      <div className="tokenChartTooltipTitle">Step {label}</div>
+      {payload.map((entry) => {
+        const stepKey = `${entry.dataKey}__step`;
+        const stepTokens = entry.payload?.[stepKey];
+        return (
+          <div key={entry.dataKey} className="tokenChartTooltipRow">
+            <span className="tokenChartSwatch" style={{ background: entry.color }} />
+            <span className="tokenChartName">{entry.dataKey}</span>
+            <span className="tokenChartValue">
+              {num(entry.value)} cum.
+              {stepTokens != null ? ` · ${num(stepTokens)} this step` : ''}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function costsToCurve(architecture, seriesList) {
+  const maxLen = Math.max(0, ...seriesList.map((s) => s.length));
+  const points = [];
+  for (let idx = 0; idx < maxLen; idx += 1) {
+    const stepVals = seriesList.filter((s) => s.length > idx).map((s) => s[idx]);
+    const cumVals = seriesList
+      .filter((s) => s.length > idx)
+      .map((s) => s.slice(0, idx + 1).reduce((a, b) => a + b, 0));
+    if (!stepVals.length) continue;
+    points.push({
+      step: idx + 1,
+      tokens: Math.round((stepVals.reduce((a, b) => a + b, 0) / stepVals.length) * 10) / 10,
+      cumulative:
+        Math.round((cumVals.reduce((a, b) => a + b, 0) / cumVals.length) * 10) / 10,
+    });
+  }
+  return { architecture, runs: seriesList.length, points };
+}
+
+/** Build chart curves from experiment rows + persisted agent-run logs (API fallback). */
+async function buildCurvesFromAgentRuns(experimentData) {
+  const rows = experimentData?.rows || [];
+  const agentType = experimentData?.agent_type;
+  if (!rows.length || !agentType) return [];
+
+  const summaries = await fetchJson(`/api/agent-runs?agent_type=${encodeURIComponent(agentType)}`);
+  const byArch = {};
+  const order = ['BA-HAM', 'HiAgent', 'Agentic Plan Caching'];
+
+  await Promise.all(
+    rows.map(async (row) => {
+      const label = row.architecture;
+      const archKey = row.architecture_key || label;
+      const tokenCost = Number(row.token_cost) || 0;
+      const steps = Number(row.horizon_steps) || 0;
+      const match = (summaries || []).find((s) => {
+        const sArch = s.architecture;
+        const sameArch =
+          sArch === archKey ||
+          ARCHITECTURE_KEY_TO_LABEL[sArch] === label ||
+          sArch === label;
+        if (!sameArch) return false;
+        if (Number(s.token_cost) !== tokenCost) return false;
+        if (steps && Number(s.steps) !== steps) return false;
+        return true;
+      });
+      if (!match?.id) return;
+      try {
+        const detail = await fetchJson(`/api/agent-run/${encodeURIComponent(match.id)}`);
+        const costs = (detail.logs || []).map((l) => Math.max(0, Number(l.token_cost) || 0));
+        if (!costs.length) return;
+        if (!byArch[label]) byArch[label] = [];
+        byArch[label].push(costs);
+      } catch {
+        /* ignore missing run files */
+      }
+    })
+  );
+
+  return order
+    .filter((label) => byArch[label]?.length)
+    .map((label) => costsToCurve(label, byArch[label]));
+}
+
+function TokenStepChart({ curves, filterArch, loading }) {
+  const visible = useMemo(() => {
+    const list = curves || [];
+    if (!filterArch || filterArch === 'all') return list;
+    return list.filter((c) => c.architecture === filterArch);
+  }, [curves, filterArch]);
+
+  const data = useMemo(() => buildTokenChartRows(visible), [visible]);
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: 32 }}>
+        <Spin tip="Loading per-step token series…" />
+      </div>
+    );
+  }
+
+  if (!visible.length || !data.length) {
+    return (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description="No per-step token series for this experiment yet. New runs record step costs automatically."
+      />
+    );
+  }
+
+  return (
+    <div className="tokenChartWrap">
+      <div className="tokenChartHeader">
+        <div>
+          <Text strong>Token use by step</Text>
+          <Paragraph type="secondary" className="tokenChartBlurb">
+            Cumulative tokens through the agent loop. Lower, flatter curves mean a thriftier
+            architecture on the same task.
+          </Paragraph>
+        </div>
+        <Space size={[8, 4]} wrap>
+          {visible.map((c) => (
+            <Tag
+              key={c.architecture}
+              color={ARCH_LINE_COLORS[c.architecture] ? undefined : 'default'}
+              style={{
+                borderColor: ARCH_LINE_COLORS[c.architecture],
+                color: ARCH_LINE_COLORS[c.architecture],
+                background: 'transparent',
+              }}
+            >
+              {c.architecture}
+              {c.runs > 1 ? ` · mean of ${c.runs}` : ''}
+            </Tag>
+          ))}
+        </Space>
+      </div>
+      <ResponsiveContainer width="100%" height={320}>
+        <LineChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 8 }}>
+          <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" vertical={false} />
+          <XAxis
+            dataKey="step"
+            tickLine={false}
+            axisLine={{ stroke: '#cbd5e1' }}
+            tick={{ fill: '#64748b', fontSize: 12 }}
+            label={{ value: 'Step', position: 'insideBottom', offset: -2, fill: '#94a3b8', fontSize: 12 }}
+          />
+          <YAxis
+            tickLine={false}
+            axisLine={{ stroke: '#cbd5e1' }}
+            tick={{ fill: '#64748b', fontSize: 12 }}
+            width={56}
+            tickFormatter={(v) => num(v)}
+            label={{
+              value: 'Cumulative tokens',
+              angle: -90,
+              position: 'insideLeft',
+              offset: 10,
+              fill: '#94a3b8',
+              fontSize: 12,
+            }}
+          />
+          <Tooltip content={<TokenStepTooltip />} />
+          <Legend
+            verticalAlign="top"
+            align="right"
+            iconType="circle"
+            wrapperStyle={{ paddingBottom: 8, fontSize: 12 }}
+          />
+          {visible.map((curve) => (
+            <Line
+              key={curve.architecture}
+              type="monotone"
+              dataKey={curve.architecture}
+              name={curve.architecture}
+              stroke={ARCH_LINE_COLORS[curve.architecture] || '#64748b'}
+              strokeWidth={2.5}
+              dot={{ r: 3.5, strokeWidth: 1.5, fill: '#fff' }}
+              activeDot={{ r: 5 }}
+              connectNulls
+            />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
 
 // Results page: concise per-agent, per-architecture summary. Pick an agent and
 // an architecture, then read the four headline metrics (task success, delayed
@@ -611,8 +844,11 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
   const loadGroups = React.useCallback(() => {
     setLoading(true);
     fetchJson('/api/experiment-groups')
-      .then(setGroups)
-      .catch((e) => setError(e.message))
+      .then((groups) => {
+        setGroups(groups);
+        setError(null);
+      })
+      .catch((e) => setError(e.message || 'Failed to fetch'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -647,7 +883,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
     if (
       archLabel &&
       archLabel !== appliedArchHint.current &&
-      BENCHMARK_ARCHITECTURES.some((a) => a.value === archLabel)
+      DEMO_ARCHITECTURES.some((a) => a.value === archLabel)
     ) {
       appliedArchHint.current = archLabel;
       setArch(archLabel);
@@ -662,16 +898,59 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
     setBase(agentGroups[0]?.base || null);
   }, [agentGroups, base, baseHint]);
 
+  const [tokenCurves, setTokenCurves] = useState([]);
+  const [curvesLoading, setCurvesLoading] = useState(false);
+
   // Load the aggregated results; refetch after each new recording too.
   useEffect(() => {
     if (!base) {
       setData(null);
+      setTokenCurves([]);
       return;
     }
+    let cancelled = false;
     fetchJson(`/api/experiment-group/${base}`)
-      .then(setData)
-      .catch((e) => setError(e.message));
+      .then((payload) => {
+        if (cancelled) return;
+        setData(payload);
+        setError(null);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message || 'Failed to fetch');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [base, refreshToken]);
+
+  // Prefer API curves; if the dashboard image is older, rebuild from agent-run logs.
+  useEffect(() => {
+    if (!data) {
+      setTokenCurves([]);
+      return;
+    }
+    const fromApi = data.token_step_curves || [];
+    if (fromApi.length) {
+      setTokenCurves(fromApi);
+      setCurvesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setCurvesLoading(true);
+    buildCurvesFromAgentRuns(data)
+      .then((curves) => {
+        if (!cancelled) setTokenCurves(curves);
+      })
+      .catch(() => {
+        if (!cancelled) setTokenCurves([]);
+      })
+      .finally(() => {
+        if (!cancelled) setCurvesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
 
   const byArch = useMemo(() => data?.by_architecture || [], [data]);
   const byArchMap = useMemo(() => {
@@ -681,11 +960,9 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
   }, [byArch]);
   const recordedCount = useMemo(() => byArch.length, [byArch]);
 
-  // Always expose all three benchmark architectures; fill in recorded metrics
-  // where available so the selector and comparison table stay consistent.
   const comparisonRows = useMemo(
     () =>
-      BENCHMARK_ARCHITECTURES.map(({ value, label }) => {
+      DEMO_ARCHITECTURES.map(({ value, label }) => {
         const row = byArchMap[value];
         if (row) return { ...row, label, recorded: true };
         return {
@@ -721,7 +998,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
     [byArchMap, arch]
   );
   const selectedLabel = useMemo(
-    () => BENCHMARK_ARCHITECTURES.find((a) => a.value === arch)?.label || arch,
+    () => DEMO_ARCHITECTURES.find((a) => a.value === arch)?.label || arch,
     [arch]
   );
 
@@ -776,7 +1053,14 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
         <Alert
           type="error"
           message="Results error"
-          description={error}
+          description={
+            <Space direction="vertical" size={8}>
+              <span>{error}</span>
+              <Button size="small" onClick={loadGroups}>
+                Retry
+              </Button>
+            </Space>
+          }
           showIcon
           closable
           className="mb"
@@ -802,22 +1086,22 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
             placeholder="No experiments yet"
             options={agentGroups.map((g) => ({
               value: g.base,
-              label: `${g.agent_label || g.agent_type} · ${g.name || g.base} (${g.runs} arch · ${g.rows} runs)`,
+              label: `${g.agent_label || g.agent_type} · ${g.name || g.base} (${g.runs} arch · ${g.rows} rows)`,
             }))}
           />
           <Text type="secondary" strong>Architecture type:</Text>
           <Select
             size="small"
-            style={{ minWidth: 280 }}
+            style={{ minWidth: 300 }}
             value={arch}
             onChange={setArch}
             disabled={!base}
             options={[
               {
                 value: 'all',
-                label: `All architectures — comparison (${recordedCount}/${BENCHMARK_ARCHITECTURES.length} recorded)`,
+                label: `All architectures — comparison (${recordedCount}/${DEMO_ARCHITECTURES.length})`,
               },
-              ...BENCHMARK_ARCHITECTURES.map((a) => ({
+              ...DEMO_ARCHITECTURES.map((a) => ({
                 value: a.value,
                 label: byArchMap[a.value] ? a.label : `${a.label} (no runs yet)`,
               })),
@@ -845,83 +1129,103 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
           />
         </Card>
       ) : arch === 'all' ? (
-        <Card
-          title={
-            <Space>
-              <Text strong>Architecture comparison</Text>
-              {data?.summary?.task_count ? (
-                <Tag color="blue">{data.summary.task_count} task{data.summary.task_count === 1 ? '' : 's'}</Tag>
-              ) : null}
-            </Space>
-          }
-        >
-          <Table
-            rowKey="architecture"
-            dataSource={comparisonRows}
-            columns={columns}
-            size="small"
-            pagination={false}
-            onRow={(r) => ({
-              onClick: () => setArch(r.architecture),
-              style: { cursor: 'pointer' },
-            })}
-          />
-          {!anyMeasured && (
-            <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
-              Delayed recall shows “—” when no early-step facts could be inferred. Add recall
-              checks manually, or run a task that produces tool output before the final answer.
-            </Paragraph>
-          )}
-        </Card>
+        <>
+          <Card
+            className="mb"
+            title={
+              <Space>
+                <Text strong>Architecture comparison</Text>
+                {data?.summary?.task_count ? (
+                  <Tag color="blue">{data.summary.task_count} task{data.summary.task_count === 1 ? '' : 's'}</Tag>
+                ) : null}
+              </Space>
+            }
+          >
+            <Table
+              rowKey="architecture"
+              dataSource={comparisonRows}
+              columns={columns}
+              size="small"
+              pagination={false}
+              onRow={(r) => ({
+                onClick: () => setArch(r.architecture),
+                style: { cursor: 'pointer' },
+              })}
+            />
+            {!anyMeasured && (
+              <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
+                Delayed recall shows “—” when no early-step facts could be inferred. Add recall
+                checks manually, or run a task that produces tool output before the final answer.
+              </Paragraph>
+            )}
+          </Card>
+          <Card>
+            <TokenStepChart
+              curves={tokenCurves}
+              filterArch="all"
+              loading={curvesLoading}
+            />
+          </Card>
+        </>
       ) : selected ? (
-        <Card
-          title={
-            <Space>
-              <Text strong>{selectedLabel}</Text>
-              <Tag>{selected.runs} run{selected.runs === 1 ? '' : 's'}</Tag>
-            </Space>
-          }
-        >
-          <Row gutter={[16, 16]}>
-            <Col xs={12} md={6}>
-              <Statistic
-                title="Task success"
-                value={(Number(selected.mean_success) || 0) * 100}
-                precision={1}
-                suffix="%"
-                valueStyle={{ color: '#16a34a' }}
-              />
-            </Col>
-            <Col xs={12} md={6}>
-              <Statistic
-                title="Delayed recall"
-                value={
-                  measuredByArch[selected.architecture]
-                    ? (Number(selected.mean_delayed_recall_success) || 0) * 100
-                    : null
-                }
-                precision={1}
-                suffix={measuredByArch[selected.architecture] ? '%' : ''}
-                formatter={
-                  measuredByArch[selected.architecture]
-                    ? undefined
-                    : () => 'not measured'
-                }
-              />
-            </Col>
-            <Col xs={12} md={6}>
-              <Statistic
-                title="Robustness"
-                value={(Number(selected.mean_robustness) || 0) * 100}
-                precision={1}
-                suffix="%"
-              />
-            </Col>
-            <Col xs={12} md={6}>
-              <Statistic title="Token use (mean)" value={selected.mean_cost} formatter={num} />
-            </Col>
-          </Row>
-        </Card>
+        <>
+          <Card
+            className="mb"
+            title={
+              <Space>
+                <Text strong>{selectedLabel}</Text>
+                <Tag>{selected.runs} run{selected.runs === 1 ? '' : 's'}</Tag>
+              </Space>
+            }
+          >
+            <Row gutter={[16, 16]}>
+              <Col xs={12} md={6}>
+                <Statistic
+                  title="Task success"
+                  value={(Number(selected.mean_success) || 0) * 100}
+                  precision={1}
+                  suffix="%"
+                  valueStyle={{ color: '#16a34a' }}
+                />
+              </Col>
+              <Col xs={12} md={6}>
+                <Statistic
+                  title="Delayed recall"
+                  value={
+                    measuredByArch[selected.architecture]
+                      ? (Number(selected.mean_delayed_recall_success) || 0) * 100
+                      : null
+                  }
+                  precision={1}
+                  suffix={measuredByArch[selected.architecture] ? '%' : ''}
+                  formatter={
+                    measuredByArch[selected.architecture]
+                      ? undefined
+                      : () => 'not measured'
+                  }
+                />
+              </Col>
+              <Col xs={12} md={6}>
+                <Statistic
+                  title="Robustness"
+                  value={(Number(selected.mean_robustness) || 0) * 100}
+                  precision={1}
+                  suffix="%"
+                />
+              </Col>
+              <Col xs={12} md={6}>
+                <Statistic title="Token use (mean)" value={selected.mean_cost} formatter={num} />
+              </Col>
+            </Row>
+          </Card>
+          <Card>
+            <TokenStepChart
+              curves={tokenCurves}
+              filterArch={selected.architecture}
+              loading={curvesLoading}
+            />
+          </Card>
+        </>
       ) : (
         <Card title={selectedLabel}>
           <Empty

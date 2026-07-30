@@ -19,8 +19,8 @@ This is a **strong MS systems-and-evaluation thesis** when framed correctly:
 
 It is **not** a claim that you invented cognitive memory tiers, solved the trilemma absolutely, or introduced a new deep-RL algorithm. Those overclaims are what turn an A into a B.
 
-**Primary baselines:** HiAgent · APC · BA-HAM (`baham`)  
-**Ablations:** `baham_utility`, `baham_no_controller`, tier knockouts  
+**Primary baselines:** HiAgent · APC · BA-HAM (`baham`)
+**Ablations:** `baham_utility`, `baham_no_controller`, tier knockouts
 **External validity bridges:** long-horizon coding agent · forex agent
 
 ---
@@ -90,26 +90,26 @@ From `outputs/thesis_three_way_benchmark` (controlled protocol):
 
 ### Q5. What must you *not* claim?
 
-- Universal dominance over all memory systems  
-- Production proof from the simulator alone  
-- That APC is useless everywhere  
-- That token utility ≡ dollar billing  
-- That five tiers are a scientific invention  
+- Universal dominance over all memory systems
+- Production proof from the simulator alone
+- That APC is useless everywhere
+- That token utility ≡ dollar billing
+- That five tiers are a scientific invention
 
 ---
 
 ## 5. Recommended Defense Slide Order
 
-1. Problem: long-horizon cost, delayed recall, contamination  
-2. Gap: HiAgent budget-blind; APC recall-weak  
-3. RQs  
-4. BA-HAM tiers + dual controller + hard constraints  
-5. Protocol: budgets, metrics, HiAgent/APC  
-6. Results: Pareto table + 62.4% cost story (humble on ceilings)  
-7. Ablations: utility twin / no-controller / tiers  
-8. Agents: coding + forex as external validity  
-9. Limits + future work (held-out RL, public benchmarks)  
-10. Reproducibility demo  
+1. Problem: long-horizon cost, delayed recall, contamination
+2. Gap: HiAgent budget-blind; APC recall-weak
+3. RQs
+4. BA-HAM tiers + dual controller + hard constraints
+5. Protocol: budgets, metrics, HiAgent/APC
+6. Results: Pareto table + 62.4% cost story (humble on ceilings)
+7. Ablations: utility twin / no-controller / tiers
+8. Agents: coding + forex as external validity
+9. Limits + future work (held-out RL, public benchmarks)
+10. Reproducibility demo
 
 ---
 

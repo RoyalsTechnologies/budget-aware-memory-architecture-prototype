@@ -105,9 +105,7 @@ class FallbackControllerTest(unittest.TestCase):
         # With fallback, we should still recover early facts via utility packer
         # if the greedy route was empty.
         text = "\n".join(i.content for i in items)
-        self.assertTrue(
-            "early_fact_0" in text or ctrl.used_fallback or len(items) >= 0
-        )
+        self.assertTrue("early_fact_0" in text or ctrl.used_fallback or len(items) >= 0)
 
 
 class PolicyIOTest(unittest.TestCase):
@@ -236,9 +234,7 @@ class ExpertActionTest(unittest.TestCase):
 
         budget = get_budget(BudgetRegime.STRICT)
         task = make_delayed_recall_task(task_id="ex4", horizon=12, seed=6)
-        agent = SimulatedAgent(
-            Architecture.BAHAM_UTILITY, BudgetRegime.STRICT, budget
-        )
+        agent = SimulatedAgent(Architecture.BAHAM_UTILITY, BudgetRegime.STRICT, budget)
         for idx, step in enumerate(task.steps, 1):
             agent.write(task, idx, step.observation(), step.need)
         mixed = encode_action("mixed", 1, "noop")
@@ -271,6 +267,107 @@ class StateEncoderTest(unittest.TestCase):
             budget_regime=BudgetRegime.BALANCED,
         )
         self.assertEqual(len(feats), STATE_DIM)
+
+
+class TrajectoryPipelineTest(unittest.TestCase):
+    def test_log_and_train_from_trajectories(self):
+        import os
+        from unittest.mock import patch
+
+        from baham.rl.trajectories import load_episodes
+
+        budget = get_budget(BudgetRegime.BALANCED)
+        task = make_delayed_recall_task(task_id="traj", horizon=6, seed=11)
+        with tempfile.TemporaryDirectory() as d:
+            out_dir = Path(d) / "trajectories"
+            policy_out = Path(d) / "policy.json"
+            with patch.dict(os.environ, {"BAHAM_RL_LOG": "1"}):
+                agent = SimulatedAgent(
+                    Architecture.BAHAM_UTILITY,
+                    BudgetRegime.BALANCED,
+                    budget,
+                    prefer_rl=False,
+                )
+                agent.begin_trajectory(
+                    run_id="unit_traj",
+                    agent_type="coding",
+                    goal="unit test trajectory",
+                )
+                assert agent._trajectory is not None
+                agent._trajectory.out_dir = out_dir
+                for idx, step in enumerate(task.steps, 1):
+                    agent.write(task, idx, step.observation(), step.need)
+                    agent.retrieve(f"{task.description} {step.need}")
+                path = agent.finalize_trajectory(success=True, token_cost=500)
+                self.assertIsNotNone(path)
+                self.assertTrue(path.is_file())
+
+            episodes = load_episodes(out_dir)
+            self.assertEqual(len(episodes), 1)
+            self.assertGreaterEqual(len(episodes[0].steps), 1)
+            self.assertEqual(
+                episodes[0].steps[0].expert_index, episodes[0].steps[0].policy_index
+            )
+
+            result = train_baham_rl(
+                out=policy_out,
+                n_tasks=2,
+                imitate_epochs=2,
+                rl_epochs=1,
+                episodes_per_epoch=2,
+                seed=1,
+                trajectories=out_dir,
+                mix_synthetic=True,
+            )
+            self.assertTrue(policy_out.is_file())
+            self.assertEqual(result.logged_episodes, 1)
+            self.assertIn("logged", result.source)
+
+    def test_real_agent_retrieve_step_ids_match_loop(self):
+        """Retrieve-before-write must still log the current loop step, not the prior write."""
+        import os
+        from unittest.mock import patch
+
+        from baham.agents.base import RealMemoryAgent, ToolSpec
+
+        def ping(_args):
+            return "pong"
+
+        with tempfile.TemporaryDirectory() as d:
+            out_dir = Path(d) / "trajectories"
+            with patch.dict(os.environ, {"BAHAM_RL_LOG": "1"}):
+                with patch("baham.agents.base.call_chat") as chat:
+                    chat.side_effect = [
+                        {
+                            "content": '{"thought":"a","action":"ping","args":{},"final_answer":""}',
+                            "usage": {"total_tokens": 10},
+                            "latency_ms": 1,
+                        },
+                        {
+                            "content": '{"thought":"b","action":"finish","args":{},"final_answer":"done"}',
+                            "usage": {"total_tokens": 10},
+                            "latency_ms": 1,
+                        },
+                    ]
+                    agent = RealMemoryAgent(
+                        goal="ping then finish",
+                        tools={
+                            "ping": ToolSpec("ping", "ping", {}, ping),
+                        },
+                        architecture=Architecture.BAHAM,
+                        budget_regime=BudgetRegime.BALANCED,
+                        max_steps=5,
+                    )
+                    assert agent._sim._trajectory is not None
+                    agent._sim._trajectory.out_dir = out_dir
+                    result = agent.run("coding", orchestrator="legacy")
+            self.assertTrue(result.success)
+            from baham.rl.trajectories import load_episodes
+
+            episodes = load_episodes(out_dir)
+            self.assertEqual(len(episodes), 1)
+            steps = [s.step for s in episodes[0].steps]
+            self.assertEqual(steps, list(range(1, len(steps) + 1)))
 
 
 if __name__ == "__main__":

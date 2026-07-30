@@ -265,12 +265,22 @@ def infer_expert_action(
     has_index = any(
         i.metadata.get("kind") == "baham_fact_index" for i in store.semantic
     )
-    has_plan = store.best_plan_cache_hit(query) is not None
+    plan_hit = store.best_plan_cache_hit(query)
+    finished_plan = False
+    if plan_hit is not None:
+        template_steps = plan_hit[1].metadata.get("template_steps") or []
+        finished_plan = "finish" in {str(step).lower() for step in template_steps}
     if recall and has_index:
         route = "fact_index"
         # Strict: index-only. Balanced/generous: allow one source expand.
-        k = 1 if budget.max_context_tokens <= 75 else min(2, budget.max_retrievals_per_step)
-    elif has_plan and not recall:
+        k = (
+            1
+            if budget.max_context_tokens <= 75
+            else min(2, budget.max_retrievals_per_step)
+        )
+    elif finished_plan and not recall:
+        # Only recommend finished templates (cross-episode reuse). Incomplete
+        # same-run plans are chat-redundant and inflate live-agent tokens.
         route = "plan_cache"
         k = 1
     else:

@@ -45,17 +45,23 @@ class LinearSoftmaxPolicy:
         bias = [0.0] * N_ACTIONS
         return cls(weights=weights, bias=bias)
 
-    def logits(self, state: Sequence[float], mask: Sequence[bool] | None = None) -> list[float]:
+    def logits(
+        self, state: Sequence[float], mask: Sequence[bool] | None = None
+    ) -> list[float]:
         if len(state) != self.state_dim:
             raise ValueError(f"Expected state dim {self.state_dim}, got {len(state)}")
-        out = [_dot(self.weights[i], state) + self.bias[i] for i in range(self.n_actions)]
+        out = [
+            _dot(self.weights[i], state) + self.bias[i] for i in range(self.n_actions)
+        ]
         if mask is not None:
             for i, ok in enumerate(mask):
                 if not ok:
                     out[i] = -1e9
         return out
 
-    def probs(self, state: Sequence[float], mask: Sequence[bool] | None = None) -> list[float]:
+    def probs(
+        self, state: Sequence[float], mask: Sequence[bool] | None = None
+    ) -> list[float]:
         return _softmax(self.logits(state, mask))
 
     def sample(

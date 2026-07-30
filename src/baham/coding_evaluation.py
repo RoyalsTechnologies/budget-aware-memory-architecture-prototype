@@ -46,6 +46,25 @@ class CodingEvalRow:
     tests_passed: bool | None
     horizon_utilization: float
     delayed_recall_measured: int = 1
+    # Per-step LLM token costs (not cumulative); used by the Results chart.
+    step_token_costs: list[int] | None = None
+
+
+def step_token_costs_from_logs(logs: list[Any]) -> list[int]:
+    """Extract per-step token costs from agent step logs."""
+    costs: list[int] = []
+    for log in logs:
+        if hasattr(log, "token_cost"):
+            value = log.token_cost
+        elif isinstance(log, dict):
+            value = log.get("token_cost", 0)
+        else:
+            value = 0
+        try:
+            costs.append(max(0, int(value or 0)))
+        except (TypeError, ValueError):
+            costs.append(0)
+    return costs
 
 
 def result_to_eval_row(
@@ -74,6 +93,7 @@ def result_to_eval_row(
     measured = delayed_recall_success is not None
     dr = round(delayed_recall_success, 4) if measured else 0.0
     robustness = round(success_value * dr, 4) if measured else round(success_value, 4)
+    step_costs = step_token_costs_from_logs(result.logs)
     return CodingEvalRow(
         task_id=task_id,
         architecture=architecture,
@@ -100,6 +120,7 @@ def result_to_eval_row(
         tests_passed=getattr(result, "tests_passed", None),
         horizon_utilization=horizon_utilization,
         delayed_recall_measured=1 if measured else 0,
+        step_token_costs=step_costs or None,
     )
 
 
@@ -134,9 +155,7 @@ def _early_recall_score(
     if not early_checks:
         return 1.0
     haystack = f"{final_answer}\n{workspace_text}".lower()
-    passed = sum(
-        1 for check in early_checks if _recall_check_matches(check, haystack)
-    )
+    passed = sum(1 for check in early_checks if _recall_check_matches(check, haystack))
     return passed / len(early_checks)
 
 
@@ -190,9 +209,9 @@ def infer_early_recall_checks(logs: list[Any], goal: str = "") -> list[str]:
     )
     # Pure account-summary goals: only facts from account_summary.
     if account_goal and not market_goal:
-        early = [
-            log for log in tool_logs if _log_action(log) == "account_summary"
-        ][:1] or tool_logs[:1]
+        early = [log for log in tool_logs if _log_action(log) == "account_summary"][
+            :1
+        ] or tool_logs[:1]
     else:
         early_count = max(1, min(len(tool_logs), max(2, len(tool_logs) // 2)))
         early = tool_logs[:early_count]

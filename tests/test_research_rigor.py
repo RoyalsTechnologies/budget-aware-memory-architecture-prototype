@@ -10,7 +10,7 @@ from baham.memory_controller import (
     MEMORY_CONTROL_LAYER,
     MemoryController,
 )
-from baham.models import Architecture, BudgetRegime, Task, TaskStep
+from baham.models import Architecture, BudgetRegime, Task, TaskStep, Tier
 from baham.agent import SimulatedAgent
 
 
@@ -467,6 +467,13 @@ class AgentRunEndpointTest(unittest.TestCase):
                 self.assertEqual(merged["name"], "unit_exp")
                 self.assertEqual(merged["summary"]["row_count"], 2)
                 self.assertEqual(len(merged["by_architecture"]), 2)
+                # Per-step token curves power the Results page line chart.
+                self.assertIn("token_step_curves", merged)
+                self.assertTrue(merged["token_step_curves"])
+                for curve in merged["token_step_curves"]:
+                    self.assertTrue(curve["points"])
+                    self.assertEqual(curve["points"][0]["step"], 1)
+                    self.assertIn("cumulative", curve["points"][0])
 
                 # Group reset deletes every per-architecture run in the group.
                 reset = client.delete(
@@ -727,6 +734,55 @@ class BahamControllerPlanIndexTest(unittest.TestCase):
         tokens = sum(item.token_cost for item in retrieved)
         self.assertLessEqual(tokens, budget.max_context_tokens)
 
+    def test_mid_run_incomplete_plan_stays_silent(self):
+        """Incomplete same-run plan templates must not inflate live-agent tokens."""
+        budget = get_budget(BudgetRegime.BALANCED)
+        agent = SimulatedAgent(
+            Architecture.BAHAM_UTILITY, BudgetRegime.BALANCED, budget
+        )
+        goal = (
+            "Analyze the EUR_USD pair: check the account, get current prices, "
+            "check RSI-14, place a small market order, then list open trades."
+        )
+        task = Task(
+            id="live_forex",
+            task_type="real_agent",
+            horizon="long",
+            stress="clean",
+            description=goal,
+            steps=[TaskStep(f"agent step {i}", []) for i in range(1, 7)],
+            final_required=[],
+        )
+        workflow = [
+            (
+                "account_summary",
+                'Tool account_summary args={} result={"account":{"balance":"99999.85","currency":"USD"},"prices":[{"instrument":"EUR_USD"}]}',
+            ),
+            (
+                "get_prices",
+                'Tool get_prices args={} result={"prices":[{"instrument":"EUR_USD","bid":1.14}]}',
+            ),
+            (
+                "get_rsi",
+                'Tool get_rsi args={} result={"instrument":"EUR_USD","rsi":69.1}',
+            ),
+        ]
+        pack_tokens = 0
+        for idx, (plan, obs) in enumerate(workflow, start=1):
+            items = agent.retrieve(f"{goal} step {idx}")
+            pack_tokens += sum(item.token_cost for item in items)
+            agent.write(task, idx, obs, plan)
+        # After three tools the incomplete plan exists, but mid-run retrieve
+        # should stay empty (chat already has the tool transcript).
+        mid = agent.retrieve(f"{goal} step 4")
+        self.assertEqual(mid, [])
+        self.assertEqual(pack_tokens, 0)
+        index_facts = []
+        for item in agent.memory.semantic:
+            if item.metadata.get("kind") == "baham_fact_index":
+                index_facts = item.metadata.get("facts") or []
+        self.assertTrue(any("99999.85" in str(f) for f in index_facts), index_facts)
+
     def test_compact_index_prefers_early_facts(self):
         budget = get_budget(BudgetRegime.STRICT)
         agent = SimulatedAgent(Architecture.BAHAM, BudgetRegime.STRICT, budget)
@@ -774,6 +830,59 @@ class BahamArchiveRecallTest(unittest.TestCase):
         compressed = "Compressed archive facts: " + ", ".join(facts)
         self.assertEqual(extract_observed_evidence(compressed), facts)
 
+    def test_extract_observed_evidence_parses_live_mt5_json(self):
+        from baham.memory import extract_observed_evidence
+
+        payload = (
+            '{"broker":"mt5","account":{"balance":"99999.85","currency":"USD",'
+            '"openTradeCount":2},"prices":[{"instrument":"EUR_USD","bid":1.14}]}'
+        )
+        wrapped = f"Tool account_summary args={{}} result={payload}"
+        facts = extract_observed_evidence(wrapped)
+        self.assertTrue(any("99999.85" in f for f in facts), facts)
+        self.assertTrue(any("USD" in f for f in facts), facts)
+        self.assertIn("EUR_USD", facts)
+        # Must stay compact — not pretty-print brace lines or full JSON blobs.
+        self.assertTrue(all(len(f) < 80 for f in facts), facts)
+        self.assertEqual(extract_observed_evidence(payload), facts)
+
+    def test_fact_index_skips_ephemeral_order_fields(self):
+        from baham.memory import MemoryStore, _is_ephemeral_broker_fact
+        from baham.models import Architecture
+
+        self.assertTrue(_is_ephemeral_broker_fact("order=0"))
+        self.assertTrue(_is_ephemeral_broker_fact("retcode=10009"))
+        self.assertFalse(_is_ephemeral_broker_fact("balance=100000.54"))
+
+        store = MemoryStore(architecture=Architecture.BAHAM, run_id="idx")
+        store.add(
+            Tier.EPISODIC,
+            'Tool place_market_order args={} result={"retcode":10009,"deal":1}',
+            "t",
+            2,
+            metadata={
+                "facts": [
+                    "retcode=10009",
+                    "deal=1",
+                    "order=0",
+                    "balance=100000.54",
+                    "EUR_USD",
+                ]
+            },
+        )
+        store.update_baham_fact_index("t", 2, "Analyze EUR_USD")
+        idx = [
+            item
+            for item in store.semantic
+            if item.metadata.get("kind") == "baham_fact_index"
+        ]
+        self.assertTrue(idx)
+        content = idx[0].content
+        self.assertIn("100000.54", content)
+        self.assertIn("EUR_USD", content)
+        self.assertNotIn("retcode=", content)
+        self.assertNotIn("order=0", content)
+
     def test_low_value_filter_uses_token_boundaries(self):
         from baham.memory import _is_low_value_fact
 
@@ -809,9 +918,7 @@ class BahamArchiveRecallTest(unittest.TestCase):
         )
         # Utility twin: isolate hard archive/index guarantees from any local
         # RL checkpoint that may prefer a lean non-expanding pack.
-        agent = SimulatedAgent(
-            Architecture.BAHAM_UTILITY, BudgetRegime.STRICT, budget
-        )
+        agent = SimulatedAgent(Architecture.BAHAM_UTILITY, BudgetRegime.STRICT, budget)
         for idx, step in enumerate(task.steps, 1):
             agent.write(task, idx, step.observation(), step.need)
 

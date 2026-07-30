@@ -11,35 +11,43 @@ from ..models import Architecture, BudgetRegime
 from .base import AgentRunResult, RealMemoryAgent, ToolSpec
 
 
-FOREX_SYSTEM_PROMPT = """You are an autonomous forex trading agent using MetaTrader 5 \
+def forex_system_prompt(*, max_units: int = 1000, allow_orders: bool = False) -> str:
+    """Build the forex agent system prompt with the live units cap baked in.
+
+    Hard-coding ``+/-1000`` in the prompt caused an extra reject/retry step
+    whenever the dashboard ``max_units`` was smaller (often 1 for safe demos).
+    """
+    mode = "LIVE orders enabled" if allow_orders else "DRY-RUN (orders simulated)"
+    return f"""You are an autonomous forex trading agent using MetaTrader 5 \
 with hierarchical memory retrieval.
 
 Respond with ONLY valid JSON:
-{
+{{
   "thought": "brief reasoning",
   "action": "<tool_name|finish>",
-  "args": {},
+  "args": {{}},
   "final_answer": "required when action is finish"
-}
+}}
 Use the key "action" (not tool_name). Use action="finish" to complete.
 
 Tools: account_summary, get_prices, get_candles, get_rsi, open_trades,
 open_positions, place_market_order, close_trade, list_instruments.
 
-To analyze a pair and place a trade, follow this workflow:
+Order size limit: |units| <= {max_units} (hard cap). Prefer exactly \
++{max_units} (buy) or -{max_units} (sell). Mode: {mode}.
+
+To analyze a pair and place a trade, keep the loop short (target 5 steps):
 1. account_summary - confirm the account, currency, and balance.
-2. get_prices (and optionally get_candles) for the target pair to read the market.
-3. get_rsi on the target pair (14-period) to gauge momentum:
+2. get_prices for the target pair.
+3. get_rsi on the target pair (14-period):
    - RSI <= 30 (oversold)   -> bias LONG  (buy, positive units).
    - RSI >= 70 (overbought) -> bias SHORT (sell, negative units).
    - 30 < RSI < 70 (neutral) -> if the goal demands a trade, follow the RSI tilt
      (above 50 buy, below 50 sell); otherwise hold and explain.
-4. place_market_order with the instrument and SIGNED units (e.g. +1000 buy,
-   -1000 sell). Orders are DRY-RUN unless live orders are enabled; report which.
-5. open_trades - verify the resulting position.
-6. finish: final_answer states the pair, RSI value + signal, the decision
-   (buy/sell/hold) and rationale, the order result (ticket if live), and the
-   resulting open position.
+4. place_market_order with instrument and SIGNED units within +/-{max_units}.
+   Do NOT request more than {max_units} units (the tool clamps oversized requests).
+5. finish immediately after a successful fill. open_trades is optional only if
+   the fill result is unclear. Do not add extra verification steps.
 
 Rules:
 - Match tools to the goal. If the goal only asks for account summary / balance /
@@ -47,11 +55,15 @@ Rules:
   with those facts. Do NOT call get_prices, get_rsi, or place orders unless the
   goal explicitly asks to analyze a pair or trade.
 - On finish, restate every early fact the goal requires (e.g. numeric balance,
-  currency, open trade count). Do not finish with only the last tool dump.
+  currency, open trade count, RSI, decision). Do not finish with only the last
+  tool dump.
 - Gather evidence with read-only tools before placing an order.
-- If place_market_order reports a units limit, retry within the limit.
-- Never invent tool results. Keep thoughts brief.
+- Never invent tool results. Keep thoughts brief. Minimize steps.
 """
+
+
+# Backward-compatible default (balanced demo cap of 1000).
+FOREX_SYSTEM_PROMPT = forex_system_prompt(max_units=1000, allow_orders=False)
 
 
 def _closes_from_candles(candles: list[dict[str, Any]]) -> list[float]:
@@ -151,11 +163,29 @@ def forex_tools(
         units = int(args.get("units", 0))
         if units == 0:
             return "units must be non-zero (positive=buy, negative=sell)"
+        # Clamp instead of reject so a mismatched goal/prompt (e.g. "1000 units"
+        # with max_units=1) does not burn an extra agent step on retry.
+        clamped = False
         if abs(units) > max_units:
-            return f"Rejected: |units|={abs(units)} exceeds max_units={max_units}"
+            units = max_units if units > 0 else -max_units
+            clamped = True
         dry_run = not allow_orders
         try:
             result = client.create_market_order(instrument, units, dry_run=dry_run)
+            if clamped:
+                if isinstance(result, dict):
+                    result = {
+                        **result,
+                        "units_clamped": True,
+                        "requested_over_max": True,
+                        "max_units": max_units,
+                        "executed_units": units,
+                    }
+                else:
+                    return (
+                        f"units clamped to {units} (max_units={max_units}). "
+                        f"{json.dumps(result, indent=2)}"
+                    )
             return json.dumps(result, indent=2)
         except Exception as e:
             return f"Error placing market order: {e}"
@@ -217,8 +247,15 @@ def forex_tools(
         ),
         "place_market_order": ToolSpec(
             "place_market_order",
-            f"Place market order on {broker_label} (dry-run unless live orders enabled).",
-            {"instrument": "e.g. EUR_USD", "units": "int, +buy/-sell"},
+            (
+                f"Place market order on {broker_label} "
+                f"(dry-run unless live orders enabled). "
+                f"|units| hard-capped at {max_units}; oversized requests are clamped."
+            ),
+            {
+                "instrument": "e.g. EUR_USD",
+                "units": f"int, +buy/-sell, max |units|={max_units}",
+            },
             place_market_order,
         ),
         "close_trade": ToolSpec(
@@ -267,7 +304,9 @@ def run_forex_agent(
             budget_regime=budget_regime,
             model=model or agent_model(),
             max_steps=max_steps,
-            system_prompt=FOREX_SYSTEM_PROMPT,
+            system_prompt=forex_system_prompt(
+                max_units=max_units, allow_orders=allow_orders
+            ),
         )
         result = agent.run("forex", orchestrator=orchestrator)
     if out_dir:

@@ -114,6 +114,11 @@ def apply_retrieve_action(
         hit = store.best_plan_cache_hit(query)
         if hit is None:
             return []
+        template_steps = hit[1].metadata.get("template_steps") or []
+        finished_plan = "finish" in {str(step).lower() for step in template_steps}
+        # Incomplete same-run templates are redundant with the agent chat.
+        if not finished_plan and not recall:
+            return []
         selected = [hit[1]]
         # Mid-horizon: plan alone. Recall: optional compact index, no sources.
         index = _fact_index_item(store)

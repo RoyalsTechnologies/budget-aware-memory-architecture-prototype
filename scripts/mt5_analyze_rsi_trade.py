@@ -85,11 +85,16 @@ def main() -> int:
         )
 
         analysis: list[dict] = []
-        print("\n=== Market data structure + RSI(%d) on %s ===" % (args.period, args.granularity))
+        print(
+            "\n=== Market data structure + RSI(%d) on %s ==="
+            % (args.period, args.granularity)
+        )
         for pair in MAJOR_PAIRS:
             symbol = to_mt5_symbol(pair)
             try:
-                data = client.candles(pair, count=args.count, granularity=args.granularity)
+                data = client.candles(
+                    pair, count=args.count, granularity=args.granularity
+                )
             except Exception as e:  # noqa: BLE001 - report and continue
                 print(f"{pair:9s} -> candle error: {e}")
                 continue

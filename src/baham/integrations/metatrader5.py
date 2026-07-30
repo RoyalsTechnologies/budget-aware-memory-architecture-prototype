@@ -533,12 +533,16 @@ class MT5Client:
                     "instrument": inst,
                     "long": {
                         "units": str(data["long_units"]),
-                        "averagePrice": f"{long_avg:.5f}" if data["long_units"] else "0",
+                        "averagePrice": f"{long_avg:.5f}"
+                        if data["long_units"]
+                        else "0",
                         "unrealizedPL": f"{data['long_pl']:.2f}",
                     },
                     "short": {
                         "units": str(data["short_units"]),
-                        "averagePrice": f"{short_avg:.5f}" if data["short_units"] else "0",
+                        "averagePrice": f"{short_avg:.5f}"
+                        if data["short_units"]
+                        else "0",
                         "unrealizedPL": f"{data['short_pl']:.2f}",
                     },
                     "unrealizedPL": f"{(data['long_pl'] + data['short_pl']):.2f}",
@@ -617,7 +621,9 @@ class MT5Client:
             "action": self._api.TRADE_ACTION_DEAL,
             "symbol": symbol,
             "volume": volume,
-            "type": self._api.ORDER_TYPE_BUY if units > 0 else self._api.ORDER_TYPE_SELL,
+            "type": self._api.ORDER_TYPE_BUY
+            if units > 0
+            else self._api.ORDER_TYPE_SELL,
             "price": tick.ask if units > 0 else tick.bid,
             "deviation": 20,
             "magic": 88001,
@@ -626,7 +632,9 @@ class MT5Client:
         }
         result = self._send_order(request, symbol)
         if result is None or result.retcode != self._api.TRADE_RETCODE_DONE:
-            detail = _json_safe(result) if result is not None else self._api.last_error()
+            detail = (
+                _json_safe(result) if result is not None else self._api.last_error()
+            )
             retcode = getattr(result, "retcode", None)
             if retcode == 10027:
                 raise RuntimeError(
@@ -654,7 +662,9 @@ class MT5Client:
                 "orderFillTransaction": {
                     "id": str(self._mock_order_id_counter),
                     "pl": f"{pl:.2f}",
-                    "tradesClosed": [{"tradeID": trade_id, "units": target["currentUnits"]}],
+                    "tradesClosed": [
+                        {"tradeID": trade_id, "units": target["currentUnits"]}
+                    ],
                 },
             }
 
@@ -684,7 +694,9 @@ class MT5Client:
         }
         result = self._send_order(request, pos.symbol)
         if result is None or result.retcode != self._api.TRADE_RETCODE_DONE:
-            detail = _json_safe(result) if result is not None else self._api.last_error()
+            detail = (
+                _json_safe(result) if result is not None else self._api.last_error()
+            )
             raise RuntimeError(f"MT5 close order failed: {detail}")
         return {"broker": self.broker, "orderFillTransaction": _json_safe(result)}
 
@@ -711,7 +723,9 @@ class MT5Client:
                 {
                     "name": to_pair_symbol(symbol.name),
                     "symbol": symbol.name,
-                    "type": "CURRENCY" if symbol.path.startswith("Forex") else symbol.path,
+                    "type": "CURRENCY"
+                    if symbol.path.startswith("Forex")
+                    else symbol.path,
                     "displayName": symbol.description or symbol.name,
                 }
             )

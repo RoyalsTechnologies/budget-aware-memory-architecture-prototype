@@ -54,6 +54,7 @@ class SimulatedAgent:
         self.final_notes: list[str] = []
         self._step_counter = 0
         self._rl_horizon = rl_horizon or 32
+        self._trajectory = None  # optional TrajectoryBuffer for offline RL
         # Default BA-HAM uses RL with utility fallback; baham_utility forces heuristic.
         if prefer_rl is None:
             prefer_rl = self.architecture.uses_rl_controller
@@ -66,6 +67,119 @@ class SimulatedAgent:
             self._rl = BahamRlController.maybe_load(rl_checkpoint)
         else:
             self._rl = None
+
+    def begin_trajectory(
+        self,
+        *,
+        run_id: str,
+        agent_type: str = "",
+        goal: str = "",
+    ) -> None:
+        """Start logging retrieve decisions for offline imitation / REINFORCE."""
+        from .rl.trajectories import TrajectoryBuffer, rl_logging_enabled
+
+        if not rl_logging_enabled():
+            self._trajectory = None
+            return
+        if not self.architecture.is_baham_family:
+            self._trajectory = None
+            return
+        self._trajectory = TrajectoryBuffer(
+            run_id=run_id,
+            architecture=self.architecture.value,
+            budget_regime=self.budget_regime.value,
+            agent_type=agent_type,
+            goal=goal,
+        )
+
+    def finalize_trajectory(
+        self, *, success: bool | float, token_cost: int
+    ) -> Path | None:
+        """Persist buffered retrieve logs with an episode return."""
+        if self._trajectory is None:
+            return None
+        path = self._trajectory.finalize(success=success, token_cost=token_cost)
+        self._trajectory = None
+        return path
+
+    def _pre_retrieve_labels(
+        self, query: str, *, step: int
+    ) -> tuple[list[float], list[bool], int] | None:
+        """State / mask / expert index before retrieve (for trajectory logging)."""
+        if self._trajectory is None:
+            return None
+        from .rl.actions import decode_action
+        from .rl.controller import BahamRlController, infer_expert_action
+        from .rl.state import encode_state
+
+        state = encode_state(
+            self.memory,
+            self.budget,
+            query,
+            step=step,
+            horizon=self._rl_horizon,
+            budget_regime=self.budget_regime,
+        )
+        ctrl = self._rl or BahamRlController(policy=None)
+        mask = ctrl._mask(self.memory, query, self.budget)
+        expert = infer_expert_action(
+            self.memory,
+            query,
+            self.budget,
+            step=step,
+            horizon=self._rl_horizon,
+        )
+        expert_idx = expert.index
+        if not mask[expert_idx]:
+            expert_idx = next(
+                (
+                    i
+                    for i, ok in enumerate(mask)
+                    if ok and decode_action(i).route == "mixed"
+                ),
+                next(i for i, ok in enumerate(mask) if ok),
+            )
+        return state, mask, expert_idx
+
+    def _log_retrieve_decision(
+        self,
+        query: str,
+        *,
+        step: int,
+        labels: tuple[list[float], list[bool], int],
+    ) -> None:
+        """Record pre-retrieve labels plus the action the controller applied."""
+        if self._trajectory is None:
+            return
+        from .rl.actions import decode_action
+
+        state, mask, expert_idx = labels
+        used_fallback = bool(getattr(self._rl, "used_fallback", False))
+        last = getattr(self._rl, "last_action", None) if self._rl else None
+        if last is not None:
+            policy_idx = last.index
+            route, k, maintenance = last.route, last.k, last.maintenance
+        else:
+            policy_idx = expert_idx
+            expert_action = decode_action(expert_idx)
+            route, k, maintenance = (
+                expert_action.route,
+                expert_action.k,
+                expert_action.maintenance,
+            )
+            used_fallback = True
+        self._trajectory.record(
+            step=step,
+            query=query,
+            state=state,
+            mask=mask,
+            expert_index=expert_idx,
+            policy_index=policy_idx,
+            used_fallback=used_fallback,
+            route=route,
+            k=k,
+            maintenance=maintenance,
+        )
 
     def _retrieve(self, query: str):
         if self.architecture is Architecture.NO_MEMORY:
@@ -95,13 +209,14 @@ class SimulatedAgent:
                 hybrid=self.architecture.uses_hybrid_retrieval,
             )
         # BA-HAM family: RL controller when enabled, else utility heuristic.
+        step = max(1, self._step_counter)
+        labels = self._pre_retrieve_labels(query, step=step)
         if (
             self.prefer_rl
             and self._rl is not None
             and self.architecture.uses_rl_controller
         ):
-            step = max(1, self._step_counter)
-            return self._rl.retrieve(
+            items = self._rl.retrieve(
                 self.memory,
                 self.budget,
                 query,
@@ -110,9 +225,13 @@ class SimulatedAgent:
                 horizon=self._rl_horizon,
                 budget_regime=self.budget_regime,
             )
-        return self.memory.retrieve_baham(
-            query, self.budget, hybrid=self.architecture.uses_hybrid_retrieval
-        )
+        else:
+            items = self.memory.retrieve_baham(
+                query, self.budget, hybrid=self.architecture.uses_hybrid_retrieval
+            )
+        if labels is not None:
+            self._log_retrieve_decision(query, step=step, labels=labels)
+        return items
 
     # -- MemoryController seam -------------------------------------------------
     # Public, framework-agnostic entry points used by agent orchestrators. These

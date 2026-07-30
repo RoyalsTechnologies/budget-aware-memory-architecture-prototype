@@ -39,25 +39,162 @@ class AgentStepLog:
     latency_ms: float
 
 
-def resolve_final_answer(raw: str, thought: str, logs: list["AgentStepLog"]) -> str:
+def compact_observation_for_prompt(
+    observation: str,
+    *,
+    architecture: Architecture,
+    budget,
+    action: str = "",
+) -> str:
+    """Budget-aware tool-result compaction for the LLM chat transcript.
+
+    Baselines keep large raw dumps (up to 4000 chars). BA-HAM replaces JSON
+    broker payloads with atomic facts from the same extractor used by the
+    compact fact index, which cuts cumulative prompt tokens on long runs
+    without dropping delayed-recall needles.
+    """
+    raw = observation or ""
+    if not architecture.is_baham_family:
+        return raw[:4000]
+    from ..memory import _compact_facts_from_jsonish
+
+    facts = _compact_facts_from_jsonish(raw.strip())
+    if facts:
+        label = action.strip() or "tool"
+        return f"{label} result: " + "; ".join(facts[:12])
+    # Non-JSON (coding logs, errors): tighter than the 4000-char baseline.
+    limit = min(4000, max(480, int(budget.max_context_tokens) * 4))
+    return raw[:limit]
+
+
+def early_evidence_from_logs(logs: list["AgentStepLog"]) -> list[str]:
+    """Durable early-tool facts for empty-finish salvage (all architectures).
+
+    After the short forex workflow (finish right after a fill), the last
+    observation no longer carries account/pair evidence. When the model omits
+    ``final_answer``, reconstruct those needles from early tool logs so delayed
+    recall is not unfairly zeroed for HiAgent/APC.
+    """
+    from ..memory import (
+        _compact_facts_from_jsonish,
+        _is_ephemeral_broker_fact,
+        _is_low_value_fact,
+        extract_observed_evidence,
+    )
+
+    facts: list[str] = []
+    tool_logs = [
+        log
+        for log in logs
+        if log.action not in {"finish", "parse_error"}
+        and (log.observation or "").strip()
+        and not (log.observation or "")
+        .strip()
+        .startswith(("Tool error", "Unknown tool", "Rejected:"))
+    ]
+    if not tool_logs:
+        return []
+    early = tool_logs[: max(1, min(3, (len(tool_logs) + 1) // 2))]
+    for log in early:
+        obs = (log.observation or "").strip()
+        extracted = extract_observed_evidence(
+            f"Tool {log.action} args={{}} result={obs}"
+        )
+        if not extracted:
+            extracted = _compact_facts_from_jsonish(obs)
+        for fact in extracted:
+            fact = (fact or "").strip()
+            if (
+                not fact
+                or fact in facts
+                or _is_low_value_fact(fact)
+                or _is_ephemeral_broker_fact(fact)
+            ):
+                continue
+            facts.append(fact)
+            if len(facts) >= 10:
+                return facts
+    return facts
+
+
+def resolve_final_answer(
+    raw: str,
+    thought: str,
+    logs: list["AgentStepLog"],
+    *,
+    memory_facts: list[str] | None = None,
+) -> str:
     """Produce a non-empty final answer when the model omits one on finish.
 
     Small local models sometimes emit ``finish`` with an empty ``final_answer``.
-    Fall back to the thought, then to the last meaningful tool observation, so a
-    completed run is not misreported as a failure.
+    Fall back to the thought, then to compact early evidence / memory facts /
+    a short last-tool note, so a completed run is not misreported as a failure
+    and delayed-recall needles are not lost solely because finish followed a
+    fill dump.
     """
+    from ..memory import _is_ephemeral_broker_fact
+
+    durable_memory = [
+        f
+        for f in (memory_facts or [])
+        if (f or "").strip() and not _is_ephemeral_broker_fact(f)
+    ]
+    log_facts = early_evidence_from_logs(logs)
+    evidence: list[str] = []
+    for fact in durable_memory + log_facts:
+        if fact not in evidence:
+            evidence.append(fact)
+
     candidate = (raw or "").strip()
-    if candidate:
-        return candidate
-    if (thought or "").strip():
-        return thought.strip()
-    for log in reversed(logs):
-        if (
-            log.action not in {"finish", "parse_error"}
-            and (log.observation or "").strip()
-        ):
-            return f"Completed after {log.action}. Last result: {log.observation.strip()[:500]}"
-    return "Completed (agent finished without an explicit final answer)."
+    if not candidate and (thought or "").strip():
+        candidate = thought.strip()
+    if not candidate and evidence:
+        last_action = ""
+        for log in reversed(logs):
+            if log.action not in {"finish", "parse_error"}:
+                last_action = log.action
+                break
+        prefix = f"Completed after {last_action}. " if last_action else "Completed. "
+        candidate = prefix + "; ".join(evidence[:8])
+    if not candidate:
+        for log in reversed(logs):
+            if (
+                log.action not in {"finish", "parse_error"}
+                and (log.observation or "").strip()
+            ):
+                candidate = (
+                    f"Completed after {log.action}. "
+                    f"Last result: {log.observation.strip()[:180]}"
+                )
+                break
+    if not candidate:
+        candidate = "Completed (agent finished without an explicit final answer)."
+    return _merge_memory_facts(candidate, evidence)
+
+
+def _merge_memory_facts(answer: str, memory_facts: list[str] | None) -> str:
+    """Append compact durable facts that are absent from ``answer``."""
+    if not memory_facts:
+        return answer
+    from ..memory import _is_ephemeral_broker_fact
+
+    haystack = answer.lower()
+    missing: list[str] = []
+    for fact in memory_facts:
+        fact = (fact or "").strip()
+        if not fact or _is_ephemeral_broker_fact(fact):
+            continue
+        value = fact.split("=", 1)[-1].strip()
+        if fact.lower() in haystack:
+            continue
+        if value and len(value) >= 3 and value.lower() in haystack:
+            continue
+        missing.append(fact)
+        if len(missing) >= 8:
+            break
+    if not missing:
+        return answer
+    return f"{answer.rstrip()}\nEarly evidence: {'; '.join(missing)}"
 
 
 def completed_useful_work(logs: list["AgentStepLog"]) -> bool:
@@ -154,6 +291,10 @@ class RealMemoryAgent:
         # (RL with utility fallback for Architecture.BAHAM).
         self._controller: MemoryController = self._sim
         self._task = self._build_real_agent_task()
+        self._sim.begin_trajectory(
+            run_id=self.run_id,
+            goal=self.goal,
+        )
 
     def _build_real_agent_task(self) -> Task:
         """Synthetic horizon so APC/HiAgent policies work for live dashboard runs."""
@@ -178,7 +319,51 @@ class RealMemoryAgent:
             lines.append(f"- {spec.name}({params}): {spec.description}")
         return "\n".join(lines)
 
-    def _retrieve_context(self, query: str) -> tuple[str, list[str]]:
+    def _fact_index_facts(self) -> list[str]:
+        """Compact BA-HAM index facts for finish-answer enrichment."""
+        for item in self.memory.semantic:
+            if item.metadata.get("kind") == "baham_fact_index":
+                facts = item.metadata.get("facts") or []
+                return [str(f) for f in facts if str(f).strip()]
+        return []
+
+    def _memory_query(self, step: int) -> str:
+        """Build the retrieve query for an agent loop step.
+
+        Near the end of the budgeted horizon, add an explicit recall cue so
+        BA-HAM pins the compact fact index for the final deliverable.
+        """
+        query = f"{self.goal} step {step}"
+        if step >= max(1, self.max_steps - 1):
+            query += " recall earlier evidence for final deliverable"
+        return query
+
+    def _prompt_observation(self, action: str, observation: str) -> str:
+        """Architecture-aware compaction of tool results for the chat prompt."""
+        return compact_observation_for_prompt(
+            observation,
+            architecture=self.architecture,
+            budget=self.budget,
+            action=action,
+        )
+
+    def _step_user_turn(self, step: int, mem_text: str) -> str:
+        """Build the per-step user turn; omit empty memory blocks for thrift."""
+        if mem_text:
+            return (
+                f"Step {step}/{self.max_steps}\n"
+                f"Retrieved memory:\n{mem_text}\n\n"
+                "Choose the next JSON action."
+            )
+        return f"Step {step}/{self.max_steps}\nChoose the next JSON action."
+
+    def _retrieve_context(
+        self, query: str, *, step: int | None = None
+    ) -> tuple[str, list[str]]:
+        # Align trajectory step ids with the agent loop step (retrieve runs
+        # before write, so SimulatedAgent._step_counter alone is one behind).
+        if step is not None:
+            self._sim._step_counter = step
         items = self._controller.retrieve(query)
         text = "\n".join(f"[{i.tier.value}] {i.content}" for i in items)
         return text, [i.id for i in items]
@@ -219,22 +404,36 @@ class RealMemoryAgent:
         *,
         orchestrator: str = "langgraph",
     ) -> AgentRunResult:
-        if orchestrator == "langgraph":
-            try:
-                run_langgraph_agent = self._import_langgraph_runner()
-            except ImportError:
-                warnings.warn(
-                    "LangGraph is not installed; falling back to legacy orchestrator. "
-                    "Install with: pip install -e '.[agents]'",
-                    stacklevel=2,
+        if self._sim._trajectory is not None:
+            self._sim._trajectory.agent_type = agent_type
+        try:
+            if orchestrator == "langgraph":
+                try:
+                    run_langgraph_agent = self._import_langgraph_runner()
+                except ImportError:
+                    warnings.warn(
+                        "LangGraph is not installed; falling back to legacy orchestrator. "
+                        "Install with: pip install -e '.[agents]'",
+                        stacklevel=2,
+                    )
+                    result = self._run_legacy(agent_type)
+                else:
+                    result = run_langgraph_agent(self, agent_type)
+            elif orchestrator != "legacy":
+                raise ValueError(
+                    f"Unknown orchestrator '{orchestrator}'. Use 'langgraph' or 'legacy'."
                 )
-                return self._run_legacy(agent_type)
-            return run_langgraph_agent(self, agent_type)
-        if orchestrator != "legacy":
-            raise ValueError(
-                f"Unknown orchestrator '{orchestrator}'. Use 'langgraph' or 'legacy'."
-            )
-        return self._run_legacy(agent_type)
+            else:
+                result = self._run_legacy(agent_type)
+        except Exception:
+            # Keep partial retrieve logs even if the run crashes mid-episode.
+            self._sim.finalize_trajectory(success=False, token_cost=self.token_cost)
+            raise
+        # Persist retrieve state/action logs for offline imitation + REINFORCE.
+        self._sim.finalize_trajectory(
+            success=result.success, token_cost=result.token_cost
+        )
+        return result
 
     def _run_legacy(self, agent_type: str) -> AgentRunResult:
         logs: list[AgentStepLog] = []
@@ -242,9 +441,9 @@ class RealMemoryAgent:
         final_answer = ""
 
         for step in range(1, self.max_steps + 1):
-            mem_query = f"{self.goal} step {step}"
-            mem_text, retrieved_ids = self._retrieve_context(mem_query)
-            user_turn = f"Step {step}/{self.max_steps}\nRetrieved memory:\n{mem_text or '(empty)'}\n\nChoose the next JSON action."
+            mem_query = self._memory_query(step)
+            mem_text, retrieved_ids = self._retrieve_context(mem_query, step=step)
+            user_turn = self._step_user_turn(step, mem_text)
             messages.append({"role": "user", "content": user_turn})
 
             result = call_chat(messages, model=self.model)
@@ -281,7 +480,10 @@ class RealMemoryAgent:
 
             if action == "finish":
                 final_answer = resolve_final_answer(
-                    str(action_obj.get("final_answer", "")), thought, logs
+                    str(action_obj.get("final_answer", "")),
+                    thought,
+                    logs,
+                    memory_facts=self._fact_index_facts(),
                 )
                 logs.append(
                     AgentStepLog(
@@ -326,10 +528,11 @@ class RealMemoryAgent:
                 f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
                 plan=action,
             )
+            prompt_obs = self._prompt_observation(action, observation)
             messages.append(
                 {
                     "role": "user",
-                    "content": f"Tool `{action}` result:\n{observation[:4000]}",
+                    "content": f"Tool `{action}` result:\n{prompt_obs}",
                 }
             )
 
@@ -338,7 +541,9 @@ class RealMemoryAgent:
         # trajectory and treat the run as successful when it did useful tool work.
         explicitly_finished = bool(final_answer)
         if not explicitly_finished:
-            final_answer = resolve_final_answer("", "", logs)
+            final_answer = resolve_final_answer(
+                "", "", logs, memory_facts=self._fact_index_facts()
+            )
         success = explicitly_finished or completed_useful_work(logs)
         return AgentRunResult(
             agent_type=agent_type,

@@ -188,7 +188,7 @@ def _append_experiment_row(
     with (out_dir / "summary.csv").open("w", newline="", encoding="utf-8") as f:
         writer = _csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows([_csv_safe_row(r) for r in rows])
 
     manifest: dict[str, Any] = {
         "kind": "playground_experiment",
@@ -246,8 +246,44 @@ def _run_evidence_type(run: str) -> str:
     return "legacy"
 
 
+def _csv_safe_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Serialize list/dict cells so DictWriter can persist summary.csv."""
+    out: dict[str, Any] = {}
+    for key, value in row.items():
+        if isinstance(value, (list, dict)):
+            out[key] = json.dumps(value)
+        else:
+            out[key] = value
+    return out
+
+
+def _parse_csv_cell(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if text[:1] in {"[", "{"}:
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
+    try:
+        return float(text) if "." in text else int(text)
+    except (TypeError, ValueError):
+        return value
+
+
 def _load_rows(run: str) -> list[dict[str, Any]]:
-    path = _safe_run_dir(run) / "summary.csv"
+    """Load experiment rows, preferring summary.json (keeps step token lists)."""
+    out_dir = _safe_run_dir(run)
+    summary_json = out_dir / "summary.json"
+    if summary_json.exists():
+        try:
+            data = json.loads(summary_json.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except json.JSONDecodeError:
+            pass
+    path = out_dir / "summary.csv"
     if not path.exists():
         raise HTTPException(
             status_code=404, detail=f"summary.csv not found for run: {run}"
@@ -258,11 +294,133 @@ def _load_rows(run: str) -> list[dict[str, Any]]:
         for key, value in list(row.items()):
             if key in {"task_id", "architecture", "budget_regime", "stress"}:
                 continue
-            try:
-                row[key] = float(value) if "." in value else int(value)
-            except (TypeError, ValueError):
-                pass
+            row[key] = _parse_csv_cell(value)
     return rows
+
+
+def _normalize_step_token_costs(value: Any) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    costs: list[int] = []
+    for item in value:
+        try:
+            costs.append(max(0, int(item)))
+        except (TypeError, ValueError):
+            costs.append(0)
+    return costs
+
+
+def _backfill_step_tokens_from_agent_runs(
+    rows: list[dict[str, Any]], *, agent_type: str
+) -> None:
+    """Attach step token series from persisted agent runs when missing on rows.
+
+    Matches on architecture + total token_cost + step count (unique enough for
+    playground forex/coding experiments). Mutates rows in place.
+    """
+    runs_dir = _agent_runs_dir()
+    if not runs_dir.is_dir():
+        return
+    catalog: list[dict[str, Any]] = []
+    for path in sorted(
+        runs_dir.glob(f"{agent_type}_*.json"),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    ):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        logs = payload.get("logs") or []
+        costs = []
+        for log in logs:
+            try:
+                costs.append(max(0, int(log.get("token_cost") or 0)))
+            except (TypeError, ValueError):
+                costs.append(0)
+        if not costs:
+            continue
+        catalog.append(
+            {
+                "architecture": str(payload.get("architecture") or ""),
+                "token_cost": int(payload.get("token_cost") or 0),
+                "steps": int(payload.get("steps") or len(logs)),
+                "step_token_costs": costs,
+            }
+        )
+    for row in rows:
+        if _normalize_step_token_costs(row.get("step_token_costs")):
+            continue
+        arch = str(row.get("architecture_key") or row.get("architecture") or "")
+        # Rows may already be label-mapped ("BA-HAM"); accept either form.
+        arch_key = arch
+        for key, label in (
+            ("baham", "BA-HAM"),
+            ("hiagent", "HiAgent"),
+            ("agentic_plan_caching", "Agentic Plan Caching"),
+        ):
+            if arch in {key, label}:
+                arch_key = key
+                break
+        try:
+            token_cost = int(row.get("token_cost") or 0)
+            steps = int(row.get("horizon_steps") or 0)
+        except (TypeError, ValueError):
+            continue
+        for candidate in catalog:
+            if candidate["architecture"] != arch_key:
+                continue
+            if candidate["token_cost"] != token_cost:
+                continue
+            if steps and candidate["steps"] != steps:
+                continue
+            row["step_token_costs"] = candidate["step_token_costs"]
+            break
+
+
+def _token_step_curves(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mean cumulative token curves per architecture for the Results chart.
+
+    Each point is the average cumulative token total at that step index across
+    runs that reached the step. Also exposes mean per-step cost for tooltips.
+    """
+    by_arch: dict[str, list[list[int]]] = defaultdict(list)
+    for row in rows:
+        costs = _normalize_step_token_costs(row.get("step_token_costs"))
+        if not costs:
+            continue
+        label = str(row.get("architecture") or "")
+        by_arch[label].append(costs)
+
+    # Stable display order for the comparison chart.
+    order = ["BA-HAM", "HiAgent", "Agentic Plan Caching"]
+    curves: list[dict[str, Any]] = []
+    for label in order + sorted(k for k in by_arch if k not in order):
+        series_list = by_arch.get(label) or []
+        if not series_list:
+            continue
+        max_len = max(len(s) for s in series_list)
+        points: list[dict[str, Any]] = []
+        for idx in range(max_len):
+            step_vals = [s[idx] for s in series_list if len(s) > idx]
+            cum_vals = [sum(s[: idx + 1]) for s in series_list if len(s) > idx]
+            if not step_vals:
+                continue
+            points.append(
+                {
+                    "step": idx + 1,
+                    "tokens": round(sum(step_vals) / len(step_vals), 1),
+                    "cumulative": round(sum(cum_vals) / len(cum_vals), 1),
+                }
+            )
+        curves.append(
+            {
+                "architecture": label,
+                "runs": len(series_list),
+                "points": points,
+            }
+        )
+    return curves
 
 
 def _mean(values: list[float]) -> float:
@@ -886,6 +1044,7 @@ def experiment_group_results(base: str) -> dict[str, Any]:
         rows.extend(_benchmark_rows(_load_rows(member)))
     long_rows = [r for r in rows if int(r["horizon_steps"]) >= 10]
     agent_type = _group_agent_type(members, base)
+    _backfill_step_tokens_from_agent_runs(rows, agent_type=agent_type)
     return {
         "run": base,
         "name": _experiment_short_name(base),
@@ -911,6 +1070,7 @@ def experiment_group_results(base: str) -> dict[str, Any]:
         "long_horizon_by_architecture": _aggregate(long_rows, "architecture")
         if long_rows
         else [],
+        "token_step_curves": _token_step_curves(rows),
     }
 
 

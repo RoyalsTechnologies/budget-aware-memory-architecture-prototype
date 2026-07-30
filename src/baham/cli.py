@@ -200,6 +200,17 @@ def main(argv: list[str] | None = None) -> None:
         default=BudgetRegime.BALANCED.value,
         choices=[r.value for r in BudgetRegime],
     )
+    train_rl.add_argument(
+        "--trajectories",
+        type=Path,
+        default=None,
+        help="logged real-agent episodes dir/file (default: outputs/rl/trajectories if present)",
+    )
+    train_rl.add_argument(
+        "--no-synthetic",
+        action="store_true",
+        help="train only from logged trajectories (no synthetic delayed-recall mix)",
+    )
     args = parser.parse_args(argv)
     if args.cmd == "coding-eval":
         architectures = (
@@ -384,6 +395,8 @@ def main(argv: list[str] | None = None) -> None:
             episodes_per_epoch=args.episodes_per_epoch,
             seed=args.seed,
             regime=args.budget_regime,
+            trajectories=args.trajectories,
+            mix_synthetic=not args.no_synthetic,
         )
         print(json.dumps(result.__dict__, indent=2))
         print(f"Wrote BA-HAM RL policy to {result.checkpoint}")

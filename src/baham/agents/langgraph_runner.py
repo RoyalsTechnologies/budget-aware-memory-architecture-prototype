@@ -71,13 +71,9 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         if step > agent.max_steps:
             return {"step": step, "done": True}
 
-        mem_query = f"{agent.goal} step {step}"
-        mem_text, retrieved_ids = agent._retrieve_context(mem_query)
-        user_turn = (
-            f"Step {step}/{agent.max_steps}\n"
-            f"Retrieved memory:\n{mem_text or '(empty)'}\n\n"
-            "Choose the next JSON action."
-        )
+        mem_query = agent._memory_query(step)
+        mem_text, retrieved_ids = agent._retrieve_context(mem_query, step=step)
+        user_turn = agent._step_user_turn(step, mem_text)
         return {
             "step": step,
             "messages": state["messages"] + [{"role": "user", "content": user_turn}],
@@ -137,7 +133,10 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
 
         if action == "finish":
             final_answer = resolve_final_answer(
-                str(action_obj.get("final_answer", "")), thought, list(state["logs"])
+                str(action_obj.get("final_answer", "")),
+                thought,
+                list(state["logs"]),
+                memory_facts=agent._fact_index_facts(),
             )
             logs = list(state["logs"]) + [
                 AgentStepLog(
@@ -210,14 +209,15 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
             plan=action,
         )
+        prompt_obs = agent._prompt_observation(action, observation)
         return {
             "logs": logs,
-            "pending_observation": observation[:4000],
+            "pending_observation": prompt_obs,
             "messages": state["messages"]
             + [
                 {
                     "role": "user",
-                    "content": f"Tool `{action}` result:\n{observation[:4000]}",
+                    "content": f"Tool `{action}` result:\n{prompt_obs}",
                 }
             ],
             "done": False,
@@ -278,7 +278,9 @@ def run_langgraph_agent(agent: RealMemoryAgent, agent_type: str) -> AgentRunResu
     # explicit `finish` still counts as success when it did useful tool work.
     explicitly_finished = bool(final_answer)
     if not explicitly_finished:
-        final_answer = resolve_final_answer("", "", logs)
+        final_answer = resolve_final_answer(
+            "", "", logs, memory_facts=agent._fact_index_facts()
+        )
     return AgentRunResult(
         agent_type=agent_type,
         goal=agent.goal,

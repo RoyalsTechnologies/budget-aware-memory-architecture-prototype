@@ -399,25 +399,32 @@ class ForexOrderToolTest(unittest.TestCase):
         finally:
             client.close()
 
-    def test_place_market_order_rejects_over_limit(self):
+    def test_place_market_order_clamps_over_limit(self):
         from baham.agents.forex import forex_tools
 
         client = MT5Client(mock=True)
         try:
-            tools = forex_tools(client, allow_orders=True, max_units=1000)
+            tools = forex_tools(client, allow_orders=True, max_units=1)
             out = tools["place_market_order"].fn(
-                {"instrument": "EUR_USD", "units": 5000}
+                {"instrument": "EUR_USD", "units": 1000}
             )
-            self.assertIn("exceeds max_units", out)
-            self.assertEqual(client.open_trades()["trades"], [])
+            self.assertIn("units_clamped", out)
+            self.assertIn('"executed_units": 1', out)
+            trades = client.open_trades()["trades"]
+            self.assertEqual(len(trades), 1)
+            self.assertEqual(abs(int(float(trades[0]["currentUnits"]))), 1)
         finally:
             client.close()
 
     def test_forex_system_prompt_describes_trade_workflow(self):
-        from baham.agents.forex import FOREX_SYSTEM_PROMPT
+        from baham.agents.forex import FOREX_SYSTEM_PROMPT, forex_system_prompt
 
-        for token in ("get_rsi", "place_market_order", "open_trades", "finish"):
+        for token in ("get_rsi", "place_market_order", "finish", "hard cap"):
             self.assertIn(token, FOREX_SYSTEM_PROMPT)
+        prompt = forex_system_prompt(max_units=1, allow_orders=True)
+        self.assertIn("|units| <= 1", prompt)
+        self.assertIn("LIVE orders enabled", prompt)
+        self.assertIn("Minimize steps", prompt)
 
 
 class ResolveFinalAnswerTest(unittest.TestCase):
@@ -451,6 +458,128 @@ class ResolveFinalAnswerTest(unittest.TestCase):
 
         out = resolve_final_answer("  ", "", [])
         self.assertTrue(out)
+
+    def test_prefers_memory_facts_over_fat_json_dump(self):
+        from baham.agents.base import resolve_final_answer
+
+        fat = '{"broker":"mt5","trades":[' + ('{"id":"x"},' * 40) + "]}"
+        logs = [self._log("open_trades", fat)]
+        out = resolve_final_answer(
+            "",
+            "",
+            logs,
+            memory_facts=["balance=99999.85", "EUR_USD", "rsi=69.1"],
+        )
+        self.assertIn("99999.85", out)
+        self.assertIn("EUR_USD", out)
+        self.assertNotIn('"trades"', out)
+
+    def test_empty_finish_uses_early_log_facts_for_all_archs(self):
+        """Finish-after-fill must not zero delayed recall for HiAgent/APC."""
+        from baham.agents.base import resolve_final_answer
+        from baham.coding_evaluation import measure_agent_delayed_recall
+
+        logs = [
+            self._log(
+                "account_summary",
+                '{"account":{"balance":"100000.54","currency":"USD"},'
+                '"prices":[{"instrument":"EUR_USD"}]}',
+            ),
+            self._log(
+                "get_rsi",
+                '{"instrument":"EUR_USD","rsi":67.43,"signal":"overbought"}',
+            ),
+            self._log(
+                "place_market_order",
+                '{"orderFillTransaction":{"retcode":10009,"deal":1,"order":2}}',
+            ),
+        ]
+        out = resolve_final_answer("", "", logs)
+        self.assertIn("100000.54", out)
+        self.assertIn("EUR_USD", out)
+        self.assertNotIn("retcode=", out)
+        score, checks = measure_agent_delayed_recall(
+            logs=logs,
+            final_answer=out,
+            goal="Analyze the EUR_USD pair and place a trade",
+        )
+        self.assertEqual(score, 1.0)
+        self.assertTrue(checks)
+
+    def test_ephemeral_order_facts_not_merged_into_answer(self):
+        from baham.agents.base import resolve_final_answer
+
+        out = resolve_final_answer(
+            "done EUR_USD",
+            "",
+            [],
+            memory_facts=[
+                "balance=100000.54",
+                "retcode=10009",
+                "deal=99",
+                "order=0",
+            ],
+        )
+        self.assertIn("100000.54", out)
+        self.assertNotIn("retcode=", out)
+        self.assertNotIn("deal=", out)
+        self.assertNotIn("order=0", out)
+
+
+class StepTokenCostsTest(unittest.TestCase):
+    def test_step_token_costs_from_logs(self):
+        from baham.agents.base import AgentStepLog
+        from baham.coding_evaluation import step_token_costs_from_logs
+
+        logs = [
+            AgentStepLog(1, "", "a", {}, "x", [], 100, 1.0),
+            AgentStepLog(2, "", "b", {}, "y", [], 250, 1.0),
+        ]
+        self.assertEqual(step_token_costs_from_logs(logs), [100, 250])
+
+
+class CompactObservationForPromptTest(unittest.TestCase):
+    def test_baham_compacts_mt5_json(self):
+        from baham.agents.base import compact_observation_for_prompt
+        from baham.budgets import get_budget
+        from baham.models import BudgetRegime
+
+        raw = (
+            '{\n  "broker": "mt5",\n  "account": {\n'
+            '    "balance": "99999.85",\n    "currency": "USD"\n  },\n'
+            '  "prices": [{"instrument": "EUR_USD", "bid": 1.14}]\n}'
+        )
+        budget = get_budget(BudgetRegime.BALANCED)
+        compact = compact_observation_for_prompt(
+            raw,
+            architecture=Architecture.BAHAM,
+            budget=budget,
+            action="account_summary",
+        )
+        baseline = compact_observation_for_prompt(
+            raw + ("\n  " * 80) + '"padding": true}',
+            architecture=Architecture.AGENTIC_PLAN_CACHING,
+            budget=budget,
+            action="account_summary",
+        )
+        self.assertIn("99999.85", compact)
+        self.assertIn("EUR_USD", compact)
+        self.assertLess(len(compact), 120)
+        self.assertLess(len(compact), len(baseline) // 3)
+
+    def test_baselines_keep_raw_dump(self):
+        from baham.agents.base import compact_observation_for_prompt
+        from baham.budgets import get_budget
+        from baham.models import BudgetRegime
+
+        raw = '{"broker":"mt5","account":{"balance":"1"}}' + ("x" * 500)
+        out = compact_observation_for_prompt(
+            raw,
+            architecture=Architecture.HIAGENT,
+            budget=get_budget(BudgetRegime.BALANCED),
+            action="account_summary",
+        )
+        self.assertGreater(len(out), 400)
 
 
 class CompletedUsefulWorkTest(unittest.TestCase):

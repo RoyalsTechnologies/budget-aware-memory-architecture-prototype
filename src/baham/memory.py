@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import itertools
+import json
+import re
 from dataclasses import dataclass, field
-from typing import Iterator
+from typing import Any, Iterator
 
 from .models import Architecture, Budget, MemoryItem, Tier
 from .retrieval import hybrid_relevance
@@ -15,6 +17,26 @@ ARCHIVE_FACTS_MARKER = "Compressed archive facts:"
 ARCHIVE_FALLBACK_MARKER = "Compressed archive:"
 FACT_INDEX_MARKER = "BA-HAM compact final deliverable evidence index"
 
+# Live MT5 / broker JSON keys worth indexing for delayed recall + thrift.
+# Values are alphanumeric-normalized (see key_norm in _compact_facts_from_jsonish).
+_JSON_FACT_KEYS = {
+    "balance",
+    "currency",
+    "rsi",
+    "instrument",
+    "symbol",
+    "opentradecount",
+    "equity",
+    "margin",
+    "unrealizedpl",
+    # Order-fill outcome (so BA-HAM prompt compaction does not drop the trade).
+    "executedunits",
+    "deal",
+    "order",
+    "retcode",
+    "ticket",
+}
+
 
 def new_id(counter: Iterator[int], prefix: str = "m") -> str:
     return f"{prefix}{next(counter):05d}"
@@ -22,6 +44,51 @@ def new_id(counter: Iterator[int], prefix: str = "m") -> str:
 
 def _split_fact_list(text: str, *, sep: str = ",") -> list[str]:
     return [fact.strip() for fact in text.split(sep) if fact.strip()]
+
+
+def _compact_facts_from_jsonish(result: str) -> list[str]:
+    """Pull atomic facts from broker/tool JSON instead of raw pretty-print lines.
+
+    Live forex observations are large JSON blobs. Indexing whole objects (or the
+    first four pretty-print lines) bloats retrieval and misses delayed-recall
+    needles like ``balance=99999.85``.
+    """
+    text = (result or "").strip()
+    if not text:
+        return []
+    data: Any | None = None
+    if text[0] in "{[":
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            data = None
+    if data is None:
+        return []
+
+    facts: list[str] = []
+
+    def _add(fact: str) -> None:
+        fact = fact.strip()
+        if fact and fact not in facts:
+            facts.append(fact)
+
+    for pair in re.findall(r"\b[A-Z]{3}_[A-Z]{3}\b", text):
+        _add(pair)
+
+    def walk(obj: Any) -> None:
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                key_norm = re.sub(r"[^a-z0-9]", "", str(key).lower())
+                if key_norm in _JSON_FACT_KEYS and not isinstance(value, (dict, list)):
+                    _add(f"{key}={value}")
+                elif isinstance(value, (dict, list)):
+                    walk(value)
+        elif isinstance(obj, list):
+            for child in obj[:8]:
+                walk(child)
+
+    walk(data)
+    return facts[:12]
 
 
 def extract_observed_evidence(content: str) -> list[str]:
@@ -44,10 +111,16 @@ def extract_observed_evidence(content: str) -> list[str]:
         return [answer] if answer else []
     if content.startswith("Tool ") and " result=" in content:
         result = content.split(" result=", 1)[1].strip()
+        # JSON tool payloads (MT5, etc.): keep only atomic fields. Never index
+        # pretty-print brace lines or the whole object as one "fact".
+        if result[:1] in "{[":
+            return _compact_facts_from_jsonish(result)
         lines = [line.strip() for line in result.splitlines() if line.strip()]
         if lines:
             return lines[:4]
         return [result[:240]] if result else []
+    if content.strip()[:1] in "{[":
+        return _compact_facts_from_jsonish(content.strip())
     return []
 
 
@@ -71,6 +144,26 @@ def _is_low_value_fact(fact: str) -> bool:
         "theme",
     }
     return bool(tokens & low_value)
+
+
+def _is_ephemeral_broker_fact(fact: str) -> bool:
+    """True for order-fill plumbing that should not enter the durable fact index.
+
+    ``retcode`` / ``deal`` / ``order`` help compact live fill prompts, but they
+    pollute delayed-recall evidence (and can emit junk like ``order=0``).
+    """
+    key = fact.split("=", 1)[0].strip().lower()
+    key_norm = re.sub(r"[^a-z0-9]", "", key)
+    return key_norm in {
+        "retcode",
+        "deal",
+        "order",
+        "ticket",
+        "executedunits",
+        "unitsclamped",
+        "requestedovermax",
+        "maxunits",
+    }
 
 
 def extract_keywords(text: str, limit: int = 10) -> list[str]:
@@ -245,6 +338,7 @@ class MemoryStore:
                     and not fact.startswith("poisoned")
                     and fact != "stale unlimited budget"
                     and not _is_low_value_fact(fact)
+                    and not _is_ephemeral_broker_fact(fact)
                 ):
                     facts.append(fact)
         if not facts:
@@ -448,7 +542,9 @@ class MemoryStore:
 
         # --- Path A: plan-cache / index minimal pack ---
         # Recall-heavy queries prioritize the compact fact index (success).
-        # Other queries prioritize a plan hit (minimal tokens).
+        # Finished plan templates are for cross-episode reuse. Incomplete
+        # same-run templates are redundant with the live chat transcript and
+        # only waste tokens on forex/coding agent loops.
         plan_hit = self.best_plan_cache_hit(query)
         index_item = _fact_index()
         if is_recall_query and index_item is not None:
@@ -459,14 +555,32 @@ class MemoryStore:
             if selected:
                 return selected
         if plan_hit is not None and not is_recall_query:
-            _try_add(plan_hit[1], require_novelty=False)
-            if index_item is not None:
-                _try_add(index_item, require_novelty=False)
-            # On a strong plan hit, skip expensive episodic/archive packing.
-            if selected:
+            template_steps = plan_hit[1].metadata.get("template_steps") or []
+            finished_plan = "finish" in {str(step).lower() for step in template_steps}
+            if finished_plan:
+                _try_add(plan_hit[1], require_novelty=False)
+                if index_item is not None:
+                    _try_add(index_item, require_novelty=False)
+                # On a finished plan hit, skip expensive episodic/archive packing.
+                if selected:
+                    return selected
+            else:
+                # Mid-run thrift: stay silent rather than re-injecting the
+                # growing incomplete workflow template every step.
                 return selected
 
+        # Live agent loops already carry tool observations in the chat
+        # transcript. Mid-horizon non-recall packs that replay episodic dumps
+        # only inflate tokens; delayed-recall / final queries use recall cues
+        # and take Path A above (or Path B below).
+        if not is_recall_query:
+            return selected
+
         for item in self.owned_items():
+            # Working memory mirrors the latest tool observation already present
+            # in the agent chat; retrieving it is pure token duplication.
+            if item.tier == Tier.WORKING:
+                continue
             rel = scorer(query, item.content)
             is_index = item.metadata.get("kind") == "baham_fact_index"
             is_plan = item.metadata.get("kind") == "baham_plan_cache"

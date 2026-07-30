@@ -1,4 +1,8 @@
-"""Train the BA-HAM RL controller (imitation → REINFORCE) on synthetic tasks."""
+"""Train the BA-HAM RL controller (imitation → REINFORCE).
+
+Supports synthetic delayed-recall tasks and/or logged real-agent trajectories
+under ``outputs/rl/trajectories/``.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +22,12 @@ from .controller import (
 from .policy import LinearSoftmaxPolicy
 from .state import encode_state
 from .tasks import iter_training_tasks
+from .trajectories import (
+    default_trajectories_dir,
+    imitation_batch_from_episodes,
+    load_episodes,
+    reinforce_batch_from_episodes,
+)
 
 
 @dataclass
@@ -29,6 +39,8 @@ class TrainResult:
     mean_success: float
     mean_delayed_recall: float
     mean_tokens: float
+    logged_episodes: int = 0
+    source: str = "synthetic"
 
 
 def _score_episode(
@@ -154,12 +166,8 @@ def run_episode(
         traj.append((state, action_idx, mask))
         action = decode_action(action_idx)
         controller.last_action = action
-        items = apply_retrieve_action(
-            agent.memory, action, query, budget, hybrid=False
-        )
-        items = pin_fact_index_on_recall(
-            agent.memory, items, query, budget, k=action.k
-        )
+        items = apply_retrieve_action(agent.memory, action, query, budget, hybrid=False)
+        items = pin_fact_index_on_recall(agent.memory, items, query, budget, k=action.k)
         if not items:
             items = agent.memory.retrieve_baham(query, budget)
         agent.token_cost += sum(i.token_cost for i in items)
@@ -190,8 +198,17 @@ def train_baham_rl(
     episodes_per_epoch: int = 16,
     seed: int = 0,
     regime: BudgetRegime | str = BudgetRegime.BALANCED,
+    trajectories: Path | None = None,
+    mix_synthetic: bool = True,
 ) -> TrainResult:
-    """Imitate the utility heuristic, then fine-tune with REINFORCE."""
+    """Imitate the utility heuristic, then fine-tune with REINFORCE.
+
+    ``trajectories`` — directory/file of logged real-agent episodes
+    (``baham_rl_episode_v1``). When provided, expert labels from those logs
+    feed imitation and logged policy actions feed REINFORCE. Synthetic tasks
+    remain the default filler / eval set unless ``mix_synthetic=False`` and
+    enough logged episodes exist.
+    """
     regime = BudgetRegime(regime)
     out = out or default_checkpoint_path()
     rng = random.Random(seed)
@@ -204,33 +221,77 @@ def train_baham_rl(
         BudgetRegime.BALANCED,
         BudgetRegime.GENEROUS,
     ]
-    states, actions, masks = collect_imitation_batch(
-        tasks, regime=regime, regimes=all_regimes
-    )
+
+    traj_path = trajectories
+    if traj_path is None:
+        # Auto-pick logged real runs when present.
+        default_dir = default_trajectories_dir()
+        if default_dir.is_dir() and any(default_dir.glob("*.json")):
+            traj_path = default_dir
+    logged = load_episodes(traj_path) if traj_path is not None else []
+
+    states: list[list[float]] = []
+    actions: list[int] = []
+    masks: list[list[bool]] = []
+    source_parts: list[str] = []
+
+    if logged:
+        ls, la, lm = imitation_batch_from_episodes(logged)
+        states.extend(ls)
+        actions.extend(la)
+        masks.extend(lm)
+        source_parts.append(f"logged:{len(logged)}")
+
+    use_synthetic = mix_synthetic or not logged
+    if use_synthetic:
+        ss, sa, sm = collect_imitation_batch(tasks, regime=regime, regimes=all_regimes)
+        states.extend(ss)
+        actions.extend(sa)
+        masks.extend(sm)
+        source_parts.append("synthetic")
+
+    if not states:
+        raise ValueError(
+            "No imitation data: provide --trajectories with logged episodes "
+            "or enable synthetic mix (default)."
+        )
+
     imitate_loss = policy.imitate(
         states, actions, masks, lr=0.15, epochs=imitate_epochs
     )
 
     controller = BahamRlController(policy=policy, greedy=False, fallback=True)
     total_eps = 0
-    mean_return = 0.0
+    logged_trajs, logged_returns = (
+        reinforce_batch_from_episodes(logged) if logged else ([], [])
+    )
 
     for _ in range(rl_epochs):
         trajs = []
         returns = []
-        ep_rets = []
-        for _j in range(episodes_per_epoch):
-            task = tasks[rng.randrange(len(tasks))]
-            ep_regime = all_regimes[rng.randrange(len(all_regimes))]
-            traj, ret, _success, _delayed, _tokens = run_episode(
-                task, controller, ep_regime, explore=True, rng=rng
+        # Prefer replaying logged real-agent episodes when available.
+        if logged_trajs:
+            for _j in range(episodes_per_epoch):
+                idx = rng.randrange(len(logged_trajs))
+                trajs.append(logged_trajs[idx])
+                returns.append(logged_returns[idx])
+                total_eps += 1
+        if use_synthetic or not logged_trajs:
+            n_synth = (
+                episodes_per_epoch
+                if not logged_trajs
+                else max(1, episodes_per_epoch // 2)
             )
-            returns.append([ret] * len(traj))
-            trajs.append(traj)
-            ep_rets.append(ret)
-            total_eps += 1
+            for _j in range(n_synth):
+                task = tasks[rng.randrange(len(tasks))]
+                ep_regime = all_regimes[rng.randrange(len(all_regimes))]
+                traj, ret, _success, _delayed, _tokens = run_episode(
+                    task, controller, ep_regime, explore=True, rng=rng
+                )
+                returns.append([ret] * len(traj))
+                trajs.append(traj)
+                total_eps += 1
         policy.reinforce_update(trajs, returns, lr=0.04)
-        mean_return = sum(ep_rets) / len(ep_rets)
 
     policy.save(out)
     eval_ctrl = BahamRlController(policy=policy, greedy=True, fallback=True)
@@ -239,9 +300,7 @@ def train_baham_rl(
     eval_t: list[float] = []
     eval_r: list[float] = []
     for task in tasks[: min(8, len(tasks))]:
-        _, ret, s, d, t = run_episode(
-            task, eval_ctrl, regime, explore=False, rng=rng
-        )
+        _, ret, s, d, t = run_episode(task, eval_ctrl, regime, explore=False, rng=rng)
         eval_s.append(s)
         eval_d.append(d)
         eval_t.append(t)
@@ -255,4 +314,6 @@ def train_baham_rl(
         mean_success=round(sum(eval_s) / max(1, len(eval_s)), 6),
         mean_delayed_recall=round(sum(eval_d) / max(1, len(eval_d)), 6),
         mean_tokens=round(sum(eval_t) / max(1, len(eval_t)), 6),
+        logged_episodes=len(logged),
+        source="+".join(source_parts) if source_parts else "none",
     )
