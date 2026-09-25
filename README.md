@@ -143,3 +143,17 @@ archive, plan cache, utility controller, or learned RL policy. The `hiagent`
 baseline is the deterministic proxy for hierarchical working-memory management
 in long-horizon agent tasks. The `agentic_plan_caching` baseline is the
 deterministic proxy for test-time procedural memory that reuses successful plans.
+
+
+### Cross-domain publication matrix
+
+To address task diversity, repeated seeds, and a second benchmark family:
+
+```bash
+PYTHONPATH=src python3 -m baham.cli publication-eval \
+  --out outputs/publication_eval \
+  --seeds 0,1,2,3,4 \
+  --budget-regime balanced
+```
+
+The command runs forex plus coding/app-building tasks across the thesis benchmark architecture set and reports means, sample standard deviations, and 95% confidence-interval half-widths.

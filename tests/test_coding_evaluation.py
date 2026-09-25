@@ -61,6 +61,46 @@ class CodingEvaluationTest(unittest.TestCase):
             self.assertTrue((out / "eval" / "manifest.json").exists())
             agg = aggregate_by_architecture(rows)
             self.assertIn("baham", agg)
+            self.assertIn("ci95_cost", agg["baham"])
+            self.assertEqual(agg["baham"]["seed_count"], 1.0)
+
+    def test_run_coding_evaluation_supports_repeated_seeds(self):
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {
+                "content": (
+                    '{"thought":"finish","action":"finish","args":{},'
+                    '"final_answer":"Built app/ package with argparse add list done and tests/test_todo.py"}'
+                ),
+                "usage": {"total_tokens": 20},
+                "latency_ms": 1,
+            }
+
+        with TemporaryDirectory() as d:
+            out = Path(d)
+            task_file = out / "one_task.jsonl"
+            task_file.write_text(
+                Path(PROJECT_ROOT / "data/tasks/long_horizon_apps.jsonl")
+                .read_text(encoding="utf-8")
+                .splitlines()[0]
+                + "\n",
+                encoding="utf-8",
+            )
+            with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+                rows = run_coding_evaluation(
+                    task_file,
+                    out / "eval",
+                    architectures=[],
+                    budget_regimes=[BudgetRegime.BALANCED],
+                    limit=1,
+                    seeds=[0, 1],
+                )
+            expected_rows = len(BENCHMARK_ARCHITECTURES) * 2
+            self.assertEqual(len(rows), expected_rows)
+            self.assertEqual(sorted({r.seed for r in rows}), [0, 1])
+            manifest = (out / "eval" / "manifest.json").read_text(encoding="utf-8")
+            self.assertIn('"seeds": [', manifest)
+            agg = aggregate_by_architecture(rows)
+            self.assertEqual(agg["baham"]["seed_count"], 2.0)
 
     def test_early_recall_scans_workspace_files(self):
         with TemporaryDirectory() as d:

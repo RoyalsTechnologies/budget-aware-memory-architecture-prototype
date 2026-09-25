@@ -69,6 +69,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     coding_eval.add_argument("--model", default=None)
     coding_eval.add_argument("--limit", type=int, default=None)
+    coding_eval.add_argument(
+        "--seeds",
+        default="0",
+        help="comma-separated repeat-run ids (default: 0). Live LLM runs are not deterministic.",
+    )
     empirical = sub.add_parser(
         "empirical-run",
         help="run real-model empirical evaluation from a JSONL task file",
@@ -208,6 +213,58 @@ def main(argv: list[str] | None = None) -> None:
         type=int,
         default=None,
         help="override each task's max_steps (use for a shorter defense run)",
+    )
+    publication_eval = sub.add_parser(
+        "publication-eval",
+        help=(
+            "run the cross-domain evaluation matrix: forex plus coding tasks, "
+            "with repeated seeds and aggregate statistics"
+        ),
+    )
+    publication_eval.add_argument(
+        "--forex-tasks",
+        type=Path,
+        default=Path("data/tasks/long_horizon_forex.jsonl"),
+    )
+    publication_eval.add_argument(
+        "--coding-tasks",
+        type=Path,
+        default=Path("data/tasks/long_horizon_apps.jsonl"),
+    )
+    publication_eval.add_argument("--out", type=Path, default=Path("outputs/publication_eval"))
+    publication_eval.add_argument(
+        "--architecture",
+        action="append",
+        default=[],
+        choices=[
+            "fixed_rag",
+            "hiagent",
+            "agentic_plan_caching",
+            "baham",
+            "baham_utility",
+        ],
+        help="architecture to evaluate (repeatable; default: thesis benchmark set)",
+    )
+    publication_eval.add_argument(
+        "--budget-regime",
+        action="append",
+        default=[],
+        dest="budget_regimes",
+        choices=[r.value for r in BudgetRegime],
+        help="budget regime to evaluate (repeatable; default: balanced)",
+    )
+    publication_eval.add_argument("--model", default=None)
+    publication_eval.add_argument("--limit", type=int, default=None)
+    publication_eval.add_argument(
+        "--seeds",
+        default="0,1,2,3,4",
+        help="comma-separated repeat-run ids (default: 0,1,2,3,4)",
+    )
+    publication_eval.add_argument(
+        "--forex-max-steps",
+        type=int,
+        default=None,
+        help="optional forex max-steps override for short dry runs",
     )
     forex_tasks = sub.add_parser(
         "forex-tasks",
@@ -356,6 +413,7 @@ def main(argv: list[str] | None = None) -> None:
             if args.budget_regimes
             else None
         )
+        seeds = [int(s.strip()) for s in str(args.seeds).split(",") if s.strip()]
         rows = run_coding_evaluation(
             args.tasks,
             args.out,
@@ -363,6 +421,7 @@ def main(argv: list[str] | None = None) -> None:
             budget_regimes=regimes,
             model=args.model,
             limit=args.limit,
+            seeds=seeds or [0],
         )
         print(json.dumps(aggregate_by_architecture(rows), indent=2))
         print(f"Wrote coding evaluation to {args.out}")
@@ -500,6 +559,48 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(json.dumps(aggregate_by_architecture(rows), indent=2))
         print(f"Wrote forex evaluation to {args.out}")
+    elif args.cmd == "publication-eval":
+        architectures = (
+            [Architecture(a) for a in args.architecture] if args.architecture else None
+        )
+        regimes = (
+            [BudgetRegime(r) for r in args.budget_regimes]
+            if args.budget_regimes
+            else [BudgetRegime.BALANCED]
+        )
+        seeds = [int(s.strip()) for s in str(args.seeds).split(",") if s.strip()]
+        out = args.out
+        out.mkdir(parents=True, exist_ok=True)
+        forex_rows = run_forex_evaluation(
+            args.forex_tasks,
+            out / "forex",
+            architectures=architectures,
+            budget_regimes=regimes,
+            model=args.model,
+            limit=args.limit,
+            seeds=seeds or [0],
+            max_steps=args.forex_max_steps,
+        )
+        coding_rows = run_coding_evaluation(
+            args.coding_tasks,
+            out / "coding",
+            architectures=architectures,
+            budget_regimes=regimes,
+            model=args.model,
+            limit=args.limit,
+            seeds=seeds or [0],
+        )
+        summary = {
+            "kind": "cross_domain_publication_eval",
+            "domains": ["forex", "coding"],
+            "seeds": seeds or [0],
+            "budget_regimes": [r.value for r in regimes],
+            "forex": aggregate_by_architecture(forex_rows),
+            "coding": aggregate_by_architecture(coding_rows),
+        }
+        (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(json.dumps(summary, indent=2))
+        print(f"Wrote cross-domain publication evaluation to {out}")
     elif args.cmd == "forex-tasks":
         results = run_forex_tasks_file(
             args.tasks,

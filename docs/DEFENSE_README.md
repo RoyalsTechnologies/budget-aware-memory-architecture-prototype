@@ -198,3 +198,17 @@ Open `http://127.0.0.1:8044`.
 > Budget-aware hierarchical memory control improves the quality–cost trade-off for long-horizon agents relative to Budgeted Retrieval, HiAgent, and APC, while preserving delayed recall under constrained budgets; a dual utility/learned controller over the same tiers makes the design both interpretable and extensible.
 
 **What earns the “+”:** honest ceilings, clear RQs, mechanism ablations, dual-controller science, reproducible artifact—not louder adjectives.
+
+
+## Cross-Domain Publication-Readiness Matrix
+
+The artifact now supports the examiner-requested expansion beyond a single run:
+
+```bash
+PYTHONPATH=src python3 -m baham.cli publication-eval \
+  --out outputs/publication_eval \
+  --seeds 0,1,2,3,4 \
+  --budget-regime balanced
+```
+
+This runs the benchmark architecture set on forex and coding/app-building tasks, records repeated-seed rows, and writes aggregate means, sample standard deviations, and 95% confidence-interval half-widths. Full execution still requires live LLM/MT5 resources, but the protocol is implemented rather than merely proposed.

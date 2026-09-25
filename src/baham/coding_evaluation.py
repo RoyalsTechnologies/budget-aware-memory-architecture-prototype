@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -280,8 +281,14 @@ def run_coding_evaluation(
     model: str | None = None,
     limit: int | None = None,
     workspaces_dir: Path | None = None,
+    seeds: list[int] | None = None,
 ) -> list[CodingEvalRow]:
-    """Run long-horizon app-building tasks across memory architectures."""
+    """Run long-horizon app-building tasks across memory architectures.
+
+    ``seeds`` are repeat-run identifiers. Live LLM calls are not perfectly
+    deterministic, so repeated seeds make variance explicit in the output matrix
+    and keep workspace/log directories isolated for each repetition.
+    """
     tasks = load_coding_tasks(tasks_path)
     if limit:
         tasks = tasks[:limit]
@@ -290,6 +297,7 @@ def run_coding_evaluation(
 
     archs = list(architectures or BENCHMARK_ARCHITECTURES)
     regimes = list(budget_regimes or list(BudgetRegime))
+    seed_list = list(seeds) if seeds else [0]
     out_dir.mkdir(parents=True, exist_ok=True)
     ws_root = (workspaces_dir or out_dir / "workspaces").resolve()
     ws_root.mkdir(parents=True, exist_ok=True)
@@ -300,6 +308,7 @@ def run_coding_evaluation(
         "tasks_file": str(tasks_path),
         "architectures": [a.value for a in archs],
         "budget_regimes": [r.value for r in regimes],
+        "seeds": seed_list,
         "model": model or agent_model(),
         "task_count": len(tasks),
     }
@@ -307,58 +316,61 @@ def run_coding_evaluation(
         json.dumps(manifest, indent=2), encoding="utf-8"
     )
 
-    for task in tasks:
-        for regime in regimes:
-            for arch in archs:
-                workspace = prepare_build_workspace(task, ws_root / arch.value)
-                result = run_coding_task(
-                    task,
-                    workspace=workspace,
-                    architecture=arch,
-                    budget_regime=regime,
-                    model=model or agent_model(),
-                    out_dir=out_dir / "runs" / arch.value / regime.value,
-                )
-                workspace_text = scan_workspace_text(workspace)
-                delayed_recall = _early_recall_score(
-                    result.final_answer, workspace_text, task.early_checks
-                )
-                retrieval_calls, memory_reuse = _retrieval_stats(result.logs)
-                success_value = 1.0 if result.success else 0.0
-                horizon_utilization = (
-                    round(result.steps / task.max_steps, 4) if task.max_steps else 0.0
-                )
-                row = CodingEvalRow(
-                    task_id=task.task_id,
-                    architecture=arch.value,
-                    budget_regime=regime.value,
-                    stress="clean",
-                    seed=0,
-                    variant_id="base",
-                    horizon_steps=result.steps,
-                    delayed_recall_gap=max(0, task.max_steps - 1),
-                    delayed_recall_success=round(delayed_recall, 4),
-                    success=success_value,
-                    token_cost=result.token_cost,
-                    retrieval_calls=retrieval_calls,
-                    latency_ms=round(sum(log.latency_ms for log in result.logs), 4),
-                    retrieval_precision=round(memory_reuse, 4),
-                    useful_memory_ratio=round(memory_reuse, 4),
-                    redundant_context_ratio=round(1 - memory_reuse, 4),
-                    plan_consistency=1.0,
-                    robustness=round(success_value * delayed_recall, 4),
-                    cost_normalized_success=round(
-                        success_value / max(1, result.token_cost), 8
-                    ),
-                    score=result.score,
-                    checks_passed=result.checks_passed,
-                    checks_total=result.checks_total,
-                    tests_passed=result.tests_passed,
-                    horizon_utilization=horizon_utilization,
-                )
-                rows.append(row)
+    for seed in seed_list:
+        for task in tasks:
+            for regime in regimes:
+                for arch in archs:
+                    workspace = prepare_build_workspace(
+                        task, ws_root / f"seed{seed}" / arch.value / regime.value / task.task_id
+                    )
+                    result = run_coding_task(
+                        task,
+                        workspace=workspace,
+                        architecture=arch,
+                        budget_regime=regime,
+                        model=model or agent_model(),
+                        out_dir=out_dir / "runs" / f"seed{seed}" / arch.value / regime.value,
+                    )
+                    workspace_text = scan_workspace_text(workspace)
+                    delayed_recall = _early_recall_score(
+                        result.final_answer, workspace_text, task.early_checks
+                    )
+                    retrieval_calls, memory_reuse = _retrieval_stats(result.logs)
+                    success_value = 1.0 if result.success else 0.0
+                    horizon_utilization = (
+                        round(result.steps / task.max_steps, 4) if task.max_steps else 0.0
+                    )
+                    row = CodingEvalRow(
+                        task_id=task.task_id,
+                        architecture=arch.value,
+                        budget_regime=regime.value,
+                        stress="clean",
+                        seed=seed,
+                        variant_id="base",
+                        horizon_steps=result.steps,
+                        delayed_recall_gap=max(0, task.max_steps - 1),
+                        delayed_recall_success=round(delayed_recall, 4),
+                        success=success_value,
+                        token_cost=result.token_cost,
+                        retrieval_calls=retrieval_calls,
+                        latency_ms=round(sum(log.latency_ms for log in result.logs), 4),
+                        retrieval_precision=round(memory_reuse, 4),
+                        useful_memory_ratio=round(memory_reuse, 4),
+                        redundant_context_ratio=round(1 - memory_reuse, 4),
+                        plan_consistency=1.0,
+                        robustness=round(success_value * delayed_recall, 4),
+                        cost_normalized_success=round(
+                            success_value / max(1, result.token_cost), 8
+                        ),
+                        score=result.score,
+                        checks_passed=result.checks_passed,
+                        checks_total=result.checks_total,
+                        tests_passed=result.tests_passed,
+                        horizon_utilization=horizon_utilization,
+                    )
+                    rows.append(row)
+                    _write_outputs(out_dir, rows)
 
-    _write_outputs(out_dir, rows)
     return rows
 
 
@@ -373,13 +385,39 @@ def _write_outputs(out_dir: Path, rows: list[CodingEvalRow]) -> None:
         writer.writerows(payload)
 
 
+def _mean(values: list[float]) -> float:
+    return sum(values) / len(values) if values else 0.0
+
+
+def _sample_std(values: list[float]) -> float:
+    if len(values) < 2:
+        return 0.0
+    m = _mean(values)
+    return math.sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
+
+
+def _ci95(values: list[float]) -> float:
+    """Normal-approximation half-width; useful once seeds/tasks > 1."""
+    if len(values) < 2:
+        return 0.0
+    return 1.96 * _sample_std(values) / math.sqrt(len(values))
+
+
 def aggregate_by_architecture(rows: list[CodingEvalRow]) -> dict[str, dict[str, float]]:
     grouped: dict[str, list[CodingEvalRow]] = {}
     for row in rows:
         grouped.setdefault(row.architecture, []).append(row)
     agg: dict[str, dict[str, float]] = {}
     for arch, group in grouped.items():
+        costs = [float(r.token_cost) for r in group]
+        success = [float(r.success) for r in group]
+        delayed = [float(r.delayed_recall_success) for r in group]
+        cns = [float(r.cost_normalized_success) for r in group]
+        robustness = [float(r.robustness) for r in group]
         agg[arch] = {
+            "n": float(len(group)),
+            "task_count": float(len({r.task_id for r in group})),
+            "seed_count": float(len({r.seed for r in group})),
             "mean_horizon_steps": round(
                 sum(r.horizon_steps for r in group) / len(group), 4
             ),
@@ -389,14 +427,16 @@ def aggregate_by_architecture(rows: list[CodingEvalRow]) -> dict[str, dict[str, 
             "mean_delayed_recall_gap": round(
                 sum(r.delayed_recall_gap for r in group) / len(group), 4
             ),
-            "mean_delayed_recall_success": round(
-                sum(r.delayed_recall_success for r in group) / len(group), 4
-            ),
-            "mean_success": round(sum(r.success for r in group) / len(group), 4),
-            "mean_cost": round(sum(r.token_cost for r in group) / len(group), 4),
-            "mean_cost_normalized_success": round(
-                sum(r.cost_normalized_success for r in group) / len(group), 8
-            ),
-            "mean_robustness": round(sum(r.robustness for r in group) / len(group), 4),
+            "mean_delayed_recall_success": round(_mean(delayed), 4),
+            "ci95_delayed_recall_success": round(_ci95(delayed), 4),
+            "mean_success": round(_mean(success), 4),
+            "ci95_success": round(_ci95(success), 4),
+            "mean_cost": round(_mean(costs), 4),
+            "std_cost": round(_sample_std(costs), 4),
+            "ci95_cost": round(_ci95(costs), 4),
+            "mean_cost_normalized_success": round(_mean(cns), 8),
+            "ci95_cost_normalized_success": round(_ci95(cns), 8),
+            "mean_robustness": round(_mean(robustness), 4),
+            "ci95_robustness": round(_ci95(robustness), 4),
         }
     return agg
