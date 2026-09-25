@@ -56,6 +56,8 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
+      # Long application-building prompts can exceed ten minutes on local models.
+      - LLM_TIMEOUT=1800
       # Reach the MT5 bridge by compose service name from inside this container
       # (overrides MT5_BRIDGE_HOST=localhost in .env, which is for host runs).
       - MT5_BRIDGE_HOST=metatrader5

@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+import csv
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from .agents.forex import ForexTask, load_forex_tasks, run_forex_task
+from .coding_evaluation import (
+    BENCHMARK_ARCHITECTURES,
+    CodingEvalRow,
+    aggregate_by_architecture,
+    result_to_eval_row,
+)
+from .config import agent_model
+from .models import Architecture, BudgetRegime
+
+DEFAULT_FOREX_TASKS = Path("data/tasks/long_horizon_forex.jsonl")
+DEFAULT_DEFENSE_TASKS = Path("data/tasks/defense_forex.jsonl")
+
+
+def _write_outputs(out_dir: Path, rows: list[CodingEvalRow]) -> None:
+    payload = [asdict(row) for row in rows]
+    (out_dir / "summary.json").write_text(
+        json.dumps(payload, indent=2), encoding="utf-8"
+    )
+    if not payload:
+        return
+    with (out_dir / "summary.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(payload[0].keys()))
+        writer.writeheader()
+        writer.writerows(payload)
+
+
+def _task_with_step_cap(task: ForexTask, max_steps: int | None) -> ForexTask:
+    if max_steps is None or max_steps <= 0:
+        return task
+    return ForexTask(
+        task_id=task.task_id,
+        goal=task.goal,
+        success_checks=task.success_checks,
+        early_checks=task.early_checks,
+        max_steps=max_steps,
+        allow_orders=task.allow_orders,
+        max_units=task.max_units,
+        long_horizon=task.long_horizon,
+    )
+
+
+def run_forex_evaluation(
+    tasks_path: Path,
+    out_dir: Path,
+    *,
+    architectures: list[Architecture] | None = None,
+    budget_regimes: list[BudgetRegime] | None = None,
+    model: str | None = None,
+    limit: int | None = None,
+    seeds: list[int] | None = None,
+    max_steps: int | None = None,
+) -> list[CodingEvalRow]:
+    """Run multi-phase forex tasks across memory architectures."""
+    tasks = load_forex_tasks(tasks_path)
+    if limit:
+        tasks = tasks[:limit]
+    if not tasks:
+        raise ValueError(f"No forex tasks found in {tasks_path}")
+
+    archs = list(architectures or BENCHMARK_ARCHITECTURES)
+    regimes = list(budget_regimes or list(BudgetRegime))
+    seed_list = list(seeds) if seeds else [0]
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    rows: list[CodingEvalRow] = []
+    manifest = {
+        "kind": "long_horizon_forex_eval",
+        "tasks_file": str(tasks_path),
+        "architectures": [a.value for a in archs],
+        "budget_regimes": [r.value for r in regimes],
+        "seeds": seed_list,
+        "max_steps_override": max_steps,
+        "model": model or agent_model(),
+        "task_count": len(tasks),
+    }
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
+
+    for seed in seed_list:
+        for task in tasks:
+            run_task = _task_with_step_cap(task, max_steps)
+            for regime in regimes:
+                for arch in archs:
+                    result = run_forex_task(
+                        run_task,
+                        architecture=arch,
+                        budget_regime=regime,
+                        model=model or agent_model(),
+                        out_dir=(
+                            out_dir
+                            / "runs"
+                            / f"seed{seed}"
+                            / arch.value
+                            / regime.value
+                            / run_task.task_id
+                        ),
+                    )
+                    delayed_recall = (
+                        result.delayed_recall_success
+                        if run_task.early_checks
+                        else None
+                    )
+                    rows.append(
+                        result_to_eval_row(
+                            result,
+                            task_id=run_task.task_id,
+                            architecture=arch.value,
+                            budget_regime=regime.value,
+                            max_steps=run_task.max_steps,
+                            delayed_recall_success=delayed_recall,
+                            seed=seed,
+                        )
+                    )
+                    _write_outputs(out_dir, rows)
+
+    return rows

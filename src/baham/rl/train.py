@@ -23,7 +23,7 @@ from .controller import (
 )
 from .policy import LinearSoftmaxPolicy
 from .state import encode_state
-from .tasks import iter_training_tasks
+from .tasks import iter_training_tasks, parse_horizons
 from .trajectories import (
     default_trajectories_dir,
     imitation_batch_from_episodes,
@@ -275,6 +275,7 @@ def train_baham_rl(
     regime: BudgetRegime | str = BudgetRegime.BALANCED,
     trajectories: Path | None = None,
     mix_synthetic: bool = True,
+    horizons: tuple[int, ...] | str | None = None,
 ) -> TrainResult:
     """Imitate the utility heuristic, then fine-tune with REINFORCE.
 
@@ -283,11 +284,18 @@ def train_baham_rl(
     feed imitation and logged policy actions feed REINFORCE. Synthetic tasks
     remain the default filler / eval set unless ``mix_synthetic=False`` and
     enough logged episodes exist.
+
+    ``horizons`` — synthetic episode lengths (e.g. ``(8, 12, 16, 100)``).
     """
     regime = BudgetRegime(regime)
     out = out or default_checkpoint_path()
     rng = random.Random(seed)
-    tasks = iter_training_tasks(n_tasks, seed=seed)
+    horizon_tuple = (
+        parse_horizons(horizons)
+        if isinstance(horizons, str) or horizons is None
+        else tuple(int(h) for h in horizons)
+    )
+    tasks = iter_training_tasks(n_tasks, horizons=horizon_tuple, seed=seed)
     policy = LinearSoftmaxPolicy.random(seed=seed)
     # Imitate thrifty expert labels across all budgets so strict does not
     # inherit a balanced-only "safe and heavy" policy.

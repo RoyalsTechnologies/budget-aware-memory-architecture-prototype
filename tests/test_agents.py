@@ -416,15 +416,290 @@ class ForexOrderToolTest(unittest.TestCase):
         finally:
             client.close()
 
+    def test_analyze_pairs_and_trade_dry_run_keeps_account_flat(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        client = MT5Client(mock=True)
+        try:
+            tools = forex_tools(client, allow_orders=False, max_units=10)
+            payload = json.loads(
+                tools["analyze_pairs_and_trade"].fn(
+                    {"instruments": ["EUR_USD", "GBP_USD"], "period": 14}
+                )
+            )
+            self.assertEqual(payload["mode"], "dry_run")
+            self.assertEqual(len(payload["results"]), 2)
+            self.assertTrue(all(row["dry_run"] for row in payload["results"]))
+            self.assertTrue(all(abs(row["units"]) == 10 for row in payload["results"]))
+            self.assertEqual(client.open_trades()["trades"], [])
+        finally:
+            client.close()
+
+    def test_analyze_pairs_and_trade_executes_one_order_per_pair(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        client = MT5Client(mock=True)
+        try:
+            tools = forex_tools(client, allow_orders=True, max_units=7)
+            payload = json.loads(
+                tools["analyze_pairs_and_trade"].fn(
+                    {"instruments": "EUR_USD,GBP_USD,USD_JPY", "period": 14}
+                )
+            )
+            self.assertEqual(payload["mode"], "live")
+            self.assertEqual(len(payload["results"]), 3)
+            self.assertTrue(
+                all("orderFillTransaction" in row["order_result"] for row in payload["results"])
+            )
+            trades = client.open_trades()["trades"]
+            self.assertEqual(len(trades), 3)
+            self.assertEqual(
+                {trade["instrument"] for trade in trades},
+                {"EUR_USD", "GBP_USD", "USD_JPY"},
+            )
+            self.assertTrue(
+                all(abs(int(float(trade["currentUnits"]))) == 7 for trade in trades)
+            )
+        finally:
+            client.close()
+
+    def test_analyze_pairs_and_trade_covers_all_major_pairs_by_default(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        majors = [
+            "EUR_USD",
+            "GBP_USD",
+            "USD_JPY",
+            "USD_CHF",
+            "AUD_USD",
+            "USD_CAD",
+            "NZD_USD",
+        ]
+        client = MT5Client(mock=True)
+        try:
+            tools = forex_tools(client, allow_orders=False, max_units=1)
+            payload = json.loads(
+                tools["analyze_pairs_and_trade"].fn(
+                    {"instruments": ",".join(majors), "period": 14}
+                )
+            )
+
+            self.assertEqual(payload["pairs_requested"], majors)
+            self.assertEqual(
+                [row["instrument"] for row in payload["results"]],
+                majors,
+            )
+        finally:
+            client.close()
+
+    def test_analyze_pairs_and_trade_all_dry_run_covers_large_catalog(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        class ManyPairClient:
+            mock = True
+            broker = "mt5"
+
+            def __init__(self):
+                self.pairs = [f"X{i:03d}_Y{i:03d}" for i in range(126)]
+
+            def list_instruments(self, account_id=None):
+                return {
+                    "broker": self.broker,
+                    "instruments": [
+                        {
+                            "name": pair,
+                            "symbol": pair.replace("_", ""),
+                            "type": "CURRENCY",
+                            "displayName": pair,
+                        }
+                        for pair in self.pairs
+                    ],
+                }
+
+            def candles(self, instrument, count=10, granularity="H1"):
+                return {
+                    "candles": [
+                        {"mid": {"c": f"{1.0 + idx * 0.001:.5f}"}}
+                        for idx in range(count)
+                    ]
+                }
+
+            def create_market_order(
+                self, instrument, units, *, account_id=None, dry_run=True
+            ):
+                return {
+                    "broker": self.broker,
+                    "dry_run": dry_run,
+                    "order": {
+                        "instrument": instrument,
+                        "symbol": instrument.replace("_", ""),
+                        "units": str(units),
+                        "volume": 0.01,
+                    },
+                }
+
+        client = ManyPairClient()
+        tools = forex_tools(client, allow_orders=False, max_units=1)
+        payload = json.loads(
+            tools["analyze_pairs_and_trade"].fn(
+                {"instruments": "all", "period": 14}
+            )
+        )
+
+        self.assertEqual(payload["mode"], "dry_run")
+        self.assertEqual(payload["pairs_available"], 126)
+        self.assertEqual(payload["pairs_analyzed"], 126)
+        self.assertFalse(payload["truncated_by_max_pairs"])
+        self.assertEqual(payload["result_detail"], "compact")
+        self.assertEqual(len(payload["results"]), 126)
+        self.assertTrue(
+            all(row["order_status"] == "dry_run" for row in payload["results"])
+        )
+
+    def test_analyze_pairs_and_trade_all_live_defaults_to_safety_cap(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        class ManyPairClient:
+            mock = True
+            broker = "mt5"
+
+            def list_instruments(self, account_id=None):
+                return {
+                    "broker": self.broker,
+                    "instruments": [
+                        {
+                            "name": f"X{i:03d}_Y{i:03d}",
+                            "symbol": f"X{i:03d}Y{i:03d}",
+                            "type": "CURRENCY",
+                            "displayName": f"X{i:03d}/Y{i:03d}",
+                        }
+                        for i in range(126)
+                    ],
+                }
+
+            def candles(self, instrument, count=10, granularity="H1"):
+                return {
+                    "candles": [
+                        {"mid": {"c": f"{1.0 + idx * 0.001:.5f}"}}
+                        for idx in range(count)
+                    ]
+                }
+
+            def create_market_order(
+                self, instrument, units, *, account_id=None, dry_run=True
+            ):
+                return {
+                    "broker": self.broker,
+                    "orderFillTransaction": {
+                        "id": instrument,
+                        "volume": 0.01,
+                    },
+                }
+
+        payload = json.loads(
+            forex_tools(ManyPairClient(), allow_orders=True, max_units=1)[
+                "analyze_pairs_and_trade"
+            ].fn({"instruments": "all", "period": 14})
+        )
+
+        self.assertEqual(payload["mode"], "live")
+        self.assertEqual(payload["pairs_available"], 126)
+        self.assertEqual(payload["pairs_analyzed"], 12)
+        self.assertTrue(payload["truncated_by_max_pairs"])
+
+    def test_analyze_pairs_and_trade_all_analysis_only_skips_orders(self):
+        import json
+
+        from baham.agents.forex import forex_tools
+
+        class ManyPairClient:
+            mock = True
+            broker = "mt5"
+
+            def __init__(self):
+                self.order_calls = 0
+
+            def list_instruments(self, account_id=None):
+                return {
+                    "broker": self.broker,
+                    "instruments": [
+                        {
+                            "name": f"X{i:03d}_Y{i:03d}",
+                            "symbol": f"X{i:03d}Y{i:03d}",
+                            "type": "CURRENCY",
+                            "displayName": f"X{i:03d}/Y{i:03d}",
+                        }
+                        for i in range(126)
+                    ],
+                }
+
+            def candles(self, instrument, count=10, granularity="H1"):
+                return {
+                    "candles": [
+                        {"mid": {"c": f"{1.0 + idx * 0.001:.5f}"}}
+                        for idx in range(count)
+                    ]
+                }
+
+            def create_market_order(
+                self, instrument, units, *, account_id=None, dry_run=True
+            ):
+                self.order_calls += 1
+                return {}
+
+        client = ManyPairClient()
+        payload = json.loads(
+            forex_tools(client, allow_orders=True, max_units=1)[
+                "analyze_pairs_and_trade"
+            ].fn({"instruments": "all", "period": 14, "place_orders": False})
+        )
+
+        self.assertEqual(payload["mode"], "analysis_only")
+        self.assertFalse(payload["place_orders"])
+        self.assertEqual(payload["pairs_analyzed"], 126)
+        self.assertEqual(client.order_calls, 0)
+        self.assertTrue(
+            all(
+                row["order_status"] == "not_requested"
+                and row["order_result"] is None
+                for row in payload["results"]
+            )
+        )
+
     def test_forex_system_prompt_describes_trade_workflow(self):
         from baham.agents.forex import FOREX_SYSTEM_PROMPT, forex_system_prompt
 
-        for token in ("get_rsi", "place_market_order", "finish", "hard cap"):
+        for token in (
+            "get_rsi",
+            "analyze_pairs_and_trade",
+            "place_market_order",
+            "finish",
+            "hard cap",
+        ):
             self.assertIn(token, FOREX_SYSTEM_PROMPT)
         prompt = forex_system_prompt(max_units=1, allow_orders=True)
         self.assertIn("|units| <= 1", prompt)
         self.assertIn("LIVE orders enabled", prompt)
-        self.assertIn("Minimize steps", prompt)
+        self.assertIn("For multiple pairs", prompt)
+        self.assertIn("Quick trade workflow", prompt)
+
+    def test_forex_system_prompt_long_horizon_mode(self):
+        from baham.agents.forex import forex_system_prompt
+
+        prompt = forex_system_prompt(long_horizon=True)
+        self.assertIn("Long-horizon workflow mode", prompt)
+        self.assertIn("Do NOT use analyze_pairs_and_trade", prompt)
+        self.assertIn("Finish when the goal is done", prompt)
 
 
 class ResolveFinalAnswerTest(unittest.TestCase):
@@ -581,6 +856,103 @@ class CompactObservationForPromptTest(unittest.TestCase):
         )
         self.assertGreater(len(out), 400)
 
+    def test_baham_compacts_pair_trade_as_complete_workflow(self):
+        import json
+
+        from baham.agents.base import compact_observation_for_prompt
+        from baham.budgets import get_budget
+        from baham.models import BudgetRegime
+
+        raw = json.dumps(
+            {
+                "mode": "live",
+                "results": [
+                    {
+                        "instrument": "EUR_USD",
+                        "rsi": 43.42,
+                        "signal": "neutral",
+                        "decision": "sell_neutral_tilt",
+                        "units": -1000,
+                        "dry_run": False,
+                        "order_result": {"orderFillTransaction": {"deal": 1}},
+                    },
+                    {
+                        "instrument": "GBP_USD",
+                        "rsi": 43.89,
+                        "signal": "neutral",
+                        "decision": "sell_neutral_tilt",
+                        "units": -1000,
+                        "dry_run": False,
+                        "order_result": {"orderFillTransaction": {"deal": 2}},
+                    },
+                    {
+                        "instrument": "USD_JPY",
+                        "rsi": 65.72,
+                        "signal": "neutral",
+                        "decision": "buy_neutral_tilt",
+                        "units": 1000,
+                        "dry_run": False,
+                        "order_result": {"orderFillTransaction": {"deal": 3}},
+                    },
+                ],
+            }
+        )
+
+        compact = compact_observation_for_prompt(
+            raw,
+            architecture=Architecture.BAHAM,
+            budget=get_budget(BudgetRegime.BALANCED),
+            action="analyze_pairs_and_trade",
+        )
+
+        self.assertIn("workflow_complete=true", compact)
+        self.assertIn("orders_already_handled=true", compact)
+        self.assertIn("next_action=finish", compact)
+        self.assertIn("do_not_call_place_market_order_again=true", compact)
+        self.assertIn("EUR_USD rsi=43.42", compact)
+        self.assertIn("USD_JPY rsi=65.72", compact)
+        self.assertIn("order_status=filled", compact)
+
+    def test_baham_compacts_pair_analysis_without_order_claims(self):
+        import json
+
+        from baham.agents.base import compact_observation_for_prompt
+        from baham.budgets import get_budget
+        from baham.models import BudgetRegime
+
+        raw = json.dumps(
+            {
+                "mode": "analysis_only",
+                "place_orders": False,
+                "pairs_available": 126,
+                "pairs_analyzed": 126,
+                "results": [
+                    {
+                        "instrument": "EUR_USD",
+                        "rsi": 43.42,
+                        "signal": "neutral",
+                        "decision": "sell_neutral_tilt",
+                        "units": -1000,
+                        "order_status": "not_requested",
+                        "order_result": None,
+                    }
+                ],
+            }
+        )
+
+        compact = compact_observation_for_prompt(
+            raw,
+            architecture=Architecture.BAHAM,
+            budget=get_budget(BudgetRegime.BALANCED),
+            action="analyze_pairs_and_trade",
+        )
+
+        self.assertIn("analysis_only=true", compact)
+        self.assertIn("orders_already_handled=false", compact)
+        self.assertIn("pairs_analyzed=126", compact)
+        self.assertIn("pairs_available=126", compact)
+        self.assertIn("order_status=not_requested", compact)
+
 
 class CompletedUsefulWorkTest(unittest.TestCase):
     def _log(self, action, observation):
@@ -611,6 +983,234 @@ class CompletedUsefulWorkTest(unittest.TestCase):
         from baham.agents.base import completed_useful_work
 
         self.assertFalse(completed_useful_work([]))
+
+
+class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
+    """BA-HAM may window/nudge; HiAgent / APC / budgeted RAG must not."""
+
+    def _agent(self, architecture: Architecture) -> RealMemoryAgent:
+        return RealMemoryAgent(
+            "Analyze the EUR/USD pair and place a trade",
+            {},
+            architecture=architecture,
+            max_steps=12,
+        )
+
+    def _seed_workflow(self, agent: RealMemoryAgent) -> None:
+        task = agent._task
+        agent._sim.write(
+            task,
+            1,
+            'Tool account_summary result={"account":{"balance":"99999.85","currency":"USD"}}',
+            "account_summary",
+        )
+        agent._sim.write(
+            task,
+            2,
+            'Tool get_rsi result={"instrument":"EUR_USD","rsi":42.1}',
+            "get_rsi",
+        )
+        agent._sim.write(
+            task,
+            3,
+            'Tool place_market_order result={"orderFillTransaction":{"deal":1,"retcode":10009}}',
+            "place_market_order",
+        )
+
+    def _long_transcript(self) -> list[dict[str, str]]:
+        messages = [
+            {"role": "system", "content": "You are an agent."},
+            {"role": "user", "content": "Goal: Analyze EUR_USD and place a trade"},
+        ]
+        for idx in range(12):
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Step {idx} bulky dump " + ("RAWJSON " * 80),
+                }
+            )
+            messages.append(
+                {"role": "assistant", "content": '{"action":"get_prices","args":{}}'}
+            )
+        return messages
+
+    def test_baselines_keep_full_transcript(self):
+        messages = self._long_transcript()
+        for architecture in (
+            Architecture.HIAGENT,
+            Architecture.AGENTIC_PLAN_CACHING,
+            Architecture.FIXED_RAG,
+        ):
+            agent = self._agent(architecture)
+            self.assertEqual(agent._messages_for_llm(messages), messages)
+            self.assertFalse(agent._baham_should_nudge_finish())
+            turn = agent._step_user_turn(4, "")
+            self.assertNotIn("compact evidence index", turn)
+
+    def test_baham_windows_long_transcript_and_keeps_needles(self):
+        import json
+
+        agent = self._agent(Architecture.BAHAM)
+        self._seed_workflow(agent)
+        messages = self._long_transcript()
+        windowed = agent._messages_for_llm(messages)
+        full = json.dumps(messages)
+        compact = json.dumps(windowed)
+        self.assertLess(len(windowed), len(messages))
+        self.assertLess(len(compact), len(full) // 2)
+        self.assertIn("99999.85", compact)
+        self.assertIn("EUR_USD", compact)
+        self.assertTrue(agent._baham_should_nudge_finish())
+        self.assertIn("compact evidence index", agent._step_user_turn(4, ""))
+
+    def test_finish_answer_is_perfect_success_recall_robustness(self):
+        from baham.agents.base import resolve_final_answer
+        from baham.recall_scoring import early_recall_score
+
+        agent = self._agent(Architecture.BAHAM)
+        self._seed_workflow(agent)
+        answer = resolve_final_answer(
+            "", "done", [], memory_facts=agent._fact_index_facts()
+        )
+        checks = ["99999.85", "USD", "EUR_USD", "42.1"]
+        success = 1.0
+        recall = early_recall_score(answer, "", checks)
+        robustness = success * recall
+        self.assertEqual(recall, 1.0, answer)
+        self.assertEqual(robustness, 1.0)
+
+    def test_baham_stops_after_single_pair_evidence_not_on_baselines(self):
+        """RAG sufficiency + HiAgent completed-subgoal: do not loop RSI/candles."""
+        agent = self._agent(Architecture.BAHAM)
+        task = agent._task
+        agent._sim.write(
+            task,
+            1,
+            'Tool account_summary result={"account":{"balance":"100901.98","currency":"USD"}}',
+            "account_summary",
+        )
+        agent._sim.write(
+            task,
+            2,
+            'Tool get_rsi result={"instrument":"EUR_USD","rsi":49.39}',
+            "get_rsi",
+        )
+        agent._sim.write(
+            task,
+            3,
+            'Tool get_candles result={"instrument":"EUR_USD","count":20}',
+            "get_candles",
+        )
+        self.assertTrue(agent._baham_should_nudge_finish())
+        turn = agent._step_user_turn(4, "")
+        self.assertIn("Do not repeat completed tools", turn)
+        self.assertIn("action=finish", turn)
+        self.assertTrue(agent._baham_finish_nudged)
+        agent._sim.write(
+            task,
+            4,
+            'Tool get_rsi result={"instrument":"EUR_USD","rsi":49.39}',
+            "get_rsi",
+        )
+        self.assertTrue(agent._baham_should_hard_stop())
+
+        for architecture in (
+            Architecture.HIAGENT,
+            Architecture.AGENTIC_PLAN_CACHING,
+            Architecture.FIXED_RAG,
+        ):
+            other = self._agent(architecture)
+            other._sim.write(
+                other._task,
+                1,
+                'Tool account_summary result={"account":{"balance":"100901.98","currency":"USD"}}',
+                "account_summary",
+            )
+            other._sim.write(
+                other._task,
+                2,
+                'Tool get_rsi result={"instrument":"EUR_USD","rsi":49.39}',
+                "get_rsi",
+            )
+            self.assertFalse(other._baham_should_nudge_finish())
+            self.assertFalse(other._baham_should_hard_stop())
+            self.assertNotIn("compact evidence index", other._step_user_turn(3, ""))
+
+        multi = RealMemoryAgent(
+            "Per-pair RSI sweep for EUR_USD, GBP_USD, USD_JPY, AUD_USD, USD_CAD",
+            {},
+            architecture=Architecture.BAHAM,
+            max_steps=40,
+        )
+        multi._sim.write(
+            multi._task,
+            1,
+            'Tool account_summary result={"account":{"balance":"1","currency":"USD"}}',
+            "account_summary",
+        )
+        multi._sim.write(
+            multi._task,
+            2,
+            'Tool get_rsi result={"instrument":"EUR_USD","rsi":49.39}',
+            "get_rsi",
+        )
+        self.assertFalse(multi._baham_should_nudge_finish())
+        self.assertFalse(multi._baham_repeated_completed_tool())
+        multi._sim.write(
+            multi._task,
+            3,
+            'Tool get_rsi result={"instrument":"GBP_USD","rsi":40.1}',
+            "get_rsi",
+        )
+        # Two RSI calls is still within a 5-pair sweep.
+        self.assertFalse(multi._baham_should_nudge_finish())
+        self.assertFalse(multi._baham_should_hard_stop())
+        for idx, pair in enumerate(("USD_JPY", "AUD_USD", "USD_CAD"), start=4):
+            multi._sim.write(
+                multi._task,
+                idx,
+                f'Tool get_rsi result={{"instrument":"{pair}","rsi":40.{idx}}}',
+                "get_rsi",
+            )
+        self.assertGreaterEqual(len(multi._baham_indexed_pairs()), 5)
+        self.assertTrue(multi._baham_should_nudge_finish())
+
+        phased = RealMemoryAgent(
+            "account_summary then get_prices, get_rsi, get_candles, then open_trades",
+            {},
+            architecture=Architecture.BAHAM,
+            max_steps=50,
+        )
+        for step, (obs, plan) in enumerate(
+            (
+                (
+                    'Tool account_summary result={"account":{"balance":"1","currency":"USD"}}',
+                    "account_summary",
+                ),
+                (
+                    'Tool get_prices result={"instrument":"EUR_USD","bid":1.1}',
+                    "get_prices",
+                ),
+                (
+                    'Tool get_rsi result={"instrument":"EUR_USD","rsi":49.39}',
+                    "get_rsi",
+                ),
+                (
+                    'Tool get_candles result={"instrument":"EUR_USD","count":20}',
+                    "get_candles",
+                ),
+            ),
+            start=1,
+        ):
+            phased._sim.write(phased._task, step, obs, plan)
+        self.assertFalse(phased._baham_should_nudge_finish())
+        phased._sim.write(
+            phased._task,
+            5,
+            'Tool open_trades result={"openTradeCount":0}',
+            "open_trades",
+        )
+        self.assertTrue(phased._baham_should_nudge_finish())
 
 
 if __name__ == "__main__":

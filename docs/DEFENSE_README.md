@@ -15,11 +15,11 @@ Related artifacts:
 
 This is a **strong MS systems-and-evaluation thesis** when framed correctly:
 
-> Long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM’s five-tier store + dual controller (utility twin / learned policy with hard constraints) improves the success–delayed-recall–token operating point versus HiAgent and APC under a shared protocol.
+> Long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM’s five-tier store + dual controller (utility twin / learned policy with hard constraints) improves the success–delayed-recall–token operating point versus Budgeted Retrieval, HiAgent, and APC under a shared protocol.
 
 It is **not** a claim that you invented cognitive memory tiers, solved the trilemma absolutely, or introduced a new deep-RL algorithm. Those overclaims are what turn an A into a B.
 
-**Primary baselines:** HiAgent · APC · BA-HAM (`baham`)
+**Primary comparison:** BA-HAM (`baham`) vs Budgeted Retrieval (`fixed_rag`) · HiAgent · APC
 **Ablations:** `baham_utility`, `baham_no_controller`, tier knockouts
 **External validity bridges:** long-horizon coding agent · forex agent
 
@@ -35,8 +35,8 @@ This thesis makes a sharper CS claim:
 
 ### Why committees should accept this
 
-1. **Clear gap:** HiAgent structures working memory but is budget-blind; APC caches plans but fails factual delayed recall.
-2. **Mechanism-matched comparison:** You compare against the right SOTA cousins, not a strawman zoo.
+1. **Clear gap:** Budgeted Retrieval enforces a simple retrieval/context cap but lacks hierarchical control; HiAgent structures working memory but is budget-blind; APC caches plans but fails factual delayed recall.
+2. **Mechanism-matched comparison:** You compare against a simple budget-aware retriever and the closest structured SOTA cousins, not a strawman zoo.
 3. **Dual controller science:** Utility twin is interpretable; RL asks learnability over the *same* action space; hard constraints protect delayed recall.
 4. **Metrics that match the claim:** success, delayed recall, tokens, cost-normalized success, robustness—not accuracy alone.
 5. **Reproducibility:** Docker dashboard, isolated runs, open `baham train-rl`.
@@ -45,13 +45,24 @@ This thesis makes a sharper CS claim:
 
 ## 2. Empirical Story You Can Defend
 
-From `outputs/thesis_three_way_benchmark` (controlled protocol):
+**Primary result** is the live MetaTrader 5 run (`step50_live`), not the simulator.
 
-| Architecture | Mean Success | Mean Delayed Recall | Mean Token Cost | CNS | Pareto |
-| :--- | ---: | ---: | ---: | ---: | :---: |
-| **BA-HAM** | **1.0000** | **1.0000** | **473.07** | **0.00368146** | **Yes** |
-| HiAgent | 0.9694 | 0.9722 | 1256.93 | 0.00136335 | No |
-| APC | 0.0370 | 0.0370 | 238.15 | 0.00022862 | No |
+| Architecture | Success | Delayed Recall | Tokens | Steps | CNS |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **BA-HAM** | **1.00** | **1.00** | **10,430** | **7** | **0.000096** |
+| Budgeted Retrieval | 1.00 | 1.00 | 20,504 | 8 | 0.000049 |
+| HiAgent | 1.00 | 1.00 | 27,763 | 10 | 0.000036 |
+| APC | 1.00 | 1.00 | 27,862 | 10 | 0.000036 |
+
+Quality is matched. The claim is token cost. The 18-task simulator is a supporting mechanism check only. Document QA is not a thesis goal.
+
+**To strengthen N / RQ3**, run the defense forex protocol (two tasks, five architectures including `baham_utility`, two repeat runs, balanced budget):
+
+```bash
+bash scripts/run_defense_forex_eval.sh
+```
+
+Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM repeats are not deterministic; `--seeds` labels independent runs.
 
 **Defend like this:**
 
@@ -63,7 +74,7 @@ From `outputs/thesis_three_way_benchmark` (controlled protocol):
 
 ## 3. Research Questions (Memorize These)
 
-- **RQ1:** Does budgeted hierarchical control beat HiAgent/APC on the Pareto trade-off?
+- **RQ1:** Does budgeted hierarchical control beat Budgeted Retrieval, HiAgent, and APC on the Pareto trade-off?
 - **RQ2:** Which BA-HAM parts are necessary (controller, index, plan-cache, archive)?
 - **RQ3:** Can a learned discrete policy match/beat the utility twin without breaking hard constraints?
 - **RQ4:** Does the controller seam transfer to tool-using coding/forex agents?
@@ -84,9 +95,9 @@ From `outputs/thesis_three_way_benchmark` (controlled protocol):
 
 > RL is a **discrete controller over BA-HAM actions** (route × k × maintenance), trained by imitating the utility twin then REINFORCE, with hard fact-index and archive constraints. It is a systems learnability result, not a new RL algorithm. If it does not beat `baham_utility` on held-out tasks, the utility twin remains the primary interpretable controller—and that is still a valid thesis.
 
-### Q4. Why only HiAgent and APC?
+### Q4. Why include Budgeted Retrieval, HiAgent, and APC?
 
-> They are the closest structured SOTA mechanisms: hierarchical working memory vs procedural caching. Auxiliary baselines (RAG, full-context) exist as ablations/internal checks; expanding the main table dilutes the claim.
+> They isolate three alternative explanations: fixed top-k retrieval under a budget, hierarchical working-memory organization, and procedural plan caching. Budgeted Retrieval tests whether BA-HAM is only winning because it caps context; HiAgent and APC test the closest structured SOTA mechanisms.
 
 ### Q5. What must you *not* claim?
 
@@ -101,10 +112,10 @@ From `outputs/thesis_three_way_benchmark` (controlled protocol):
 ## 5. Recommended Defense Slide Order
 
 1. Problem: long-horizon cost, delayed recall, contamination
-2. Gap: HiAgent budget-blind; APC recall-weak
+2. Gap: fixed retrieval has no controller; HiAgent budget-blind; APC recall-weak
 3. RQs
 4. BA-HAM tiers + dual controller + hard constraints
-5. Protocol: budgets, metrics, HiAgent/APC
+5. Protocol: budgets, metrics, Budgeted Retrieval/HiAgent/APC
 6. Results: Pareto table + 62.4% cost story (humble on ceilings)
 7. Ablations: utility twin / no-controller / tiers
 8. Agents: coding + forex as external validity
@@ -113,7 +124,41 @@ From `outputs/thesis_three_way_benchmark` (controlled protocol):
 
 ---
 
-## 6. Quick Reproduction Commands
+## 6. Long-Horizon Training Protocol (Maintain This)
+
+**Main checkpoint recipe** (do not replace with smoke-only 1000-step runs):
+
+```bash
+PYTHONPATH=src python3 -m baham.cli train-rl \
+  --horizons 16,100,1000 \
+  --n-tasks 12 \
+  --imitate-epochs 15 \
+  --rl-epochs 10 \
+  --episodes-per-epoch 8 \
+  --out outputs/rl/baham_policy.json
+```
+
+**Stress table** (report separately from forex): horizons **8 / 100 / 1000** on delayed-recall vs Budgeted Retrieval (`fixed_rag`), HiAgent, APC, `baham`, `baham_utility`. Artifact: `outputs/rl/long_horizon_eval.json`.
+
+Held-out results with the current main checkpoint:
+
+| Horizon | BA-HAM recall | BA-HAM tokens | HiAgent tokens | APC recall |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 1.0 | ~29 | ~730 | 0.0 |
+| 100 | 1.0 | ~37 | ~9.3k | 0.0 |
+| 1000 | 1.0 | ~37 | ~95k | 0.0 |
+
+**Defense line:** stress-test the controller at \(10^3\)-step delayed recall; live forex remains a shorter external-validity bridge (optimize forex tokens via early finish / empty-retrieve omit, not by claiming synthetic memory thrift alone).
+
+Offline twin+hindsight labels (optional mix):
+
+```bash
+PYTHONPATH=src python3 -m baham.cli label-offline --runs outputs/agent_runs --out outputs/rl/trajectories
+```
+
+---
+
+## 7. Quick Reproduction Commands
 
 Long-horizon coding evaluation (primary live path):
 
@@ -121,10 +166,12 @@ Long-horizon coding evaluation (primary live path):
 PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 ```
 
-Train / refresh the learned controller:
+Train / refresh the learned controller (mixed horizons — preferred):
 
 ```bash
-PYTHONPATH=src python3 -m baham.cli train-rl --out outputs/rl/baham_policy.json
+PYTHONPATH=src python3 -m baham.cli train-rl \
+  --horizons 16,100,1000 \
+  --out outputs/rl/baham_policy.json
 ```
 
 Force utility twin only:
@@ -148,6 +195,6 @@ Open `http://127.0.0.1:8044`.
 
 **Safe A+ claim:**
 
-> Budget-aware hierarchical memory control improves the quality–cost trade-off for long-horizon agents relative to HiAgent and APC, while preserving delayed recall under constrained budgets; a dual utility/learned controller over the same tiers makes the design both interpretable and extensible.
+> Budget-aware hierarchical memory control improves the quality–cost trade-off for long-horizon agents relative to Budgeted Retrieval, HiAgent, and APC, while preserving delayed recall under constrained budgets; a dual utility/learned controller over the same tiers makes the design both interpretable and extensible.
 
 **What earns the “+”:** honest ceilings, clear RQs, mechanism ablations, dual-controller science, reproducible artifact—not louder adjectives.

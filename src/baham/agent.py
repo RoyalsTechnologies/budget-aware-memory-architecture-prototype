@@ -49,6 +49,8 @@ class SimulatedAgent:
         self._apc_trace: list[ApcTraceStep] = []
         # BA-HAM plan-cache trace: tool/plan steps for reusable low-token templates.
         self._baham_plan_trace: list[str] = []
+        # Raw successful tool names, including revisits, for BA-HAM stop rules.
+        self._baham_tool_calls: list[str] = []
         self.retrieval_calls = 0
         self.token_cost = 0
         self.final_notes: list[str] = []
@@ -194,7 +196,9 @@ class SimulatedAgent:
             )
         if self.architecture is Architecture.BAHAM_NO_CONTROLLER:
             return self.memory.retrieve_fixed(
-                query, self.budget.max_retrievals_per_step
+                query,
+                self.budget.max_retrievals_per_step,
+                max_tokens=self.budget.max_context_tokens,
             )
         if self.architecture is Architecture.MAGMA:
             return self.memory.retrieve_magma(query, self.budget)
@@ -207,6 +211,7 @@ class SimulatedAgent:
                 query,
                 self.budget.max_retrievals_per_step,
                 hybrid=self.architecture.uses_hybrid_retrieval,
+                max_tokens=self.budget.max_context_tokens,
             )
         # BA-HAM family: RL controller when enabled, else utility heuristic.
         step = max(1, self._step_counter)
@@ -536,11 +541,17 @@ class SimulatedAgent:
         and FINISH as workflow steps so the plan-cache actually fills and later
         runs can hit a low-token template.
         """
-        plan_name = (plan or "").strip()
         obs = observation or ""
+        tool_from_obs = ""
+        if obs.startswith("Tool "):
+            tool_from_obs = obs.split()[1].strip().rstrip(":").lower()
+        plan_name = tool_from_obs or (plan or "").strip()
         is_finish = plan_name == "finish" or obs.startswith("FINISH:")
         is_error = obs.startswith(("Tool error", "Unknown tool", "Invalid JSON"))
         skip_names = {"", "finish", "parse_error"}
+
+        if tool_from_obs and tool_from_obs not in skip_names and not is_error:
+            self._baham_tool_calls.append(tool_from_obs)
 
         if plan_name not in skip_names and not is_error:
             if not self._baham_plan_trace or self._baham_plan_trace[-1] != plan_name:
@@ -578,3 +589,4 @@ class SimulatedAgent:
         # keep growing toward a finish-time plan.
         if is_finish:
             self._baham_plan_trace = []
+            self._baham_tool_calls = []

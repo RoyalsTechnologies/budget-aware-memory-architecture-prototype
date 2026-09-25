@@ -34,24 +34,30 @@ def _score_answer(answer: str, checks: list[str]) -> tuple[float, int, int]:
 
 
 def _run_tests(workspace: Path) -> bool:
-    proc = subprocess.run(
-        ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"],
-        cwd=workspace,
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
+    try:
+        proc = subprocess.run(
+            ["python3", "-m", "unittest", "discover", "-s", "tests", "-q"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return False
     return proc.returncode == 0
 
 
 def _git_changed_files(workspace: Path) -> list[str]:
-    proc = subprocess.run(
-        ["git", "status", "--short"],
-        cwd=workspace,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--short"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:
+        return []
     if proc.returncode != 0:
         return []
     files = []

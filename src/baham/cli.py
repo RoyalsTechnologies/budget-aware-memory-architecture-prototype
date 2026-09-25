@@ -12,10 +12,18 @@ from .agents.coding_agent import (
 )
 from .agents.build_workspace import prepare_build_workspace
 from .agents.coding import load_coding_tasks
-from .agents.forex import run_forex_agent, run_forex_benchmark
+from .agents.forex import (
+    DEFAULT_LONG_HORIZON_MAX_STEPS,
+    load_forex_tasks,
+    run_forex_agent,
+    run_forex_benchmark,
+    run_forex_task,
+    run_forex_tasks_file,
+)
 from .config import PROJECT_ROOT, agent_model
 from .empirical import run_empirical
 from .coding_evaluation import aggregate_by_architecture, run_coding_evaluation
+from .forex_evaluation import run_forex_evaluation
 from .integrations.metatrader5 import smoke_test_json as mt5_smoke_test_json
 from .models import Architecture, BudgetRegime
 
@@ -39,8 +47,17 @@ def main(argv: list[str] | None = None) -> None:
         "--architecture",
         action="append",
         default=[],
-        choices=["hiagent", "agentic_plan_caching", "baham", "baham_utility"],
-        help="architecture to evaluate (repeatable; default: hiagent, apc, baham)",
+        choices=[
+            "fixed_rag",
+            "hiagent",
+            "agentic_plan_caching",
+            "baham",
+            "baham_utility",
+        ],
+        help=(
+            "architecture to evaluate (repeatable; default: fixed_rag, hiagent, "
+            "apc, baham)"
+        ),
     )
     coding_eval.add_argument(
         "--budget-regime",
@@ -145,11 +162,93 @@ def main(argv: list[str] | None = None) -> None:
     coding_tasks.add_argument("--architecture", default=Architecture.BAHAM.value)
     coding_tasks.add_argument("--model", default=None)
     coding_tasks.add_argument("--limit", type=int, default=None)
+    forex_eval = sub.add_parser(
+        "forex-eval",
+        help="run multi-phase forex tasks across memory architectures",
+    )
+    forex_eval.add_argument(
+        "--tasks",
+        type=Path,
+        default=Path("data/tasks/long_horizon_forex.jsonl"),
+    )
+    forex_eval.add_argument("--out", type=Path, default=Path("outputs/forex_eval"))
+    forex_eval.add_argument(
+        "--architecture",
+        action="append",
+        default=[],
+        choices=[
+            "fixed_rag",
+            "hiagent",
+            "agentic_plan_caching",
+            "baham",
+            "baham_utility",
+        ],
+        help=(
+            "architecture to evaluate (repeatable; default: fixed_rag, hiagent, "
+            "apc, baham)"
+        ),
+    )
+    forex_eval.add_argument(
+        "--budget-regime",
+        action="append",
+        default=[],
+        dest="budget_regimes",
+        choices=[r.value for r in BudgetRegime],
+        help="budget regime to evaluate (repeatable; default: all three)",
+    )
+    forex_eval.add_argument("--model", default=None)
+    forex_eval.add_argument("--limit", type=int, default=None)
+    forex_eval.add_argument(
+        "--seeds",
+        default="0",
+        help="comma-separated repeat-run ids (default: 0). Live LLM runs are not deterministic.",
+    )
+    forex_eval.add_argument(
+        "--max-steps",
+        type=int,
+        default=None,
+        help="override each task's max_steps (use for a shorter defense run)",
+    )
+    forex_tasks = sub.add_parser(
+        "forex-tasks",
+        help="run forex agent tasks from a JSONL file",
+    )
+    forex_tasks.add_argument(
+        "--tasks",
+        type=Path,
+        default=Path("data/tasks/long_horizon_forex.jsonl"),
+    )
+    forex_tasks.add_argument("--out", type=Path, default=Path("outputs/forex_tasks"))
+    forex_tasks.add_argument("--architecture", default=Architecture.BAHAM.value)
+    forex_tasks.add_argument("--model", default=None)
+    forex_tasks.add_argument("--limit", type=int, default=None)
     forex = sub.add_parser(
         "forex-agent",
         help="run a real LLM forex agent against MetaTrader 5",
     )
-    forex.add_argument("--goal", required=True)
+    forex.add_argument("--goal", default=None)
+    forex.add_argument(
+        "--task-id",
+        default=None,
+        help="run a task from --tasks JSONL instead of --goal",
+    )
+    forex.add_argument(
+        "--tasks",
+        type=Path,
+        default=Path("data/tasks/long_horizon_forex.jsonl"),
+    )
+    forex.add_argument(
+        "--long-horizon",
+        action="store_true",
+        help="use multi-phase prompt and default step ceiling for goal-driven runs",
+    )
+    forex.add_argument(
+        "--success-check",
+        action="append",
+        default=[],
+        dest="success_checks",
+        help="substring checks for final_answer success (repeatable)",
+    )
     forex.add_argument("--architecture", default=Architecture.BAHAM.value)
     forex.add_argument(
         "--budget-regime",
@@ -211,6 +310,42 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="train only from logged trajectories (no synthetic delayed-recall mix)",
     )
+    train_rl.add_argument(
+        "--horizons",
+        default="8,12,16",
+        help="synthetic episode lengths, comma-separated (e.g. 8,12,16,100)",
+    )
+    label_offline = sub.add_parser(
+        "label-offline",
+        help=(
+            "retroactively label outputs/agent_runs into BA-HAM RL trajectories "
+            "(utility twin + optional hindsight)"
+        ),
+    )
+    label_offline.add_argument(
+        "--runs",
+        type=Path,
+        default=Path("outputs/agent_runs"),
+        help="agent run JSON file or directory",
+    )
+    label_offline.add_argument(
+        "--out",
+        type=Path,
+        default=Path("outputs/rl/trajectories"),
+        help="where to write baham_rl_episode_v1 JSON files",
+    )
+    label_offline.add_argument(
+        "--no-hindsight",
+        action="store_true",
+        help="use twin labels only (disable look-ahead overrides)",
+    )
+    label_offline.add_argument(
+        "--token-threshold",
+        type=int,
+        default=4000,
+        help="cumulative-token pressure for hindsight archive_old",
+    )
+    label_offline.add_argument("--limit", type=int, default=None)
     args = parser.parse_args(argv)
     if args.cmd == "coding-eval":
         architectures = (
@@ -343,24 +478,96 @@ def main(argv: list[str] | None = None) -> None:
             )
         )
         print(f"Wrote task results to {args.out}")
-    elif args.cmd == "forex-agent":
-        result = run_forex_agent(
-            args.goal,
-            architecture=args.architecture,
-            budget_regime=args.budget_regime,
-            model=args.model or agent_model(),
+    elif args.cmd == "forex-eval":
+        architectures = (
+            [Architecture(a) for a in args.architecture] if args.architecture else None
+        )
+        regimes = (
+            [BudgetRegime(r) for r in args.budget_regimes]
+            if args.budget_regimes
+            else None
+        )
+        seeds = [int(s.strip()) for s in str(args.seeds).split(",") if s.strip()]
+        rows = run_forex_evaluation(
+            args.tasks,
+            args.out,
+            architectures=architectures,
+            budget_regimes=regimes,
+            model=args.model,
+            limit=args.limit,
+            seeds=seeds or [0],
             max_steps=args.max_steps,
-            allow_orders=args.live_orders,
-            max_units=args.max_units,
-            orchestrator=args.orchestrator,
-            out_dir=args.out,
+        )
+        print(json.dumps(aggregate_by_architecture(rows), indent=2))
+        print(f"Wrote forex evaluation to {args.out}")
+    elif args.cmd == "forex-tasks":
+        results = run_forex_tasks_file(
+            args.tasks,
+            args.out,
+            limit=args.limit,
+            architecture=args.architecture,
+            model=args.model,
         )
         print(
             json.dumps(
+                [
+                    {
+                        "task_id": r.task_id,
+                        "success": r.success,
+                        "score": r.score,
+                        "steps": r.steps,
+                        "token_cost": r.token_cost,
+                        "delayed_recall_success": r.delayed_recall_success,
+                    }
+                    for r in results
+                ],
+                indent=2,
+            )
+        )
+        print(f"Wrote task results to {args.out}")
+    elif args.cmd == "forex-agent":
+        if args.task_id:
+            tasks = {t.task_id: t for t in load_forex_tasks(args.tasks)}
+            if args.task_id not in tasks:
+                raise SystemExit(
+                    f"Unknown task_id: {args.task_id}. Available: {', '.join(tasks)}"
+                )
+            result = run_forex_task(
+                tasks[args.task_id],
+                architecture=args.architecture,
+                budget_regime=args.budget_regime,
+                model=args.model or agent_model(),
+                orchestrator=args.orchestrator,
+                out_dir=args.out,
+            )
+        elif args.goal:
+            max_steps = args.max_steps
+            if args.long_horizon and max_steps == 10:
+                max_steps = DEFAULT_LONG_HORIZON_MAX_STEPS
+            result = run_forex_agent(
+                args.goal,
+                success_checks=args.success_checks or None,
+                architecture=args.architecture,
+                budget_regime=args.budget_regime,
+                model=args.model or agent_model(),
+                max_steps=max_steps,
+                allow_orders=args.live_orders,
+                max_units=args.max_units,
+                long_horizon=args.long_horizon,
+                orchestrator=args.orchestrator,
+                out_dir=args.out,
+            )
+        else:
+            raise SystemExit("forex-agent requires --goal or --task-id")
+        print(
+            json.dumps(
                 {
+                    "task_id": result.task_id,
                     "success": result.success,
+                    "score": result.score,
                     "steps": result.steps,
                     "token_cost": result.token_cost,
+                    "delayed_recall_success": result.delayed_recall_success,
                     "final_answer": result.final_answer,
                 },
                 indent=2,
@@ -397,10 +604,33 @@ def main(argv: list[str] | None = None) -> None:
             regime=args.budget_regime,
             trajectories=args.trajectories,
             mix_synthetic=not args.no_synthetic,
+            horizons=args.horizons,
         )
         print(json.dumps(result.__dict__, indent=2))
         print(f"Wrote BA-HAM RL policy to {result.checkpoint}")
         print(f"Wrote RL training manifest to {result.manifest}")
+    elif args.cmd == "label-offline":
+        from .rl.offline_label import label_agent_runs
+
+        result = label_agent_runs(
+            args.runs,
+            args.out,
+            use_hindsight=not args.no_hindsight,
+            token_threshold=args.token_threshold,
+            limit=args.limit,
+        )
+        print(
+            json.dumps(
+                {
+                    "written": len(result.written),
+                    "skipped": result.skipped,
+                    "steps_labeled": result.steps_labeled,
+                    "hindsight_overrides": result.hindsight_overrides,
+                    "out": str(args.out),
+                },
+                indent=2,
+            )
+        )
 
 
 if __name__ == "__main__":

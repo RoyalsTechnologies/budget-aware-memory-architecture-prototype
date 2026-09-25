@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from baham.config import agent_model, load_dotenv
 from baham.coding_evaluation import aggregate_by_architecture, run_coding_evaluation
+from baham.forex_evaluation import run_forex_evaluation
 from baham.models import Architecture, BudgetRegime
 from baham.agents.base import AgentRunResult
 from baham.agents.coding_agent import run_coding_agent
@@ -27,10 +28,12 @@ OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
 ARCHITECTURE_LABELS = {
+    "fixed_rag": "Budgeted Retrieval",
     "hiagent": "HiAgent",
     "agentic_plan_caching": "Agentic Plan Caching",
     "baham": "BA-HAM",
     "baham_utility": "BA-HAM Utility Twin",
+    "Budgeted Retrieval": "Budgeted Retrieval",
     "HiAgent": "HiAgent",
     "Agentic Plan Caching": "Agentic Plan Caching",
     "BA-HAM": "BA-HAM",
@@ -39,6 +42,7 @@ ARCHITECTURE_LABELS = {
 BENCHMARK_ARCHITECTURES = set(ARCHITECTURE_LABELS)
 
 REPRODUCIBLE_ARCHITECTURES = {
+    "fixed_rag": Architecture.FIXED_RAG,
     "hiagent": Architecture.HIAGENT,
     "agentic_plan_caching": Architecture.AGENTIC_PLAN_CACHING,
     "baham": Architecture.BAHAM,
@@ -54,6 +58,7 @@ AGENT_ORCHESTRATORS = {"langgraph", "legacy"}
 MAX_AGENT_STEPS = 2000
 DEFAULT_AGENT_STEPS = 80
 LONG_HORIZON_TASKS = PROJECT_ROOT / "data" / "tasks" / "long_horizon_apps.jsonl"
+LONG_HORIZON_FOREX_TASKS = PROJECT_ROOT / "data" / "tasks" / "long_horizon_forex.jsonl"
 BUILD_TEMPLATES_DIR = PROJECT_ROOT / "data" / "build_templates"
 DEFAULT_BUILD_TEMPLATE = "minimal_python"
 # App-building playground runs write into an isolated workspace under outputs/
@@ -233,6 +238,8 @@ def _run_evidence_type(run: str) -> str:
                 return "real_world_empirical"
             if kind == "long_horizon_coding_eval":
                 return "long_horizon_coding_eval"
+            if kind == "long_horizon_forex_eval":
+                return "long_horizon_forex_eval"
             if kind == "playground_experiment":
                 return "playground_experiment"
         except json.JSONDecodeError:
@@ -241,6 +248,8 @@ def _run_evidence_type(run: str) -> str:
         return "real_world_empirical"
     if run.startswith("coding_eval"):
         return "long_horizon_coding_eval"
+    if run.startswith("forex_eval"):
+        return "long_horizon_forex_eval"
     if run.startswith("playground_"):
         return "playground_experiment"
     return "legacy"
@@ -355,6 +364,7 @@ def _backfill_step_tokens_from_agent_runs(
         # Rows may already be label-mapped ("BA-HAM"); accept either form.
         arch_key = arch
         for key, label in (
+            ("fixed_rag", "Budgeted Retrieval"),
             ("baham", "BA-HAM"),
             ("hiagent", "HiAgent"),
             ("agentic_plan_caching", "Agentic Plan Caching"),
@@ -378,11 +388,32 @@ def _backfill_step_tokens_from_agent_runs(
             break
 
 
+def _align_token_step_curves(curves: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Truncate every architecture to the shortest completed step count.
+
+    Comparison charts must use the same x-axis. Architectures that finish
+    early otherwise stretch farther than others and make the overlay unfair.
+    """
+    lengths = [len(c.get("points") or []) for c in curves]
+    if len(lengths) < 2:
+        return curves
+    shared = min(lengths)
+    if shared <= 0:
+        return curves
+    aligned: list[dict[str, Any]] = []
+    for curve in curves:
+        points = list(curve.get("points") or [])[:shared]
+        aligned.append({**curve, "points": points, "aligned_steps": shared})
+    return aligned
+
+
 def _token_step_curves(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Mean cumulative token curves per architecture for the Results chart.
 
     Each point is the average cumulative token total at that step index across
     runs that reached the step. Also exposes mean per-step cost for tooltips.
+    Full per-architecture series are returned; the Results comparison chart
+    aligns them to a shared step count in the frontend.
     """
     by_arch: dict[str, list[list[int]]] = defaultdict(list)
     for row in rows:
@@ -393,19 +424,19 @@ def _token_step_curves(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         by_arch[label].append(costs)
 
     # Stable display order for the comparison chart.
-    order = ["BA-HAM", "HiAgent", "Agentic Plan Caching"]
+    order = ["BA-HAM", "Budgeted Retrieval", "HiAgent", "Agentic Plan Caching"]
     curves: list[dict[str, Any]] = []
     for label in order + sorted(k for k in by_arch if k not in order):
         series_list = by_arch.get(label) or []
         if not series_list:
             continue
-        max_len = max(len(s) for s in series_list)
+        # Use the shortest run of this architecture so means stay on a
+        # complete prefix instead of mixing finished and unfinished tails.
+        shared_len = min(len(s) for s in series_list)
         points: list[dict[str, Any]] = []
-        for idx in range(max_len):
-            step_vals = [s[idx] for s in series_list if len(s) > idx]
-            cum_vals = [sum(s[: idx + 1]) for s in series_list if len(s) > idx]
-            if not step_vals:
-                continue
+        for idx in range(shared_len):
+            step_vals = [s[idx] for s in series_list]
+            cum_vals = [sum(s[: idx + 1]) for s in series_list]
             points.append(
                 {
                     "step": idx + 1,
@@ -474,6 +505,14 @@ def _aggregate(rows: list[dict[str, Any]], group_key: str) -> list[dict[str, Any
                     [float(r["cost_normalized_success"]) for r in group]
                 ),
                 "mean_horizon_steps": _mean([float(r["horizon_steps"]) for r in group]),
+                "actions": next(
+                    (
+                        list(r.get("actions") or [])
+                        for r in reversed(group)
+                        if r.get("actions")
+                    ),
+                    [],
+                ),
             }
         )
     return sorted(out, key=lambda r: r["mean_cost_normalized_success"], reverse=True)
@@ -554,7 +593,7 @@ def results(run: str) -> dict[str, Any]:
 
 @app.post("/api/coding-eval")
 def run_coding_eval(
-    architectures: str = Query("hiagent,agentic_plan_caching,baham"),
+    architectures: str = Query("fixed_rag,hiagent,agentic_plan_caching,baham"),
     limit: int = Query(1, ge=1, le=10),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
@@ -597,6 +636,55 @@ def coding_tasks() -> list[dict[str, Any]]:
     ]
 
 
+@app.get("/api/forex-tasks")
+def forex_tasks() -> list[dict[str, Any]]:
+    from baham.agents.forex import load_forex_tasks
+
+    if not LONG_HORIZON_FOREX_TASKS.is_file():
+        return []
+    return [
+        {
+            "task_id": t.task_id,
+            "goal": t.goal,
+            "max_steps": t.max_steps,
+            "allow_orders": t.allow_orders,
+            "long_horizon": t.long_horizon,
+            "success_checks": t.success_checks,
+            "early_checks": t.early_checks,
+        }
+        for t in load_forex_tasks(LONG_HORIZON_FOREX_TASKS)
+    ]
+
+
+@app.post("/api/forex-eval")
+def run_forex_eval(
+    architectures: str = Query("fixed_rag,hiagent,agentic_plan_caching,baham"),
+    limit: int = Query(1, ge=1, le=10),
+) -> dict[str, Any]:
+    requested = [a.strip() for a in architectures.split(",") if a.strip()]
+    invalid = [a for a in requested if a not in REPRODUCIBLE_ARCHITECTURES]
+    if invalid:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid architectures: {', '.join(invalid)}"
+        )
+    ordered = list(dict.fromkeys(requested))
+    run_name = f"forex_eval_{'_vs_'.join(ordered)}"
+    out_dir = OUTPUTS_DIR / run_name
+    rows = run_forex_evaluation(
+        LONG_HORIZON_FOREX_TASKS,
+        out_dir,
+        architectures=[REPRODUCIBLE_ARCHITECTURES[a] for a in ordered],
+        limit=limit,
+    )
+    agg = aggregate_by_architecture(rows)
+    return {
+        "run": run_name,
+        "architectures": [ARCHITECTURE_LABELS[a] for a in ordered],
+        "rows": len(rows),
+        "summary": agg,
+    }
+
+
 @app.get("/api/logs/{run}")
 def logs(
     run: str,
@@ -618,7 +706,8 @@ class AgentRunRequest(BaseModel):
     agent_type: str = Field(..., description="coding or forex")
     goal: str = Field(..., description="The goal/task for the agent")
     architecture: str = Field(
-        "baham", description="baham, hiagent, or agentic_plan_caching"
+        "baham",
+        description="fixed_rag, baham, baham_utility, hiagent, or agentic_plan_caching",
     )
     budget_regime: str = Field("balanced", description="strict, balanced, or generous")
     model: str | None = Field(None, description="LLM model name")
@@ -655,8 +744,18 @@ class AgentRunRequest(BaseModel):
     )
     success_checks: list[str] | None = Field(
         None,
-        description="Optional substrings scored against the result; enables "
-        "delayed-recall measurement for the dashboard",
+        description="Optional substrings scored against final_answer for task success",
+    )
+    early_checks: list[str] | None = Field(
+        None,
+        description="Optional substrings for delayed-recall scoring (forex tasks)",
+    )
+    task_id: str | None = Field(
+        None, description="Optional task id from long-horizon task JSONL"
+    )
+    long_horizon: bool = Field(
+        False,
+        description="Forex: use multi-phase prompt (finish when goal is done)",
     )
 
     @field_validator("agent_type")
@@ -671,8 +770,8 @@ class AgentRunRequest(BaseModel):
     def validate_architecture(cls, value: str) -> str:
         if value not in AGENT_ARCHITECTURES:
             raise ValueError(
-                "architecture must be baham, baham_utility, hiagent, or "
-                "agentic_plan_caching"
+                "architecture must be fixed_rag, baham, baham_utility, "
+                "hiagent, or agentic_plan_caching"
             )
         return value
 
@@ -842,10 +941,19 @@ def delete_agent_run(run_id: str) -> dict[str, Any]:
 
 @app.get("/api/agent/defaults")
 def agent_defaults() -> dict[str, Any]:
+    from baham.agents.forex import DEFAULT_LONG_HORIZON_MAX_STEPS
+
+    forex_task_count = 0
+    if LONG_HORIZON_FOREX_TASKS.is_file():
+        from baham.agents.forex import load_forex_tasks
+
+        forex_task_count = len(load_forex_tasks(LONG_HORIZON_FOREX_TASKS))
     return {
         "model": agent_model(),
         "max_steps": DEFAULT_AGENT_STEPS,
         "max_steps_ceiling": MAX_AGENT_STEPS,
+        "forex_long_horizon_max_steps": DEFAULT_LONG_HORIZON_MAX_STEPS,
+        "forex_task_count": forex_task_count,
         "orchestrator": "langgraph",
         "build_templates": _available_build_templates(),
         "default_build_template": DEFAULT_BUILD_TEMPLATE,
@@ -858,6 +966,8 @@ def _record_agent_experiment(
     agent_type: str,
     workspace: Path | None,
     success_checks: list[str],
+    *,
+    recall_checks: list[str] | None = None,
 ) -> dict[str, Any]:
     """Persist any agent run as a dashboard-interpretable experiment row.
 
@@ -872,15 +982,18 @@ def _record_agent_experiment(
     workspace_text = (
         scan_workspace_text(workspace) if workspace and workspace.exists() else ""
     )
-    delayed_recall, recall_checks = measure_agent_delayed_recall(
+    recall_input = recall_checks if recall_checks is not None else success_checks
+    delayed_recall, measured_checks = measure_agent_delayed_recall(
         logs=result.logs,
         final_answer=result.final_answer,
         workspace_text=workspace_text,
         goal=req.goal,
-        success_checks=success_checks,
+        success_checks=recall_input,
     )
+    if getattr(result, "early_checks", None) and delayed_recall is None:
+        delayed_recall = getattr(result, "delayed_recall_success", None)
 
-    default_task = req.app_name if agent_type == "coding" else None
+    default_task = req.task_id or (req.app_name if agent_type == "coding" else None)
     row = result_to_eval_row(
         result,
         task_id=_slugify(default_task or req.goal[:40] or agent_type),
@@ -889,11 +1002,17 @@ def _record_agent_experiment(
         max_steps=req.max_steps,
         delayed_recall_success=delayed_recall,
     )
+    recorded = asdict(row)
+    recorded["actions"] = [
+        str(getattr(log, "action", "") or "")
+        for log in (result.logs or [])
+        if str(getattr(log, "action", "") or "").strip()
+    ]
     base = _experiment_run_name(req.experiment, agent_type)
     run_name = _experiment_arch_run_name(base, req.architecture)
     row_count = _append_experiment_row(
         run_name,
-        asdict(row),
+        recorded,
         base=base,
         architecture=req.architecture,
         agent_type=agent_type,
@@ -910,7 +1029,7 @@ def _record_agent_experiment(
         "agent_label": AGENT_LABELS.get(agent_type, agent_type),
         "experiment_rows": row_count,
         "recorded": True,
-        "delayed_recall_checks": recall_checks,
+        "delayed_recall_checks": measured_checks,
     }
 
 
@@ -920,6 +1039,8 @@ def _safe_record_experiment(
     agent_type: str,
     workspace: Path | None,
     success_checks: list[str],
+    *,
+    recall_checks: list[str] | None = None,
 ) -> dict[str, Any]:
     """Record an experiment without ever discarding a completed agent run.
 
@@ -931,7 +1052,12 @@ def _safe_record_experiment(
         return {"recorded": False}
     try:
         return _record_agent_experiment(
-            req, result, agent_type, workspace, success_checks
+            req,
+            result,
+            agent_type,
+            workspace,
+            success_checks,
+            recall_checks=recall_checks,
         )
     except Exception as exc:  # noqa: BLE001 - never lose a completed run
         return {"recorded": False, "recording_error": str(exc)}
@@ -1134,11 +1260,11 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
                 workspace=workspace,
             )
             extra: dict[str, Any] = {
-                "score": result.score,
-                "checks_passed": result.checks_passed,
-                "checks_total": result.checks_total,
-                "tests_passed": result.tests_passed,
-                "files_changed": result.files_changed,
+                    "score": result.score,
+                    "checks_passed": result.checks_passed,
+                    "checks_total": result.checks_total,
+                    "tests_passed": result.tests_passed,
+                    "files_changed": result.files_changed,
                 **build_info,
             }
             extra.update(
@@ -1155,19 +1281,32 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
             )
             return _persist_agent_run(response)
         elif req.agent_type == "forex":
+            success_checks = [c for c in (req.success_checks or []) if c.strip()]
+            early_checks = [c for c in (req.early_checks or []) if c.strip()]
             result = run_forex_agent(
                 goal=req.goal,
+                task_id=req.task_id or "",
+                success_checks=success_checks or None,
+                early_checks=early_checks or None,
                 architecture=architecture,
                 budget_regime=budget_regime,
                 model=req.model or agent_model(),
                 max_steps=req.max_steps,
                 allow_orders=req.allow_orders,
                 max_units=req.max_units,
+                long_horizon=req.long_horizon,
                 orchestrator=req.orchestrator,
             )
             forex_extra: dict[str, Any] = {
                 "allow_orders": req.allow_orders,
                 "max_units": req.max_units,
+                "long_horizon": req.long_horizon,
+                "task_id": req.task_id or result.task_id,
+                "score": result.score,
+                "checks_passed": result.checks_passed,
+                "checks_total": result.checks_total,
+                "delayed_recall_success": result.delayed_recall_success,
+                "early_checks": result.early_checks,
                 "forex_broker": "mt5",
             }
             forex_extra.update(
@@ -1176,7 +1315,8 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
                     result,
                     "forex",
                     None,
-                    [c for c in (req.success_checks or []) if c.strip()],
+                    success_checks,
+                    recall_checks=early_checks or None,
                 )
             )
             response = _serialize_agent_result(

@@ -5,8 +5,13 @@ from unittest.mock import patch
 
 from baham.agents.build_workspace import prepare_build_workspace, scan_workspace_text
 from baham.agents.coding import load_coding_tasks
-from baham.coding_evaluation import aggregate_by_architecture, run_coding_evaluation
+from baham.coding_evaluation import (
+    BENCHMARK_ARCHITECTURES,
+    aggregate_by_architecture,
+    run_coding_evaluation,
+)
 from baham.config import PROJECT_ROOT
+from baham.models import BudgetRegime
 
 
 class CodingEvaluationTest(unittest.TestCase):
@@ -49,7 +54,9 @@ class CodingEvaluationTest(unittest.TestCase):
                     out / "eval",
                     limit=1,
                 )
-            self.assertEqual(len(rows), 9)  # 1 task × 3 arch × 3 regimes
+            # 1 task × every benchmark architecture × every budget regime.
+            expected_rows = len(BENCHMARK_ARCHITECTURES) * len(list(BudgetRegime))
+            self.assertEqual(len(rows), expected_rows)
             self.assertTrue((out / "eval" / "summary.csv").exists())
             self.assertTrue((out / "eval" / "manifest.json").exists())
             agg = aggregate_by_architecture(rows)

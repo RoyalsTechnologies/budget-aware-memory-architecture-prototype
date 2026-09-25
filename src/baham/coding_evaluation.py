@@ -11,8 +11,12 @@ from .agents.coding import load_coding_tasks
 from .agents.coding_agent import run_coding_task
 from .config import agent_model
 from .models import Architecture, BudgetRegime
+from .recall_scoring import early_recall_score as _early_recall_score
+from .recall_scoring import normalize_recall_text as _normalize_recall_text
+from .recall_scoring import recall_check_matches as _recall_check_matches
 
 BENCHMARK_ARCHITECTURES = (
+    Architecture.FIXED_RAG,
     Architecture.HIAGENT,
     Architecture.AGENTIC_PLAN_CACHING,
     Architecture.BAHAM,
@@ -76,6 +80,7 @@ def result_to_eval_row(
     max_steps: int,
     delayed_recall_success: float | None = None,
     stress: str = "clean",
+    seed: int = 0,
 ) -> CodingEvalRow:
     """Build a dashboard-compatible eval row from a single coding agent result.
 
@@ -99,7 +104,7 @@ def result_to_eval_row(
         architecture=architecture,
         budget_regime=budget_regime,
         stress=stress,
-        seed=0,
+        seed=seed,
         variant_id="base",
         horizon_steps=result.steps,
         delayed_recall_gap=max(0, max_steps - 1),
@@ -122,41 +127,6 @@ def result_to_eval_row(
         delayed_recall_measured=1 if measured else 0,
         step_token_costs=step_costs or None,
     )
-
-
-def _normalize_recall_text(text: str) -> str:
-    """Normalize currency/number formatting for delayed-recall matching.
-
-    Makes ``$99,998.63`` equivalent to ``99998.63`` so LLM pretty-printing
-    does not falsely fail forex delayed-recall checks.
-    """
-    import re
-
-    normalized = text.lower()
-    for symbol in ("$", "€", "£", "¥"):
-        normalized = normalized.replace(symbol, "")
-    # Drop thousand separators: 99,998.63 -> 99998.63 (and spaced 99 998.63).
-    normalized = re.sub(r"(?<=\d)[, ](?=\d{3}(\D|$))", "", normalized)
-    return normalized
-
-
-def _recall_check_matches(check: str, haystack: str) -> bool:
-    needle = check.lower()
-    if needle in haystack:
-        return True
-    norm_needle = _normalize_recall_text(check)
-    norm_haystack = _normalize_recall_text(haystack)
-    return bool(norm_needle) and norm_needle in norm_haystack
-
-
-def _early_recall_score(
-    final_answer: str, workspace_text: str, early_checks: list[str]
-) -> float:
-    if not early_checks:
-        return 1.0
-    haystack = f"{final_answer}\n{workspace_text}".lower()
-    passed = sum(1 for check in early_checks if _recall_check_matches(check, haystack))
-    return passed / len(early_checks)
 
 
 def _log_action(log: Any) -> str:

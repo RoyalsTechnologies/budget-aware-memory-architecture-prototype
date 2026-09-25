@@ -104,6 +104,27 @@ class LlmCredentialsTest(unittest.TestCase):
 
 
 class CallChatErrorHandlingTest(unittest.TestCase):
+    def test_raw_socket_timeout_is_reported_as_model_timeout(self):
+        env = {
+            "OPENAI_API_KEY": "",
+            "OPENROUTER_API_KEY": "",
+            "GROQ_API_KEY": "",
+            "OLLAMA_API_KEY": "ollama",
+            "OPENAI_BASE_URL": "",
+            "OLLAMA_BASE_URL": "http://localhost:11434/v1",
+            "AGENT_MODEL": "llama3:latest",
+        }
+
+        with patch.dict(os.environ, env, clear=False):
+            with patch(
+                "baham.llm.urllib.request.urlopen",
+                side_effect=TimeoutError("timed out"),
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError, r"Model API timed out after 5s"
+                ):
+                    call_chat([{"role": "user", "content": "hi"}], timeout=5)
+
     def test_http_404_is_not_reported_as_connection_failure(self):
         """HTTPError subclasses URLError; 404 must surface as HTTP 404."""
         env = {

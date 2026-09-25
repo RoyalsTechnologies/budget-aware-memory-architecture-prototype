@@ -28,10 +28,22 @@ frontend/
 It displays:
 
 - experiment summary cards;
-- quality-cost architecture comparison;
+- quality-cost architecture comparison across BA-HAM, Budgeted Retrieval, HiAgent, and APC;
 - long-horizon delayed-recall chart;
 - architecture summary table;
 - run-level results table.
+
+The Forex Agent includes a multi-pair workflow. Use the dashboard example
+**Analyze multiple pairs & trade each** to analyze `EUR_USD`, `GBP_USD`, and
+`USD_JPY` with RSI(14), then place one capped market order per pair. Orders are
+dry-run unless **Allow Live Orders** is enabled; `Max Units Per Order` applies to
+each pair independently.
+
+Use **Analyze all MT5 currency pairs** to ask the agent to resolve
+`instruments="all"` from the live MT5 currency catalog and compute RSI(14) from
+real MT5 candles. The example passes `place_orders=false`, so it performs
+analysis only with no live or dry-run order calls. The tool returns compact
+valid JSON for large catalogs such as the current 126-pair MT5 set.
 
 ## Development mode
 
@@ -79,6 +91,7 @@ Run at least one experiment first:
 
 ```bash
 cd /Users/macintosh/development/budget-aware-memory-architectures-prototype
-PYTHONPATH=src python3 -m baham.cli run --out outputs/correctness_long
-PYTHONPATH=src python3 -m baham.cli run --ablations --out outputs/correctness_ablations
+PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 ```
+
+The default coding evaluation includes `fixed_rag` (reported as **Budgeted Retrieval**), `hiagent`, `agentic_plan_caching`, and `baham`.

@@ -9,11 +9,12 @@ The thesis topic remains broad. The implemented artifact is named **BA-HAM**: Bu
 - Five memory tiers: working, episodic, semantic, plan-cache, compressed archive.
 - Budget controller using quality/relevance/safety minus cost/latency/risk utility.
 - Optional learned BA-HAM RL controller trained from utility-teacher labels and logged agent trajectories.
-- Benchmark architectures: HiAgent-style hierarchical working memory, Agentic Plan Caching-style procedural memory, and BA-HAM.
+- Benchmark architectures: Budgeted Retrieval (`fixed_rag`), HiAgent-style hierarchical working memory, Agentic Plan Caching-style procedural memory, and BA-HAM.
 - Three budget regimes: strict, balanced, generous.
 - Synthetic long-horizon tasks with clean/noisy/stale/poisoned stress conditions.
 - JSONL logs, CSV/JSON summaries, per-step token curves, and RL training manifests.
-- Deterministic simulation and unit tests run locally; real coding/forex agents require an LLM backend.
+- Deterministic simulation is a supporting mechanism check. The primary experiment is the live MetaTrader 5 forex agent (`forex-eval` / Experiment 55). Real forex runs require an LLM backend.
+- Forex agent tools include single-pair RSI/order actions and a multi-pair RSI workflow that places one capped order per requested pair when live orders are enabled.
 
 ## Quick start
 
@@ -22,6 +23,7 @@ cd /Users/macintosh/development/budget-aware-memory-architectures-prototype
 PYTHONPATH=src python3 -m baham.cli --help
 PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 PYTHONPATH=src python3 -m baham.cli train-rl --out outputs/rl/baham_policy.json
+bash scripts/run_defense_forex_eval.sh
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
@@ -72,7 +74,7 @@ The prototype is designed to produce pilot Chapter Four/Five evidence:
 - robustness under noisy/stale/poisoned memory
 - cost-normalized success
 
-See `docs/BENCHMARK_BASELINE_ALIGNMENT.md` for how the HiAgent and Agentic Plan Caching comparators are aligned with their research-paper mechanisms. See `docs/REFINED_EVALUATION_GUIDANCE.md` for the current correctness/evidence status, `docs/LONG_HORIZON_VALIDATION.md` for long-horizon validation notes, and `docs/METHODOLOGY_HARDENING.md` for the latest oracle-leakage and reproducibility hardening. For thesis-defense preparation, committee Q&A, and publication framing, see `docs/DEFENSE_README.md`. The results should be treated as controlled prototype evidence until retrieval/cost estimation and real-model evaluation are strengthened.
+See `docs/BENCHMARK_BASELINE_ALIGNMENT.md` for how Budgeted Retrieval, HiAgent, and Agentic Plan Caching comparators are aligned with the research question and related mechanisms. See `docs/REFINED_EVALUATION_GUIDANCE.md` for the current correctness/evidence status, `docs/LONG_HORIZON_VALIDATION.md` for long-horizon validation notes, and `docs/METHODOLOGY_HARDENING.md` for the latest oracle-leakage and reproducibility hardening. For thesis-defense preparation, committee Q&A, and publication framing, see `docs/DEFENSE_README.md`. The results should be treated as controlled prototype evidence until retrieval/cost estimation and real-model evaluation are strengthened.
 
 
 ## Dashboard UI
@@ -120,7 +122,7 @@ Publication-oriented contribution claims and next-step evaluation improvements a
 
 Current status: promising pilot evidence. Before submission, strengthen the work with tokenizer-aware cost estimation, repeated seeded task variants, stronger archive/plan-cache stress tests, confidence intervals, and publication-ready Pareto analyses.
 
-Current benchmark focus: HiAgent primary and Agentic Plan Caching secondary.
+Current benchmark focus: BA-HAM against Budgeted Retrieval, HiAgent, and Agentic Plan Caching.
 Run the current long-horizon coding evaluation with:
 
 ```bash
@@ -128,9 +130,16 @@ PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 PYTHONPATH=src python3 -m baham.cli inspect outputs/coding_eval/summary.csv
 ```
 
-The thesis benchmark architecture set includes `hiagent`,
-`agentic_plan_caching`, and `baham` by default. The `hiagent` baseline is the
-primary deterministic proxy for hierarchical working-memory management in
-long-horizon agent tasks. The `agentic_plan_caching` baseline is the secondary
-deterministic proxy for test-time procedural memory that reuses successful
-plans.
+The thesis benchmark architecture set includes `fixed_rag`, `hiagent`,
+`agentic_plan_caching`, and `baham` by default. `fixed_rag` is reported as
+**Budgeted Retrieval**: an AB-RAG-style budgeted RAG baseline. It starts with a
+small relevance-ranked pack, estimates whether that evidence is sufficient from
+query coverage and relevance, and retrieves more only while the active top-k and
+context-token budget allow. This reflects adaptive/budgeted retrieval work such
+as AB-RAG (Adaptive Budgeted Retrieval-Augmented Generation, 2026), while staying
+a mechanism-level comparator rather than a full reproduction of AB-RAG's
+confidence-estimation loop. It has no BA-HAM hierarchy maintenance, fact index,
+archive, plan cache, utility controller, or learned RL policy. The `hiagent`
+baseline is the deterministic proxy for hierarchical working-memory management
+in long-horizon agent tasks. The `agentic_plan_caching` baseline is the
+deterministic proxy for test-time procedural memory that reuses successful plans.

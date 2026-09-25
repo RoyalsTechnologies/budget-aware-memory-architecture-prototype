@@ -74,6 +74,26 @@ def _bridge_error_retryable(err: Any) -> bool:
     return "ipc timeout" in text or "timed out" in text
 
 
+def _bridge_error_auth(err: Any) -> bool:
+    """True when initialize/login was rejected by the broker (not a boot race)."""
+    code = _bridge_error_code(err)
+    if code == -6:
+        return True
+    text = str(err).lower()
+    return "authorization failed" in text
+
+
+def _bridge_init_kwargs(login: str, password: str, server: str) -> dict[str, Any]:
+    """Pass broker credentials into initialize() so a stale Wine session can re-auth."""
+    if not (login and password and server):
+        return {}
+    try:
+        login_i = int(login)
+    except ValueError:
+        return {}
+    return {"login": login_i, "password": password, "server": server}
+
+
 def _json_safe(value: Any) -> Any:
     """Coerce MT5 bridge objects into JSON-serializable values."""
     if value is None or isinstance(value, (bool, int, float, str)):
@@ -154,13 +174,25 @@ class MT5Client:
                 ) from e
             self._api = BridgeMT5(host=bridge_host, port=bridge_port, keepalive=True)
             last_err: Any = "unknown"
+            init_kwargs = _bridge_init_kwargs(self.login, self.password, self.server)
             for attempt in range(1, BRIDGE_INIT_ATTEMPTS + 1):
-                if self._api.initialize():
+                if self._api.initialize(**init_kwargs):
                     break
                 last_err = getattr(self._api, "last_error", lambda: "unknown")()
                 if attempt < BRIDGE_INIT_ATTEMPTS and _bridge_error_retryable(last_err):
                     time.sleep(BRIDGE_INIT_DELAY_SEC)
                     continue
+                if _bridge_error_auth(last_err):
+                    raise RuntimeError(
+                        f"MT5 authorization failed ({bridge_host}:{bridge_port}): "
+                        f"{last_err}. "
+                        "The Wine terminal rejected the broker session. Check "
+                        "MT5_LOGIN, MT5_PASSWORD, and MT5_SERVER in .env, then open "
+                        "http://localhost:6081/vnc.html and log in until the account "
+                        "is connected. MetaQuotes demo accounts expire; create a new "
+                        "demo in the terminal if needed. For offline runs set "
+                        "MT5_MOCK=true."
+                    )
                 raise RuntimeError(
                     f"MT5 bridge initialize failed ({bridge_host}:{bridge_port}): "
                     f"{last_err}. "

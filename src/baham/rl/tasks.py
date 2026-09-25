@@ -53,6 +53,10 @@ def iter_training_tasks(
     horizons: tuple[int, ...] = (8, 12, 16),
     seed: int = 0,
 ) -> list[Task]:
+    if not horizons:
+        raise ValueError("horizons must be non-empty")
+    if any(h < 2 for h in horizons):
+        raise ValueError("each horizon must be >= 2")
     tasks: list[Task] = []
     for i in range(n):
         h = horizons[i % len(horizons)]
@@ -65,3 +69,15 @@ def iter_training_tasks(
             )
         )
     return tasks
+
+
+def parse_horizons(spec: str | None) -> tuple[int, ...]:
+    """Parse CLI horizon list, e.g. ``8,12,16,100``."""
+    if not spec or not str(spec).strip():
+        return (8, 12, 16)
+    values = tuple(int(part.strip()) for part in str(spec).split(",") if part.strip())
+    if not values:
+        return (8, 12, 16)
+    if any(h < 2 for h in values):
+        raise ValueError(f"invalid horizons (need >=2): {spec}")
+    return values

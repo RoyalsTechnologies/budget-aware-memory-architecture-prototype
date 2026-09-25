@@ -130,6 +130,12 @@ def call_chat(
                     "points at the OpenAI-compatible /v1 endpoint."
                 ) from e
             raise RuntimeError(f"Model API HTTP {e.code}: {err[:1000]}") from e
+        except TimeoutError as e:
+            raise RuntimeError(
+                f"Model API timed out after {timeout}s ({base_url}, model "
+                f"'{resolved_model}'). Local models can be slow on long coding "
+                "prompts; raise LLM_TIMEOUT or use a smaller/faster model."
+            ) from e
         except urllib.error.URLError as e:
             reason = str(getattr(e, "reason", e))
             if "timed out" in reason.lower() or isinstance(e.reason, TimeoutError):

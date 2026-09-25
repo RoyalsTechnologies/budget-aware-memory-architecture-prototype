@@ -62,15 +62,15 @@ async function fetchJson(path, options = {}, { retries = 1 } = {}) {
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
       const res = await fetch(url, options);
-      if (!res.ok) {
-        const text = await res.text();
-        try {
-          const err = JSON.parse(text);
+  if (!res.ok) {
+    const text = await res.text();
+    try {
+      const err = JSON.parse(text);
           throw new Error(err.detail || text || `HTTP ${res.status}`);
-        } catch (parseError) {
-          if (parseError instanceof Error && parseError.message !== text) {
-            throw parseError;
-          }
+    } catch (parseError) {
+      if (parseError instanceof Error && parseError.message !== text) {
+        throw parseError;
+      }
           throw new Error(text || `HTTP ${res.status}`);
         }
       }
@@ -102,6 +102,8 @@ function AgentPlayground({ onRecorded }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [buildTemplates, setBuildTemplates] = useState(['minimal_python']);
+  const [forexTasks, setForexTasks] = useState([]);
+  const [forexLongHorizonMaxSteps, setForexLongHorizonMaxSteps] = useState(200);
 
   useEffect(() => {
     fetchJson('/api/agent/defaults')
@@ -112,8 +114,14 @@ function AgentPlayground({ onRecorded }) {
         if (Array.isArray(defaults.build_templates) && defaults.build_templates.length) {
           setBuildTemplates(defaults.build_templates);
         }
+        if (defaults.forex_long_horizon_max_steps) {
+          setForexLongHorizonMaxSteps(defaults.forex_long_horizon_max_steps);
+        }
       })
       .catch(() => {});
+    fetchJson('/api/forex-tasks')
+      .then((tasks) => setForexTasks(Array.isArray(tasks) ? tasks : []))
+      .catch(() => setForexTasks([]));
   }, [form]);
 
   const codingExamples = [
@@ -123,19 +131,34 @@ function AgentPlayground({ onRecorded }) {
     { label: 'Build notes store', value: 'Build app/notes.py with create_note, list_notes, and get_note backed by notes.json, plus tests/test_notes.py.', template: 'minimal_python', appName: 'notes_store', allowWrite: true, verifyTests: true, maxSteps: 120 },
   ];
 
-  const forexExamples = [
-    { label: 'Check account summary', value: 'Check the forex account summary and report balance, currency, and open trade count.' },
-    { label: 'Get current EUR/USD & GBP/USD prices', value: 'Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.' },
-    { label: 'Review open positions & trade risk', value: 'Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).' },
-    { label: 'Analyze a pair with RSI(14) & place a trade', value: 'Analyze the EUR_USD pair: check the account, get current prices, compute the 14-period RSI, decide buy or sell from the RSI signal, place a small market order within the max-units limit in that direction, then finish with the RSI, decision, and order result.', allowOrders: true, maxUnits: 1000 },
+  const forexQuickExamples = [
+    { label: 'Check account summary', value: 'Check the forex account summary and report balance, currency, and open trade count.', longHorizon: false, maxSteps: 10 },
+    { label: 'Get current EUR/USD & GBP/USD prices', value: 'Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.', longHorizon: false, maxSteps: 10 },
+    { label: 'Review open positions & trade risk', value: 'Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).', longHorizon: false, maxSteps: 12 },
+    { label: 'Analyze a pair with RSI(14) & place a trade', value: 'Analyze the EUR_USD pair: check the account, get current prices, compute the 14-period RSI, decide buy or sell from the RSI signal, place a small market order within the max-units limit in that direction, then finish with the RSI, decision, and order result.', allowOrders: true, maxUnits: 1000, longHorizon: false, maxSteps: 12 },
+    { label: 'Analyze multiple pairs & trade each', value: 'Analyze EUR_USD, GBP_USD, and USD_JPY with RSI(14), place one capped market order for each pair, then finish with every RSI, decision, and order result.', allowOrders: true, maxUnits: 1000, longHorizon: false, maxSteps: 30 },
+    { label: 'Analyze all MT5 currency pairs', value: 'Analyze all MT5 currency pairs with real MT5 candles and RSI(14), without placing or simulating orders. Call analyze_pairs_and_trade once with instruments="all", period=14, place_orders=false, detail="compact", then finish with pair count, RSI signals, and decisions.', allowOrders: false, maxUnits: 1000, longHorizon: false, maxSteps: 8 },
   ];
+
+  const handleForexTaskSelect = (task) => {
+    form.setFieldsValue({
+      goal: task.goal,
+      task_id: task.task_id,
+      max_steps: task.max_steps || forexLongHorizonMaxSteps,
+      long_horizon: task.long_horizon !== false,
+      allow_orders: task.allow_orders || false,
+      success_checks_text: (task.success_checks || []).join(', '),
+      early_checks_text: (task.early_checks || []).join(', '),
+      experiment: task.task_id,
+    });
+  };
 
   const handleExampleSelect = (ex) => {
     if (typeof ex === 'string') {
-      form.setFieldsValue({ goal: ex });
+      form.setFieldsValue({ goal: ex, task_id: null });
       return;
     }
-    const patch = { goal: ex.value };
+    const patch = { goal: ex.value, task_id: ex.taskId || null };
     if (ex.template) patch.build_template = ex.template;
     if (ex.appName) patch.app_name = ex.appName;
     if (ex.allowWrite !== undefined) patch.allow_write = ex.allowWrite;
@@ -143,6 +166,9 @@ function AgentPlayground({ onRecorded }) {
     if (ex.maxSteps) patch.max_steps = ex.maxSteps;
     if (ex.allowOrders !== undefined) patch.allow_orders = ex.allowOrders;
     if (ex.maxUnits) patch.max_units = ex.maxUnits;
+    if (ex.longHorizon !== undefined) patch.long_horizon = ex.longHorizon;
+    if (ex.successChecks) patch.success_checks_text = ex.successChecks.join(', ');
+    if (ex.earlyChecks) patch.early_checks_text = ex.earlyChecks.join(', ');
     form.setFieldsValue(patch);
   };
 
@@ -169,6 +195,12 @@ function AgentPlayground({ onRecorded }) {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        early_checks: (values.early_checks_text || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        task_id: values.task_id || null,
+        long_horizon: values.long_horizon || false,
         allow_orders: values.allow_orders || false,
         max_units: values.max_units || 1000,
       };
@@ -209,6 +241,9 @@ function AgentPlayground({ onRecorded }) {
                 app_name: 'app',
                 experiment: 'experiment',
                 success_checks_text: '',
+                early_checks_text: '',
+                task_id: null,
+                long_horizon: false,
                 allow_orders: false,
                 max_units: 1000,
               }}
@@ -222,6 +257,11 @@ function AgentPlayground({ onRecorded }) {
                     form.setFieldsValue({
                       goal: '',
                       experiment: 'experiment',
+                      task_id: null,
+                      long_horizon: val === 'forex',
+                      max_steps: val === 'forex' ? forexLongHorizonMaxSteps : 80,
+                      success_checks_text: '',
+                      early_checks_text: '',
                     });
                   }}
                   options={[
@@ -235,10 +275,32 @@ function AgentPlayground({ onRecorded }) {
                 <Input.TextArea rows={4} placeholder="Describe the task for the agent to execute..." />
               </Form.Item>
 
+              {agentType === 'forex' && forexTasks.length > 0 && (
               <div style={{ marginBottom: 16 }}>
-                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>Quick Examples:</Text>
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                    Multi-phase long-horizon tasks:
+                  </Text>
                 <Space wrap size={[4, 4]}>
-                  {(agentType === 'coding' ? codingExamples : forexExamples).map((ex, idx) => (
+                    {forexTasks.map((task) => (
+                      <Button
+                        key={task.task_id}
+                        size="small"
+                        type="default"
+                        onClick={() => handleForexTaskSelect(task)}
+                      >
+                        {task.task_id.replace(/^fx\d+_/, '').replace(/_/g, ' ')}
+                      </Button>
+                    ))}
+                  </Space>
+                </div>
+              )}
+
+              <div style={{ marginBottom: 16 }}>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                  {agentType === 'forex' ? 'Quick demos:' : 'Quick examples:'}
+                </Text>
+                <Space wrap size={[4, 4]}>
+                  {(agentType === 'coding' ? codingExamples : forexQuickExamples).map((ex, idx) => (
                     <Button key={idx} size="small" onClick={() => handleExampleSelect(ex)}>
                       {ex.label}
                     </Button>
@@ -246,10 +308,15 @@ function AgentPlayground({ onRecorded }) {
                 </Space>
               </div>
 
+              <Form.Item name="task_id" hidden>
+                <Input />
+              </Form.Item>
+
               <Form.Item label="Memory Architecture" name="architecture">
                 <Select
                   options={[
                     { value: 'baham', label: 'BA-HAM (learned controller)' },
+                    { value: 'fixed_rag', label: 'Budgeted Retrieval (top-k under budget)' },
                     { value: 'hiagent', label: 'HiAgent (Subgoal-Centered Working)' },
                     { value: 'agentic_plan_caching', label: 'Agentic Plan Caching (APC)' },
                   ]}
@@ -267,9 +334,9 @@ function AgentPlayground({ onRecorded }) {
               </Form.Item>
 
               <Form.Item
-                label="Step Horizon (Max Steps)"
+                label="Step Horizon (safety ceiling)"
                 name="max_steps"
-                tooltip="Long-horizon runs use more steps. Locally served models (e.g. Ollama) have no per-token API cost, so very long horizons up to 2000 steps are allowed."
+                tooltip="Maximum steps before the run stops. The agent finishes early when the goal is complete. Multi-phase forex tasks typically use 200; quick demos use 8–30."
               >
                 <InputNumber min={1} max={2000} style={{ width: '100%' }} />
               </Form.Item>
@@ -328,6 +395,14 @@ function AgentPlayground({ onRecorded }) {
 
               {agentType === 'forex' && (
                 <Card size="small" title="Forex Settings (MetaTrader 5)" style={{ marginBottom: 16, background: '#f8fafc' }}>
+                  <Form.Item
+                    name="long_horizon"
+                    valuePropName="checked"
+                    label="Multi-phase long-horizon mode"
+                    tooltip="Uses the goal-driven prompt: finish when all phases are complete, not at a fixed step count. Per-pair tool calls when the goal requires them."
+                  >
+                    <Switch />
+                  </Form.Item>
                   <Form.Item name="allow_orders" valuePropName="checked" label="Allow Live Orders (Disable Dry-Run)">
                     <Switch />
                   </Form.Item>
@@ -337,21 +412,30 @@ function AgentPlayground({ onRecorded }) {
                 </Card>
               )}
 
-              <Card size="small" title="Delayed Recall Metrics" style={{ marginBottom: 16, background: '#f8fafc' }}>
+              <Card size="small" title="Scoring & Delayed Recall" style={{ marginBottom: 16, background: '#f8fafc' }}>
                 <Form.Item
                   name="success_checks_text"
-                  label="Recall checks (optional, comma-separated)"
-                  tooltip="Substrings that must appear in the final answer to score delayed recall. Leave blank to auto-infer early-step facts from tool outputs (balance, EUR_USD, RSI, file paths)."
+                  label="Success checks (comma-separated)"
+                  tooltip="Substrings that must appear in the final answer for task success."
                 >
-                  <Input placeholder="e.g. EUR_USD, 99999, backend, /api/todos" />
+                  <Input placeholder={agentType === 'forex' ? 'e.g. EUR_USD, RSI, H4, open trade' : 'e.g. backend, /api/todos, docker compose'} />
                 </Form.Item>
+                {agentType === 'forex' && (
+                  <Form.Item
+                    name="early_checks_text"
+                    label="Delayed-recall checks (comma-separated)"
+                    tooltip="Facts from early phases (e.g. balance, currency) that must be restated in the final answer."
+                  >
+                    <Input placeholder="e.g. balance, currency" />
+                  </Form.Item>
+                )}
               </Card>
 
               <Card size="small" title="Experiment Recording (Results tab)" style={{ marginBottom: 16, background: '#f0f9ff' }}>
                 <Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 12 }}>
                   Every run is automatically saved on the Results tab as{' '}
                   <Text code>playground_&#123;agent&#125;_&#123;name&#125;__&#123;architecture&#125;</Text>
-                  . Compare BA-HAM, HiAgent, and APC under the same experiment name.
+                  . Compare BA-HAM, Budgeted Retrieval, HiAgent, and APC under the same experiment name.
                 </Paragraph>
                 <Form.Item
                   name="experiment"
@@ -486,6 +570,39 @@ function AgentPlayground({ onRecorded }) {
                   {result.final_answer}
                 </div>
 
+                {result.agent_type === 'forex' && result.extra && (
+                  <>
+                    <Divider style={{ margin: '12px 0' }} />
+                    <Title level={5}>Forex Diagnostics</Title>
+                    <Space size="large" wrap>
+                      {result.extra.task_id && (
+                        <Statistic title="Task ID" value={result.extra.task_id} />
+                      )}
+                      {result.extra.checks_total > 0 && (
+                        <Statistic title="Success Checks" value={`${result.extra.checks_passed}/${result.extra.checks_total}`} />
+                      )}
+                      {result.extra.delayed_recall_success != null && (
+                        <Statistic
+                          title="Delayed Recall"
+                          value={(Number(result.extra.delayed_recall_success) * 100).toFixed(1)}
+                          suffix="%"
+                          valueStyle={{
+                            color: Number(result.extra.delayed_recall_success) >= 1 ? '#16a34a' : '#d97706',
+                          }}
+                        />
+                      )}
+                      {result.extra.long_horizon && (
+                        <Statistic title="Mode" value="MULTI-PHASE" valueStyle={{ fontSize: 16 }} />
+                      )}
+                    </Space>
+                    {result.extra.early_checks?.length > 0 && (
+                      <Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
+                        Recall checks: {result.extra.early_checks.join(', ')}
+                      </Paragraph>
+                    )}
+                  </>
+                )}
+
                 {result.agent_type === 'coding' && result.extra && (
                   <>
                     <Divider style={{ margin: '12px 0' }} />
@@ -581,7 +698,7 @@ const EVIDENCE_SOURCES = [
     value: 'forex',
     label: 'Forex Agent (MetaTrader 5)',
     blurb:
-      'Live tool-using agent that analyzes markets (prices, candles, RSI-14) and executes/manages trades on MetaTrader 5 through the bridge.',
+      'Live tool-using agent on MetaTrader 5. Use multi-phase long-horizon tasks (per-pair RSI/candles, delayed recall on balance) or quick demos. Runs finish when the goal is complete — max steps is a safety ceiling only.',
   },
   {
     value: 'coding',
@@ -594,24 +711,100 @@ const EVIDENCE_SOURCES = [
 // Labels match /api/experiment-group aggregates.
 const DEMO_ARCHITECTURES = [
   { value: 'BA-HAM', label: 'BA-HAM (learned controller)' },
+  { value: 'Budgeted Retrieval', label: 'Budgeted Retrieval (top-k under budget)' },
   { value: 'HiAgent', label: 'HiAgent (Subgoal-Centered Working)' },
   { value: 'Agentic Plan Caching', label: 'Agentic Plan Caching (APC)' },
 ];
 
 const ARCHITECTURE_KEY_TO_LABEL = {
   baham: 'BA-HAM',
+  fixed_rag: 'Budgeted Retrieval',
   hiagent: 'HiAgent',
   agentic_plan_caching: 'Agentic Plan Caching',
 };
 
 const ARCH_LINE_COLORS = {
   'BA-HAM': '#0f766e',
+  'Budgeted Retrieval': '#2563eb',
   HiAgent: '#b45309',
   'Agentic Plan Caching': '#334155',
 };
 
+function collectStepTraces(data) {
+  const byArch = {};
+  for (const row of data?.rows || []) {
+    const actions = row.actions || row.tools;
+    if (Array.isArray(actions) && actions.length) {
+      byArch[row.architecture] = actions.map((action) => String(action || '').trim()).filter(Boolean);
+    }
+  }
+  for (const row of data?.by_architecture || []) {
+    if (byArch[row.architecture]) continue;
+    const actions = row.actions || [];
+    if (Array.isArray(actions) && actions.length) {
+      byArch[row.architecture] = actions.map((action) => String(action || '').trim()).filter(Boolean);
+    }
+  }
+  return DEMO_ARCHITECTURES.filter((arch) => byArch[arch.value]?.length).map((arch) => ({
+    architecture: arch.value,
+    actions: byArch[arch.value],
+  }));
+}
+
+function ArchitectureStepTraces({ traces, filterArch }) {
+  const visible = useMemo(() => {
+    const list = traces || [];
+    if (!filterArch || filterArch === 'all') return list;
+    return list.filter((trace) => trace.architecture === filterArch);
+  }, [traces, filterArch]);
+
+  if (!visible.length) return null;
+
+  return (
+    <div className="stepTraceWrap">
+      <div className="tokenChartHeader">
+        <div>
+          <Text strong>Actual steps</Text>
+          <Paragraph type="secondary" className="tokenChartBlurb">
+            Real tool sequence each architecture took on this experiment. This is
+            the recorded run, not a shared-step projection.
+          </Paragraph>
+        </div>
+      </div>
+      {visible.map((trace) => (
+        <div key={trace.architecture} className="stepTraceRow">
+          <div className="stepTraceArch">
+            <span
+              className="tokenChartSwatch"
+              style={{ background: ARCH_LINE_COLORS[trace.architecture] || '#64748b' }}
+            />
+            <Text strong>{trace.architecture}</Text>
+            <Tag>{trace.actions.length} steps</Tag>
+          </div>
+          <ol className="stepTraceList">
+            {trace.actions.map((action, idx) => (
+              <li key={`${trace.architecture}-${idx}-${action}`}>
+                <span className="stepTraceNum">{idx + 1}</span>
+                <code className="stepTraceAction">{action}</code>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function chartHorizonSteps(curves) {
+  const lengths = (curves || [])
+    .map((c) => (c.points || []).length)
+    .filter((n) => n > 0);
+  if (!lengths.length) return 0;
+  return Math.max(...lengths);
+}
+
 function buildTokenChartRows(curves) {
-  const maxStep = Math.max(0, ...curves.map((c) => (c.points || []).length));
+  const maxStep = chartHorizonSteps(curves);
   const rows = [];
   for (let step = 1; step <= maxStep; step += 1) {
     const row = { step };
@@ -627,18 +820,28 @@ function buildTokenChartRows(curves) {
   return rows;
 }
 
-function TokenStepTooltip({ active, payload, label }) {
+function TokenStepTooltip({ active, payload, label, traces }) {
   if (!active || !payload?.length) return null;
+  const present = payload.filter((entry) => entry.value != null);
+  if (!present.length) return null;
+  const actionsByArch = {};
+  for (const trace of traces || []) {
+    actionsByArch[trace.architecture] = trace.actions || [];
+  }
   return (
     <div className="tokenChartTooltip">
       <div className="tokenChartTooltipTitle">Step {label}</div>
-      {payload.map((entry) => {
+      {present.map((entry) => {
         const stepKey = `${entry.dataKey}__step`;
         const stepTokens = entry.payload?.[stepKey];
+        const action = actionsByArch[entry.dataKey]?.[Number(label) - 1];
         return (
           <div key={entry.dataKey} className="tokenChartTooltipRow">
             <span className="tokenChartSwatch" style={{ background: entry.color }} />
-            <span className="tokenChartName">{entry.dataKey}</span>
+            <span className="tokenChartName">
+              {entry.dataKey}
+              {action ? ` · ${action}` : ''}
+            </span>
             <span className="tokenChartValue">
               {num(entry.value)} cum.
               {stepTokens != null ? ` · ${num(stepTokens)} this step` : ''}
@@ -651,14 +854,14 @@ function TokenStepTooltip({ active, payload, label }) {
 }
 
 function costsToCurve(architecture, seriesList) {
-  const maxLen = Math.max(0, ...seriesList.map((s) => s.length));
+  const sharedLen = Math.min(...seriesList.map((s) => s.length).filter((n) => n > 0));
   const points = [];
-  for (let idx = 0; idx < maxLen; idx += 1) {
-    const stepVals = seriesList.filter((s) => s.length > idx).map((s) => s[idx]);
-    const cumVals = seriesList
-      .filter((s) => s.length > idx)
-      .map((s) => s.slice(0, idx + 1).reduce((a, b) => a + b, 0));
-    if (!stepVals.length) continue;
+  if (!Number.isFinite(sharedLen) || sharedLen <= 0) {
+    return { architecture, runs: seriesList.length, points };
+  }
+  for (let idx = 0; idx < sharedLen; idx += 1) {
+    const stepVals = seriesList.map((s) => s[idx]);
+    const cumVals = seriesList.map((s) => s.slice(0, idx + 1).reduce((a, b) => a + b, 0));
     points.push({
       step: idx + 1,
       tokens: Math.round((stepVals.reduce((a, b) => a + b, 0) / stepVals.length) * 10) / 10,
@@ -677,7 +880,7 @@ async function buildCurvesFromAgentRuns(experimentData) {
 
   const summaries = await fetchJson(`/api/agent-runs?agent_type=${encodeURIComponent(agentType)}`);
   const byArch = {};
-  const order = ['BA-HAM', 'HiAgent', 'Agentic Plan Caching'];
+  const order = ['BA-HAM', 'Budgeted Retrieval', 'HiAgent', 'Agentic Plan Caching'];
 
   await Promise.all(
     rows.map(async (row) => {
@@ -714,14 +917,21 @@ async function buildCurvesFromAgentRuns(experimentData) {
     .map((label) => costsToCurve(label, byArch[label]));
 }
 
-function TokenStepChart({ curves, filterArch, loading }) {
+function TokenStepChart({ curves, filterArch, loading, traces }) {
   const visible = useMemo(() => {
     const list = curves || [];
     if (!filterArch || filterArch === 'all') return list;
     return list.filter((c) => c.architecture === filterArch);
   }, [curves, filterArch]);
 
+  const visibleTraces = useMemo(() => {
+    const list = traces || [];
+    if (!filterArch || filterArch === 'all') return list;
+    return list.filter((trace) => trace.architecture === filterArch);
+  }, [traces, filterArch]);
+
   const data = useMemo(() => buildTokenChartRows(visible), [visible]);
+  const horizonSteps = useMemo(() => chartHorizonSteps(visible), [visible]);
 
   if (loading) {
     return (
@@ -746,8 +956,9 @@ function TokenStepChart({ curves, filterArch, loading }) {
         <div>
           <Text strong>Token use by step</Text>
           <Paragraph type="secondary" className="tokenChartBlurb">
-            Cumulative tokens through the agent loop. Lower, flatter curves mean a thriftier
-            architecture on the same task.
+            {visible.length > 1
+              ? `Cumulative tokens across each architecture's full recorded run (up to ${horizonSteps} steps). A line that stops early finished; extra steps are extra token spend.`
+              : 'Cumulative tokens through the recorded agent loop. Lower, flatter curves mean a thriftier architecture on the same task.'}
           </Paragraph>
         </div>
         <Space size={[8, 4]} wrap>
@@ -792,7 +1003,7 @@ function TokenStepChart({ curves, filterArch, loading }) {
               fontSize: 12,
             }}
           />
-          <Tooltip content={<TokenStepTooltip />} />
+          <Tooltip content={<TokenStepTooltip traces={visibleTraces} />} />
           <Legend
             verticalAlign="top"
             align="right"
@@ -978,7 +1189,7 @@ function QualityCostParetoChart({ byArchitecture, filterArch }) {
   );
 
   if (!points.length) {
-    return (
+  return (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
         description="No architecture aggregates yet for a quality–cost scatter."
@@ -1008,14 +1219,14 @@ function QualityCostParetoChart({ byArchitecture, filterArch }) {
   return (
     <div className="tokenChartWrap paretoChartWrap">
       <div className="tokenChartHeader">
-        <div>
+          <div>
           <Text strong>Quality–cost trade-off (Pareto / CNS)</Text>
           <Paragraph type="secondary" className="tokenChartBlurb">
             Task success vs mean token cost (upper-left is better). Dashed rings mark
             non-dominated Pareto points. Larger markers mean higher CNS (success /
             tokens); CNS is a ranking cue, not the Pareto rule.
           </Paragraph>
-        </div>
+          </div>
         <Space size={[8, 4]} wrap>
           {points.map((p) => (
             <Tag
@@ -1109,6 +1320,8 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
   const [arch, setArch] = useState('all');
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [forexEvalRunning, setForexEvalRunning] = useState(false);
+  const [forexEvalResult, setForexEvalResult] = useState(null);
   const appliedBaseHint = React.useRef(null);
   const appliedArchHint = React.useRef(null);
 
@@ -1133,6 +1346,20 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
       .catch((e) => setError(e.message || 'Failed to fetch'))
       .finally(() => setLoading(false));
   }, []);
+
+  const runForexEval = async () => {
+    setForexEvalRunning(true);
+    setForexEvalResult(null);
+    try {
+      const payload = await fetchJson('/api/forex-eval?limit=1', { method: 'POST' });
+      setForexEvalResult(payload);
+      setError(null);
+    } catch (e) {
+      setError(e.message || 'Forex evaluation failed');
+    } finally {
+      setForexEvalRunning(false);
+    }
+  };
 
   useEffect(() => {
     loadGroups();
@@ -1257,6 +1484,8 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
           mean_robustness: null,
           mean_cost: null,
           mean_cost_normalized_success: null,
+          mean_horizon_steps: null,
+          actions: [],
         };
       }),
     [byArchMap]
@@ -1297,6 +1526,13 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
       ? fmtPct(row.mean_delayed_recall_success)
       : '—';
 
+  const stepTraces = useMemo(() => collectStepTraces(data), [data]);
+  const stepsByArch = useMemo(() => {
+    const m = {};
+    for (const trace of stepTraces) m[trace.architecture] = trace.actions.length;
+    return m;
+  }, [stepTraces]);
+
   const columns = [
     { title: 'Architecture', dataIndex: 'architecture', key: 'architecture' },
     {
@@ -1305,6 +1541,22 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
       key: 'runs',
       width: 70,
       render: (v, r) => (r.recorded ? v : '—'),
+    },
+    {
+      title: 'Steps',
+      key: 'steps',
+      width: 80,
+      sorter: (a, b) =>
+        (stepsByArch[a.architecture] || a.mean_horizon_steps || 0) -
+        (stepsByArch[b.architecture] || b.mean_horizon_steps || 0),
+      render: (_, r) => {
+        if (!r.recorded) return '—';
+        const counted = stepsByArch[r.architecture];
+        if (counted) return counted;
+        const mean = Number(r.mean_horizon_steps);
+        if (!Number.isFinite(mean) || mean <= 0) return '—';
+        return Number.isInteger(mean) ? mean : mean.toFixed(1);
+      },
     },
     {
       title: 'Task success',
@@ -1349,7 +1601,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
   return (
     <>
       {error && (
-        <Alert
+                        <Alert
           type="error"
           message="Results error"
           description={
@@ -1360,16 +1612,16 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
               </Button>
             </Space>
           }
-          showIcon
+                          showIcon
           closable
-          className="mb"
+                          className="mb"
           onClose={() => setError(null)}
         />
       )}
       <Card className="mb">
         <Space wrap align="center" size={[12, 8]}>
           <Text type="secondary" strong>Agent:</Text>
-          <Select
+                                <Select
             size="small"
             style={{ width: 220 }}
             value={source}
@@ -1389,13 +1641,13 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
             }))}
           />
           <Text type="secondary" strong>Architecture type:</Text>
-          <Select
+                                <Select
             size="small"
             style={{ minWidth: 300 }}
             value={arch}
             onChange={setArch}
             disabled={!base}
-            options={[
+                                  options={[
               {
                 value: 'all',
                 label: `All architectures — comparison (${recordedCount}/${DEMO_ARCHITECTURES.length})`,
@@ -1408,12 +1660,43 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
           />
           <Button size="small" icon={<HistoryOutlined />} onClick={loadGroups}>
             Refresh
-          </Button>
-        </Space>
+                                </Button>
+                              </Space>
         <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 13 }}>
           {meta?.blurb}
-        </Paragraph>
-      </Card>
+                              </Paragraph>
+        {source === 'forex' && (
+          <div style={{ marginTop: 12 }}>
+                              <Space wrap>
+              <Button
+                size="small"
+                type="primary"
+                loading={forexEvalRunning}
+                icon={<ExperimentOutlined />}
+                onClick={runForexEval}
+              >
+                Run multi-arch forex eval (1 task)
+                                </Button>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                Batch-runs long-horizon forex tasks across BA-HAM, Budgeted Retrieval, HiAgent, and APC.
+              </Text>
+                              </Space>
+            {forexEvalResult && (
+                                <Alert
+                                  type="success"
+                                  showIcon
+                style={{ marginTop: 10 }}
+                message={`Forex eval saved: ${forexEvalResult.run}`}
+                description={
+                  <pre style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
+                    {JSON.stringify(forexEvalResult.summary, null, 2)}
+                  </pre>
+                }
+              />
+            )}
+          </div>
+                              )}
+                            </Card>
 
       {!base && !loading ? (
         <Card>
@@ -1426,7 +1709,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
               </span>
             }
           />
-        </Card>
+                            </Card>
       ) : arch === 'all' ? (
         <>
           <Card
@@ -1455,14 +1738,20 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
               <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
                 Delayed recall shows “—” when no early-step facts could be inferred. Add recall
                 checks manually, or run a task that produces tool output before the final answer.
-              </Paragraph>
+                              </Paragraph>
             )}
-          </Card>
+                            </Card>
+          {stepTraces.length > 0 && (
+            <Card className="mb">
+              <ArchitectureStepTraces traces={stepTraces} filterArch="all" />
+            </Card>
+          )}
           <Card className="mb">
             <TokenStepChart
               curves={tokenCurves}
               filterArch="all"
               loading={curvesLoading}
+              traces={stepTraces}
             />
           </Card>
           <Card>
@@ -1515,6 +1804,16 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                   suffix="%"
                 />
               </Col>
+              <Col xs={12} md={6} lg={4}>
+                <Statistic
+                  title="Steps"
+                  value={
+                    stepsByArch[selected.architecture] ||
+                    selected.mean_horizon_steps ||
+                    0
+                  }
+                />
+              </Col>
               <Col xs={12} md={6} lg={5}>
                 <Statistic title="Token use (mean)" value={selected.mean_cost} formatter={num} />
               </Col>
@@ -1523,23 +1822,29 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                   title="CNS"
                   value={fmtCns(selected.mean_cost_normalized_success)}
                 />
-              </Col>
-            </Row>
+                          </Col>
+                        </Row>
           </Card>
+          {stepTraces.some((trace) => trace.architecture === selected.architecture) && (
+            <Card className="mb">
+              <ArchitectureStepTraces traces={stepTraces} filterArch={selected.architecture} />
+            </Card>
+          )}
           <Card className="mb">
             <TokenStepChart
               curves={tokenCurves}
               filterArch={selected.architecture}
               loading={curvesLoading}
-            />
-          </Card>
+              traces={stepTraces}
+                          />
+                        </Card>
           <Card>
             <QualityCostParetoChart
               byArchitecture={recordedArchRows}
               filterArch={selected.architecture}
-            />
-          </Card>
-        </>
+                          />
+                        </Card>
+                      </>
       ) : (
         <Card title={selectedLabel}>
           <Empty
@@ -1552,8 +1857,8 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
             }
           />
         </Card>
-      )}
-    </>
+                    )}
+                  </>
   );
 }
 
@@ -1580,7 +1885,7 @@ function App() {
         <Header className="header">
           <div>
             <Title level={3} className="headerTitle"><DashboardOutlined /> Budget-Aware Hierarchical Agent Memory (BA-HAM)</Title>
-            <Text className="headerText">Does budget-aware hierarchical memory improve the quality–cost trade-off of long-horizon agents versus HiAgent and Agentic Plan Caching?</Text>
+            <Text className="headerText">Does budget-aware hierarchical memory improve the quality–cost trade-off of long-horizon agents versus Budgeted Retrieval, HiAgent, and Agentic Plan Caching?</Text>
           </div>
         </Header>
         <Content className="content">

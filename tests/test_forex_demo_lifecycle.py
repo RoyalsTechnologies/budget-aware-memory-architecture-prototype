@@ -6,8 +6,10 @@ import unittest
 
 from baham.integrations.metatrader5 import (
     MT5Client,
+    _bridge_error_auth,
     _bridge_error_code,
     _bridge_error_retryable,
+    _bridge_init_kwargs,
 )
 
 
@@ -75,6 +77,17 @@ class BridgeRetryTest(unittest.TestCase):
 
     def test_login_failure_is_not_retryable(self):
         self.assertFalse(_bridge_error_retryable((-10004, "No IPC connection")))
+
+    def test_authorization_failed_is_auth_not_retryable(self):
+        err = (-6, "Terminal: Authorization failed")
+        self.assertTrue(_bridge_error_auth(err))
+        self.assertFalse(_bridge_error_retryable(err))
+
+    def test_init_kwargs_include_broker_credentials(self):
+        kwargs = _bridge_init_kwargs("5053111833", "secret", "MetaQuotes-Demo")
+        self.assertEqual(kwargs["login"], 5053111833)
+        self.assertEqual(kwargs["server"], "MetaQuotes-Demo")
+        self.assertEqual(_bridge_init_kwargs("", "", ""), {})
 
 
 if __name__ == "__main__":

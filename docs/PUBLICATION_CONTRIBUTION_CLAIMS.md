@@ -41,6 +41,6 @@ Avoid claiming that:
 
 Frame as a **systems-and-evaluation** contribution:
 
-> We identify budget-blindness in structured agent memory as an under-specified problem, propose BA-HAM as a concrete hierarchical store with dual budget-aware controllers, and provide a reproducible protocol showing improved quality–cost trade-offs versus HiAgent and APC.
+> We identify budget-blindness in structured agent memory as an under-specified problem, propose BA-HAM as a concrete hierarchical store with dual budget-aware controllers, and provide a reproducible protocol showing improved quality–cost trade-offs versus Budgeted Retrieval, HiAgent, and APC.
 
 This is stronger than claiming only a new learning algorithm or only a new taxonomy.

@@ -648,13 +648,61 @@ class MemoryStore:
         return sorted(scored, key=lambda x: x[0], reverse=True)
 
     def retrieve_fixed(
-        self, query: str, k: int, hybrid: bool = False
+        self, query: str, k: int, hybrid: bool = False, max_tokens: int | None = None
     ) -> list[MemoryItem]:
-        return [
-            item
-            for score, item in self._scored_by_relevance(query, hybrid)[:k]
+        """Adaptive budgeted retrieval baseline.
+
+        This stays in the RAG family: rank by relevance, retrieve a small
+        initial context, estimate whether that evidence is sufficient from
+        lexical coverage / relevance, then spend more of the same k/token budget
+        only when confidence is low. It intentionally does not use BA-HAM tiers,
+        fact-index maintenance, plan caching, archiving, or learned control.
+        """
+        limit = max(0, int(k))
+        if limit <= 0:
+            return []
+        selected: list[MemoryItem] = []
+        selected_ids: set[str] = set()
+        tokens_used = 0
+        scored = [
+            (score, item)
+            for score, item in self._scored_by_relevance(query, hybrid)
             if score > 0
         ]
+        if not scored:
+            return selected
+
+        query_terms = terms(query)
+
+        def confidence() -> float:
+            if not selected:
+                return 0.0
+            evidence_terms: set[str] = set()
+            for item in selected:
+                evidence_terms.update(terms(item.content))
+            coverage = len(query_terms & evidence_terms) / max(1, len(query_terms))
+            selected_scores = [score for score, item in scored if item.id in selected_ids]
+            mean_score = sum(selected_scores) / max(1, len(selected_scores))
+            budget_fill = tokens_used / max(1, max_tokens or tokens_used or 1)
+            # Enough relevant coverage should stop early; fuller packs need
+            # stronger evidence because they are already spending the budget.
+            return 0.70 * coverage + 0.25 * mean_score + 0.05 * (1.0 - budget_fill)
+
+        threshold = 0.72
+        initial_round = 1 if limit <= 3 else 2
+        for score, item in scored:
+            if len(selected) >= limit:
+                break
+            if item.id in selected_ids:
+                continue
+            if max_tokens is not None and tokens_used + item.token_cost > max_tokens:
+                continue
+            selected.append(item)
+            selected_ids.add(item.id)
+            tokens_used += item.token_cost
+            if len(selected) >= initial_round and confidence() >= threshold:
+                break
+        return selected
 
     def retrieve_magma(self, query: str, budget: Budget) -> list[MemoryItem]:
         """Approximate a MAGMA-style multi-graph memory baseline.
@@ -762,21 +810,41 @@ class MemoryStore:
             if score > 0:
                 scored.append((score, item))
 
+        ranked = sorted(scored, key=lambda x: (x[0], x[1].step), reverse=True)
         selected: list[MemoryItem] = []
+        selected_ids: set[str] = set()
         tokens_used = 0
         retrieve_subgoal_ids: set[int] = set()
-        for score, item in sorted(
-            scored, key=lambda x: (x[0], x[1].step), reverse=True
+
+        def _take(item: MemoryItem, limit: int) -> bool:
+            """Add an item if it fits the retrieval-count and token budgets."""
+            nonlocal tokens_used
+            if item.id in selected_ids or len(selected) >= limit:
+                return False
+            if tokens_used + item.token_cost > budget.max_context_tokens:
+                return False
+            selected.append(item)
+            selected_ids.add(item.id)
+            tokens_used += item.token_cost
+            if item.metadata.get("kind") == "hiagent_completed_subgoal":
+                subgoal_id = item.metadata.get("subgoal_id")
+                if isinstance(subgoal_id, int):
+                    retrieve_subgoal_ids.add(subgoal_id)
+            return True
+
+        # The shared per-step retrieval budget covers subgoal chunks *and*
+        # trajectory expansions. Reserve one slot so §3.4 expansion stays
+        # reachable instead of being crowded out by summarized chunks.
+        chunk_slots = budget.max_retrievals_per_step
+        if chunk_slots > 1 and any(
+            item.metadata.get("kind") == "hiagent_completed_subgoal"
+            for _, item in ranked[:chunk_slots]
         ):
-            if len(selected) >= budget.max_retrievals_per_step:
+            chunk_slots -= 1
+        for _score, item in ranked:
+            if len(selected) >= chunk_slots:
                 break
-            if tokens_used + item.token_cost <= budget.max_context_tokens:
-                selected.append(item)
-                tokens_used += item.token_cost
-                if item.metadata.get("kind") == "hiagent_completed_subgoal":
-                    subgoal_id = item.metadata.get("subgoal_id")
-                    if isinstance(subgoal_id, int):
-                        retrieve_subgoal_ids.add(subgoal_id)
+            _take(item, chunk_slots)
 
         # Trajectory retrieval: expand summarized subgoals back to detailed pairs.
         if retrieve_subgoal_ids:
@@ -800,11 +868,12 @@ class MemoryStore:
                 and not item.poisoned
             ]
         for item in sorted(expansions, key=lambda i: i.step, reverse=True):
-            if item in selected:
-                continue
-            if tokens_used + item.token_cost <= budget.max_context_tokens:
-                selected.append(item)
-                tokens_used += item.token_cost
+            _take(item, budget.max_retrievals_per_step)
+        # Backfill any slot trajectory expansion left unused.
+        for _score, item in ranked:
+            if len(selected) >= budget.max_retrievals_per_step:
+                break
+            _take(item, budget.max_retrievals_per_step)
         return selected
 
     def retrieve_agentic_plan_cache(

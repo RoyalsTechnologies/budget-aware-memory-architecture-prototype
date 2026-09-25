@@ -70,6 +70,8 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         step = state["step"] + 1
         if step > agent.max_steps:
             return {"step": step, "done": True}
+        if agent._baham_should_hard_stop():
+            return {"step": step, "done": True}
 
         mem_query = agent._memory_query(step)
         mem_text, retrieved_ids = agent._retrieve_context(mem_query, step=step)
@@ -207,7 +209,7 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         agent._store_observation(
             state["step"],
             f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
-            plan=action,
+            plan=state["pending_thought"] or action,
         )
         prompt_obs = agent._prompt_observation(action, observation)
         return {

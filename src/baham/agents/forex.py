@@ -1,24 +1,84 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..recall_scoring import early_recall_score, recall_check_matches
 from ..config import agent_model
 from ..integrations.forex_broker import ForexBrokerClient, create_forex_client
 from ..integrations.indicators import compute_rsi, rsi_signal
 from ..models import Architecture, BudgetRegime
 from .base import AgentRunResult, RealMemoryAgent, ToolSpec
 
+DEFAULT_LONG_HORIZON_MAX_STEPS = 200
 
-def forex_system_prompt(*, max_units: int = 1000, allow_orders: bool = False) -> str:
+
+@dataclass(frozen=True)
+class ForexTask:
+    task_id: str
+    goal: str
+    success_checks: list[str]
+    early_checks: list[str] | None = None
+    max_steps: int = DEFAULT_LONG_HORIZON_MAX_STEPS
+    allow_orders: bool = False
+    max_units: int = 1000
+    long_horizon: bool = True
+
+
+@dataclass
+class ForexAgentResult(AgentRunResult):
+    task_id: str = ""
+    score: float = 0.0
+    checks_passed: int = 0
+    checks_total: int = 0
+    delayed_recall_success: float = 1.0
+    early_checks: list[str] = field(default_factory=list)
+
+
+def load_forex_tasks(path: Path) -> list[ForexTask]:
+    tasks: list[ForexTask] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("early_checks") is None:
+            row["early_checks"] = []
+        tasks.append(ForexTask(**row))
+    return tasks
+
+
+def _score_forex_answer(
+    answer: str, checks: list[str], logs: list[Any] | None = None
+) -> tuple[float, int, int]:
+    """Score the final report, not hidden/tool evidence.
+
+    Forex task success checks are deliverable checks: the agent must restate the
+    required facts in ``final_answer``. Tool logs are intentionally ignored here
+    so an agent cannot pass by merely collecting evidence and omitting it from
+    the report.
+    """
+    if not checks:
+        return (1.0 if answer.strip() else 0.0, 0, 0)
+    passed = sum(1 for check in checks if recall_check_matches(check, answer))
+    total = len(checks)
+    return (passed / total, passed, total)
+
+
+def forex_system_prompt(
+    *,
+    max_units: int = 1000,
+    allow_orders: bool = False,
+    long_horizon: bool = False,
+) -> str:
     """Build the forex agent system prompt with the live units cap baked in.
 
     Hard-coding ``+/-1000`` in the prompt caused an extra reject/retry step
     whenever the dashboard ``max_units`` was smaller (often 1 for safe demos).
     """
     mode = "LIVE orders enabled" if allow_orders else "DRY-RUN (orders simulated)"
-    return f"""You are an autonomous forex trading agent using MetaTrader 5 \
+    shared = f"""You are an autonomous forex trading agent using MetaTrader 5 \
 with hierarchical memory retrieval.
 
 Respond with ONLY valid JSON:
@@ -30,36 +90,57 @@ Respond with ONLY valid JSON:
 }}
 Use the key "action" (not tool_name). Use action="finish" to complete.
 
-Tools: account_summary, get_prices, get_candles, get_rsi, open_trades,
-open_positions, place_market_order, close_trade, list_instruments.
+Tools: account_summary, get_prices, get_candles, get_rsi,
+analyze_pairs_and_trade, open_trades, open_positions, place_market_order,
+close_trade, list_instruments.
 
 Order size limit: |units| <= {max_units} (hard cap). Prefer exactly \
 +{max_units} (buy) or -{max_units} (sell). Mode: {mode}.
 
-To analyze a pair and place a trade, keep the loop short (target 5 steps):
+Rules:
+- Follow the user goal's phases in order when it defines a multi-phase workflow.
+- Call action="finish" only when every required phase and deliverable is complete.
+- On finish, restate every early fact the goal requires: numeric balance,
+  currency, open trade count, every pair name (EUR_USD / USD_CAD), every RSI
+  value, H1/H4 timeframes used, and open-risk summary. Do not finish with only
+  a thought or the last tool dump.
+- Gather evidence with read-only tools before placing an order.
+- Never invent tool results. Keep thoughts brief.
+"""
+    if long_horizon:
+        return (
+            shared
+            + f"""
+Long-horizon workflow mode:
+- The step budget is a safety ceiling, not a target. Finish when the goal is done.
+- When the goal lists per-pair steps, call get_rsi / get_candles one pair at a
+  time as specified. Do NOT use analyze_pairs_and_trade unless the goal allows it.
+- Do not finish early while phases remain incomplete. If the goal asks for
+  open_trades and open_positions, call both before finish.
+- Do not pad with unnecessary steps after all phases are complete.
+
+RSI trading bias (when the goal asks for orders):
+- RSI <= 30 (oversold)   -> bias LONG  (buy, positive units).
+- RSI >= 70 (overbought) -> bias SHORT (sell, negative units).
+- 30 < RSI < 70 (neutral) -> follow RSI tilt (above 50 buy, below 50 sell) or hold.
+"""
+        )
+    return (
+        shared
+        + f"""
+Quick trade workflow (when the goal is a single-pair trade, target ~5 steps):
 1. account_summary - confirm the account, currency, and balance.
 2. get_prices for the target pair.
-3. get_rsi on the target pair (14-period):
-   - RSI <= 30 (oversold)   -> bias LONG  (buy, positive units).
-   - RSI >= 70 (overbought) -> bias SHORT (sell, negative units).
-   - 30 < RSI < 70 (neutral) -> if the goal demands a trade, follow the RSI tilt
-     (above 50 buy, below 50 sell); otherwise hold and explain.
+3. get_rsi on the target pair (14-period).
 4. place_market_order with instrument and SIGNED units within +/-{max_units}.
-   Do NOT request more than {max_units} units (the tool clamps oversized requests).
-5. finish immediately after a successful fill. open_trades is optional only if
-   the fill result is unclear. Do not add extra verification steps.
+5. finish after a successful fill.
 
-Rules:
-- Match tools to the goal. If the goal only asks for account summary / balance /
-  currency / open trade count: call account_summary, then finish immediately
-  with those facts. Do NOT call get_prices, get_rsi, or place orders unless the
-  goal explicitly asks to analyze a pair or trade.
-- On finish, restate every early fact the goal requires (e.g. numeric balance,
-  currency, open trade count, RSI, decision). Do not finish with only the last
-  tool dump.
-- Gather evidence with read-only tools before placing an order.
-- Never invent tool results. Keep thoughts brief. Minimize steps.
+For multiple pairs in a short goal, prefer analyze_pairs_and_trade once with a
+list of instruments. If the goal asks for analysis only, pass place_orders=false.
+If the goal only asks for account summary / balance / currency / open trade count:
+call account_summary, then finish immediately with those facts.
 """
+    )
 
 
 # Backward-compatible default (balanced demo cap of 1000).
@@ -79,6 +160,61 @@ def _closes_from_candles(candles: list[dict[str, Any]]) -> list[float]:
             except (TypeError, ValueError):
                 continue
     return closes
+
+
+def _units_from_rsi(rsi: float, max_units: int) -> tuple[str, int]:
+    """Map RSI to a deterministic trade decision and signed unit count."""
+    if rsi <= 30:
+        return "buy_oversold", max_units
+    if rsi >= 70:
+        return "sell_overbought", -max_units
+    if rsi >= 50:
+        return "buy_neutral_tilt", max_units
+    return "sell_neutral_tilt", -max_units
+
+
+def _order_status(order: Any) -> str:
+    if isinstance(order, dict):
+        if order.get("dry_run") is True:
+            return "dry_run"
+        if "orderFillTransaction" in order:
+            return "filled"
+    return "unknown"
+
+
+def _compact_order_result(order: Any) -> dict[str, Any]:
+    if not isinstance(order, dict):
+        return {"status": "unknown"}
+    if order.get("dry_run") is True:
+        order_payload = (
+            order.get("order") if isinstance(order.get("order"), dict) else {}
+        )
+        return {
+            "status": "dry_run",
+            "dry_run": True,
+            "symbol": order_payload.get("symbol"),
+            "volume": order_payload.get("volume"),
+        }
+    fill = order.get("orderFillTransaction")
+    if isinstance(fill, dict):
+        return {
+            "status": "filled",
+            "retcode": fill.get("retcode"),
+            "deal": fill.get("deal") or fill.get("id"),
+            "order": fill.get("order"),
+            "volume": fill.get("volume"),
+            "price": fill.get("price"),
+        }
+    return {"status": "unknown"}
+
+
+def _bool_arg(args: dict[str, Any], key: str, default: bool) -> bool:
+    value = args.get(key, default)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() not in {"0", "false", "no", "off"}
+    return bool(value)
 
 
 def forex_tools(
@@ -145,6 +281,118 @@ def forex_tools(
             )
         except Exception as e:
             return f"Error computing RSI: {e}"
+
+    def analyze_pairs_and_trade(args: dict[str, Any]) -> str:
+        place_orders = _bool_arg(args, "place_orders", True)
+        dry_run = not allow_orders
+        instruments = args.get("instruments") or ["EUR_USD", "GBP_USD", "USD_JPY"]
+        all_requested = False
+        if isinstance(instruments, str):
+            instruments = [i.strip() for i in instruments.split(",") if i.strip()]
+            all_requested = len(instruments) == 1 and instruments[0].lower() in {
+                "all",
+                "all_pairs",
+                "all_currency_pairs",
+                "currency_pairs",
+            }
+        if all_requested:
+            catalog = client.list_instruments().get("instruments", [])
+            instruments = [
+                str(item.get("name")).strip()
+                for item in catalog
+                if isinstance(item, dict)
+                and item.get("type") == "CURRENCY"
+                and str(item.get("name", "")).strip()
+            ]
+        instruments = [str(i).strip() for i in instruments if str(i).strip()]
+        max_pairs_arg = args.get("max_pairs")
+        default_max_pairs = (
+            200 if all_requested and (dry_run or not place_orders) else 12
+        )
+        max_pairs = max(1, int(max_pairs_arg or default_max_pairs))
+        available_pairs = len(instruments)
+        instruments = instruments[:max_pairs]
+        period = int(args.get("period", 14))
+        granularity = str(args.get("granularity", "H1"))
+        count = max(int(args.get("count", period * 5)), period + 1)
+        detail = str(args.get("detail", "auto")).lower()
+        compact_results = detail == "compact" or (
+            detail == "auto" and len(instruments) > 20
+        )
+        results: list[dict[str, Any]] = []
+        for instrument in instruments:
+            try:
+                data = client.candles(
+                    instrument, count=count, granularity=granularity
+                )
+                closes = _closes_from_candles(data.get("candles", []))
+                rsi = compute_rsi(closes, period=period)
+                if rsi is None:
+                    results.append(
+                        {
+                            "instrument": instrument,
+                            "period": period,
+                            "granularity": granularity,
+                            "error": (
+                                f"not enough candles ({len(closes)}) for RSI{period}"
+                            ),
+                        }
+                    )
+                    continue
+                decision, units = _units_from_rsi(rsi, max_units)
+                row: dict[str, Any] = {
+                    "instrument": instrument,
+                    "period": period,
+                    "granularity": granularity,
+                    "rsi": rsi,
+                    "signal": rsi_signal(rsi),
+                    "decision": decision,
+                    "units": units,
+                }
+                if place_orders:
+                    order = client.create_market_order(
+                        instrument, units, dry_run=dry_run
+                    )
+                    row.update(
+                        {
+                            "dry_run": dry_run,
+                            "order_status": _order_status(order),
+                            "order_result": _compact_order_result(order)
+                            if compact_results
+                            else order,
+                        }
+                    )
+                else:
+                    row.update(
+                        {
+                            "order_status": "not_requested",
+                            "order_result": None,
+                        }
+                    )
+                results.append(row)
+            except Exception as e:
+                results.append({"instrument": instrument, "error": str(e)})
+        return json.dumps(
+            {
+                "broker": broker_label,
+                "mode": (
+                    "live"
+                    if place_orders and allow_orders
+                    else "dry_run"
+                    if place_orders
+                    else "analysis_only"
+                ),
+                "place_orders": place_orders,
+                "max_units_per_order": max_units,
+                "pairs_available": available_pairs,
+                "pairs_requested": instruments,
+                "pairs_analyzed": len(results),
+                "truncated_by_max_pairs": available_pairs > len(instruments),
+                "result_detail": "compact" if compact_results else "full",
+                "results": results,
+            },
+            indent=2,
+        )
 
     def open_trades(_args: dict[str, Any]) -> str:
         try:
@@ -241,6 +489,28 @@ def forex_tools(
             },
             get_rsi,
         ),
+        "analyze_pairs_and_trade": ToolSpec(
+            "analyze_pairs_and_trade",
+            (
+                "Analyze multiple instruments with RSI and place exactly one "
+                "signed market order per instrument "
+                "(dry-run unless live orders enabled)."
+            ),
+            {
+                "instruments": (
+                    "comma list/array, or 'all' for all MT5 currency pairs"
+                ),
+                "period": "int, default 14",
+                "granularity": "M1,M5,M15,H1,H4,D (default H1)",
+                "count": "optional candles per pair (default period*5)",
+                "max_pairs": (
+                    "optional safety cap; default 12, or 200 for dry-run all"
+                ),
+                "detail": "auto, compact, or full result detail (default auto)",
+                "place_orders": "bool, false for analysis only without order calls",
+            },
+            analyze_pairs_and_trade,
+        ),
         "open_trades": ToolSpec("open_trades", "List open trades.", {}, open_trades),
         "open_positions": ToolSpec(
             "open_positions", "List open positions.", {}, open_positions
@@ -281,21 +551,28 @@ def default_forex_goals() -> list[str]:
         "Check the forex account summary and report balance, currency, and open trade count.",
         "Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.",
         "Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).",
+        "Analyze EUR_USD, GBP_USD, and USD_JPY with RSI(14), place one capped market order for each pair, then finish with every RSI, decision, and order result.",
     ]
 
 
 def run_forex_agent(
     goal: str,
     *,
+    task_id: str = "",
+    success_checks: list[str] | None = None,
+    early_checks: list[str] | None = None,
     architecture: Architecture | str = Architecture.BAHAM,
     budget_regime: BudgetRegime | str = BudgetRegime.BALANCED,
     model: str | None = None,
     max_steps: int = 10,
     allow_orders: bool = False,
     max_units: int = 1000,
+    long_horizon: bool = False,
     orchestrator: str = "langgraph",
     out_dir: Path | None = None,
-) -> AgentRunResult:
+) -> ForexAgentResult:
+    checks = [c.strip() for c in (success_checks or []) if c.strip()]
+    recall_checks = [c.strip() for c in (early_checks or []) if c.strip()]
     with create_forex_client() as client:
         agent = RealMemoryAgent(
             goal,
@@ -305,30 +582,123 @@ def run_forex_agent(
             model=model or agent_model(),
             max_steps=max_steps,
             system_prompt=forex_system_prompt(
-                max_units=max_units, allow_orders=allow_orders
+                max_units=max_units,
+                allow_orders=allow_orders,
+                long_horizon=long_horizon,
             ),
         )
-        result = agent.run("forex", orchestrator=orchestrator)
+        base = agent.run("forex", orchestrator=orchestrator)
+        score, passed, total = _score_forex_answer(
+            base.final_answer, checks, logs=base.logs
+        )
+        delayed_recall = (
+            early_recall_score(base.final_answer, "", recall_checks)
+            if recall_checks
+            else 1.0
+        )
+        success = base.success
+        if checks:
+            success = success and passed == total
+        if recall_checks:
+            success = success and delayed_recall >= 1.0
+        result = ForexAgentResult(
+            agent_type=base.agent_type,
+            goal=base.goal,
+            architecture=base.architecture,
+            budget_regime=base.budget_regime,
+            success=success,
+            final_answer=base.final_answer,
+            steps=base.steps,
+            token_cost=base.token_cost,
+            run_id=base.run_id,
+            logs=base.logs,
+            task_id=task_id,
+            score=score,
+            checks_passed=passed,
+            checks_total=total,
+            delayed_recall_success=delayed_recall,
+            early_checks=recall_checks,
+        )
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
         payload = {
             "agent_type": result.agent_type,
+            "task_id": result.task_id,
             "goal": result.goal,
             "architecture": result.architecture,
             "budget_regime": result.budget_regime,
             "success": result.success,
+            "score": result.score,
+            "checks_passed": result.checks_passed,
+            "checks_total": result.checks_total,
+            "delayed_recall_success": result.delayed_recall_success,
             "final_answer": result.final_answer,
             "steps": result.steps,
             "token_cost": result.token_cost,
             "allow_orders": allow_orders,
+            "long_horizon": long_horizon,
             "broker": client.broker,
             "logs": [log.__dict__ for log in result.logs],
         }
-        slug = goal[:40].replace(" ", "_").replace("/", "-")
+        slug = (task_id or goal[:40]).replace(" ", "_").replace("/", "-")
         (out_dir / f"forex_{slug}.json").write_text(
             json.dumps(payload, indent=2), encoding="utf-8"
         )
     return result
+
+
+def run_forex_task(task: ForexTask, **kwargs: object) -> ForexAgentResult:
+    return run_forex_agent(
+        task.goal,
+        task_id=task.task_id,
+        success_checks=task.success_checks,
+        early_checks=task.early_checks,
+        max_steps=task.max_steps,
+        allow_orders=task.allow_orders,
+        max_units=task.max_units,
+        long_horizon=task.long_horizon,
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def run_forex_tasks_file(
+    tasks_path: Path,
+    out_dir: Path,
+    *,
+    limit: int | None = None,
+    architecture: Architecture | str = Architecture.BAHAM,
+    model: str | None = None,
+) -> list[ForexAgentResult]:
+    tasks = load_forex_tasks(tasks_path)
+    if limit:
+        tasks = tasks[:limit]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results: list[ForexAgentResult] = []
+    for task in tasks:
+        results.append(
+            run_forex_task(
+                task,
+                architecture=architecture,
+                model=model,
+                out_dir=out_dir / task.task_id,
+            )
+        )
+    summary = [
+        {
+            "task_id": r.task_id,
+            "goal": r.goal,
+            "success": r.success,
+            "score": r.score,
+            "steps": r.steps,
+            "token_cost": r.token_cost,
+            "delayed_recall_success": r.delayed_recall_success,
+        }
+        for r in results
+    ]
+    (out_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+    return results
 
 
 def run_forex_benchmark(

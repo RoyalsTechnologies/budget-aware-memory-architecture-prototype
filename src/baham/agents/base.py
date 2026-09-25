@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 import warnings
 from dataclasses import dataclass, field
@@ -39,6 +40,67 @@ class AgentStepLog:
     latency_ms: float
 
 
+def _compact_pair_trade_result(observation: str) -> str | None:
+    """Compact the composite forex tool without hiding that orders were placed."""
+    try:
+        data = json.loads((observation or "").strip())
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    results = data.get("results")
+    if not isinstance(results, list) or not results:
+        return None
+
+    mode = str(data.get("mode") or "")
+    place_orders = bool(data.get("place_orders", mode != "analysis_only"))
+    pairs_analyzed = data.get("pairs_analyzed") or len(results)
+    pairs_available = data.get("pairs_available")
+    lines = [
+        "workflow_complete=true",
+        f"analysis_only={str(not place_orders).lower()}",
+        f"orders_already_handled={str(place_orders).lower()}",
+        f"pairs_analyzed={pairs_analyzed}",
+        f"pairs_available={pairs_available}" if pairs_available is not None else "",
+        "next_action=finish",
+        "do_not_call_place_market_order_again=true",
+        f"mode={mode}" if mode else "",
+    ]
+    for row in results[:12]:
+        if not isinstance(row, dict):
+            continue
+        instrument = str(row.get("instrument") or "").strip()
+        if not instrument:
+            continue
+        order = row.get("order_result")
+        if row.get("order_status"):
+            status = str(row.get("order_status"))
+        elif row.get("dry_run") is True:
+            status = "dry_run"
+        elif isinstance(order, dict) and "orderFillTransaction" in order:
+            status = "filled"
+        elif isinstance(order, dict) and order.get("dry_run") is True:
+            status = "dry_run"
+        elif row.get("error"):
+            status = "error"
+        else:
+            status = "unknown"
+        parts = [
+            instrument,
+            f"rsi={row.get('rsi')}" if row.get("rsi") is not None else "",
+            f"signal={row.get('signal')}" if row.get("signal") is not None else "",
+            (
+                f"decision={row.get('decision')}"
+                if row.get("decision") is not None
+                else ""
+            ),
+            f"units={row.get('units')}" if row.get("units") is not None else "",
+            f"order_status={status}",
+        ]
+        lines.append(" ".join(part for part in parts if part))
+    return "; ".join(line for line in lines if line)
+
+
 def compact_observation_for_prompt(
     observation: str,
     *,
@@ -56,6 +118,10 @@ def compact_observation_for_prompt(
     raw = observation or ""
     if not architecture.is_baham_family:
         return raw[:4000]
+    if action == "analyze_pairs_and_trade":
+        compact_pair_trade = _compact_pair_trade_result(raw)
+        if compact_pair_trade:
+            return f"{action} result: {compact_pair_trade}"
     from ..memory import _compact_facts_from_jsonish
 
     facts = _compact_facts_from_jsonish(raw.strip())
@@ -236,7 +302,7 @@ SYSTEM_PROMPT = """You are a tool-using agent with hierarchical memory retrieval
 
 Respond with ONLY valid JSON:
 {
-  "thought": "brief reasoning",
+  "thought": "brief subgoal or plan for the next action",
   "action": "<tool_name|finish>",
   "args": {},
   "final_answer": "required when action is finish"
@@ -291,6 +357,7 @@ class RealMemoryAgent:
         # (RL with utility fallback for Architecture.BAHAM).
         self._controller: MemoryController = self._sim
         self._task = self._build_real_agent_task()
+        self._baham_finish_nudged = False
         self._sim.begin_trajectory(
             run_id=self.run_id,
             goal=self.goal,
@@ -327,6 +394,216 @@ class RealMemoryAgent:
                 return [str(f) for f in facts if str(f).strip()]
         return []
 
+    def _baham_plan_trace(self) -> list[str]:
+        """Raw BA-HAM tool trace, including later revisits of the same tool."""
+        raw = getattr(self._sim, "_baham_tool_calls", None) or getattr(
+            self._sim, "_baham_plan_trace", []
+        )
+        return [str(name).strip().lower() for name in raw or [] if str(name).strip()]
+
+    def _baham_completed_tools(self) -> list[str]:
+        """Distinct successful tool names recorded in the BA-HAM plan trace."""
+        seen: list[str] = []
+        for tool in self._baham_plan_trace():
+            if tool not in seen:
+                seen.append(tool)
+        return seen
+
+    def _baham_goal_pairs(self) -> list[str]:
+        """Currency pairs named in the goal; used to allow a real per-pair sweep."""
+        found: list[str] = []
+        for match in re.findall(r"\b([A-Za-z]{3})[_/\-]?([A-Za-z]{3})\b", self.goal):
+            left, right = match[0].upper(), match[1].upper()
+            if left == right or not left.isalpha() or not right.isalpha():
+                continue
+            pair = f"{left}_{right}"
+            if pair not in found:
+                found.append(pair)
+        return found
+
+    def _baham_goal_required_tools(self) -> list[str]:
+        """Tools the goal text explicitly names; BA-HAM must finish those first."""
+        named = (
+            "account_summary",
+            "get_prices",
+            "get_rsi",
+            "get_candles",
+            "open_trades",
+            "open_positions",
+            "place_market_order",
+            "analyze_pairs_and_trade",
+            "list_instruments",
+            "run_tests",
+        )
+        goal = self.goal.lower()
+        return [name for name in named if name in goal]
+
+    def _baham_required_tool_counts(self) -> dict[str, int]:
+        """Minimum observed tool counts before BA-HAM can be nudged to finish.
+
+        Long-horizon forex goals often say "one get_rsi/get_candles call per
+        pair". Seeing the tool name once is not enough evidence that all
+        phases are complete, so encode those explicit per-pair requirements.
+        """
+        counts = {name: 1 for name in self._baham_goal_required_tools()}
+        goal = self.goal.lower()
+        pair_count = len(self._baham_goal_pairs())
+        if pair_count > 1:
+            per_pair_goal = "one get_rsi call per pair" in goal or "per-pair rsi" in goal
+            if per_pair_goal and "get_rsi" in counts:
+                counts["get_rsi"] = pair_count
+            candle_per_pair = (
+                "one get_candles call per pair" in goal
+                or "per-pair h1 candles" in goal
+                or "per-pair h4 candles" in goal
+                or "one call per pair" in goal
+            )
+            if candle_per_pair and "get_candles" in counts:
+                counts["get_candles"] = pair_count
+        return counts
+
+    def _baham_has_required_tool_counts(self) -> bool:
+        trace = self._baham_plan_trace()
+        observed: dict[str, int] = {}
+        for tool in trace:
+            observed[tool] = observed.get(tool, 0) + 1
+        return all(
+            observed.get(tool, 0) >= needed
+            for tool, needed in self._baham_required_tool_counts().items()
+        )
+
+    def _baham_has_core_evidence(self) -> bool:
+        """RAG-style sufficiency: account + pair/RSI facts are already indexed."""
+        facts = " ".join(self._fact_index_facts()).lower()
+        has_account = "balance=" in facts or "currency=" in facts
+        has_market = (
+            "rsi=" in facts
+            or "eur_usd" in facts
+            or any(pair.lower() in facts for pair in self._baham_goal_pairs())
+        )
+        return has_account and has_market
+
+    def _baham_indexed_pairs(self) -> list[str]:
+        """Goal pairs already held in BA-HAM evidence (index plus episodic facts)."""
+        chunks = list(self._fact_index_facts())
+        for item in list(self.memory.episodic) + list(self.memory.archive):
+            stored = item.metadata.get("facts") or []
+            chunks.extend(str(fact) for fact in stored)
+        facts = " ".join(chunks).lower()
+        return [pair for pair in self._baham_goal_pairs() if pair.lower() in facts]
+
+    def _baham_repeated_completed_tool(self) -> bool:
+        """HiAgent-style: a finished subgoal is being replayed past its budget."""
+        trace = self._baham_plan_trace()
+        if not trace:
+            return False
+        pair_budget = max(1, len(self._baham_goal_pairs()) or 1)
+        counts: dict[str, int] = {}
+        for tool in trace:
+            counts[tool] = counts.get(tool, 0) + 1
+        read_tools = {
+            "get_rsi",
+            "get_candles",
+            "get_prices",
+            "account_summary",
+            "open_trades",
+            "open_positions",
+        }
+        return any(
+            counts.get(tool, 0) > pair_budget for tool in read_tools
+        )
+
+    def _baham_should_nudge_finish(self) -> bool:
+        """True when BA-HAM already has the deliverable and should stop spending.
+
+        Combines BA-HAM's fact index with the efficient stop rules of the
+        baselines: RAG sufficiency, HiAgent completed-subgoal, APC finish-once.
+        Baselines themselves are unchanged.
+        """
+        if not self.architecture.is_baham_family:
+            return False
+        names = set(self._baham_completed_tools())
+        if names & {
+            "analyze_pairs_and_trade",
+            "place_market_order",
+            "run_tests",
+        }:
+            return True
+        if self._baham_required_tool_counts() and not self._baham_has_required_tool_counts():
+            return False
+        if "open_trades" in names and "open_positions" in names:
+            return True
+        if self._baham_repeated_completed_tool() and self._baham_has_core_evidence():
+            return True
+        pair_budget = max(1, len(self._baham_goal_pairs()) or 1)
+        market_done = {"get_rsi", "get_candles", "get_prices"} & names
+        if (
+            pair_budget == 1
+            and "account_summary" in names
+            and market_done
+            and self._baham_has_core_evidence()
+        ):
+            return True
+        if (
+            pair_budget > 1
+            and "account_summary" in names
+            and len(self._baham_indexed_pairs()) >= pair_budget
+            and self._baham_has_core_evidence()
+        ):
+            return True
+        return False
+
+    def _baham_should_hard_stop(self) -> bool:
+        """APC finish-once: stop only after a finish nudge was already shown."""
+        if not self.architecture.is_baham_family:
+            return False
+        return bool(self._baham_finish_nudged and self._baham_should_nudge_finish())
+
+    def _baham_transcript_digest(self, facts: list[str] | None = None) -> str:
+        """One cheap stand-in for the dropped middle of a BA-HAM chat."""
+        held = facts if facts is not None else self._fact_index_facts()
+        tools = self._baham_completed_tools()
+        lines = [
+            "BA-HAM compact evidence index (durable facts; do not re-fetch):",
+            "; ".join(held[:12]) if held else "(empty)",
+        ]
+        if tools:
+            lines.append("Completed tools: " + " -> ".join(tools[:12]))
+            lines.append("Do not repeat completed tools. Pick a missing phase or finish.")
+        if self._baham_should_nudge_finish():
+            lines.append(
+                "Goal evidence looks complete. Prefer action=finish and restate "
+                "these facts. Do not call get_rsi or get_candles again."
+            )
+        return "\n".join(lines)
+
+    def _messages_for_llm(
+        self, messages: list[dict[str, str]]
+    ) -> list[dict[str, str]]:
+        """BA-HAM-only rolling window. Baselines keep the full transcript.
+
+        Each LLM call otherwise re-bills the growing raw history. BA-HAM
+        replaces the middle with the compact fact index so later steps stay
+        cheap while delayed-recall needles remain in context (and in
+        ``resolve_final_answer``).
+        """
+        if not self.architecture.is_baham_family:
+            return messages
+        if len(messages) <= 8:
+            return messages
+        head = list(messages[:2])
+        facts = self._fact_index_facts()
+        if not facts:
+            return head + list(messages[-8:])
+        digest = {
+            "role": "user",
+            "content": self._baham_transcript_digest(facts),
+        }
+        # When the workflow is done, drop the RSI/candle ping-pong tail so the
+        # model is not prompted to continue the loop (APC finish-once).
+        tail = list(messages[-1:]) if self._baham_should_nudge_finish() else list(messages[-4:])
+        return head + [digest] + tail
+
     def _memory_query(self, step: int) -> str:
         """Build the retrieve query for an agent loop step.
 
@@ -334,7 +611,7 @@ class RealMemoryAgent:
         BA-HAM pins the compact fact index for the final deliverable.
         """
         query = f"{self.goal} step {step}"
-        if step >= max(1, self.max_steps - 1):
+        if step >= max(1, self.max_steps - 1) or self._baham_should_nudge_finish():
             query += " recall earlier evidence for final deliverable"
         return query
 
@@ -349,10 +626,24 @@ class RealMemoryAgent:
 
     def _step_user_turn(self, step: int, mem_text: str) -> str:
         """Build the per-step user turn; omit empty memory blocks for thrift."""
+        nudge = ""
+        if self.architecture.is_baham_family and (
+            self._baham_completed_tools() or self._baham_should_nudge_finish()
+        ):
+            nudge = "\n" + self._baham_transcript_digest()
+            if self._baham_should_nudge_finish():
+                self._baham_finish_nudged = True
         if mem_text:
             return (
                 f"Step {step}/{self.max_steps}\n"
-                f"Retrieved memory:\n{mem_text}\n\n"
+                f"Retrieved memory:\n{mem_text}"
+                f"{nudge}\n\n"
+                "Choose the next JSON action."
+            )
+        if nudge:
+            return (
+                f"Step {step}/{self.max_steps}"
+                f"{nudge}\n\n"
                 "Choose the next JSON action."
             )
         return f"Step {step}/{self.max_steps}\nChoose the next JSON action."
@@ -375,7 +666,7 @@ class RealMemoryAgent:
         self._controller.write(self._task, step, observation, action_plan)
 
     def _call_llm(self, messages: list[dict[str, str]]) -> dict:
-        return call_chat(messages, model=self.model)
+        return call_chat(self._messages_for_llm(messages), model=self.model)
 
     def _import_langgraph_runner(self):
         from .langgraph_runner import run_langgraph_agent
@@ -441,6 +732,8 @@ class RealMemoryAgent:
         final_answer = ""
 
         for step in range(1, self.max_steps + 1):
+            if self._baham_should_hard_stop():
+                break
             mem_query = self._memory_query(step)
             mem_text, retrieved_ids = self._retrieve_context(mem_query, step=step)
             user_turn = self._step_user_turn(step, mem_text)
@@ -526,7 +819,7 @@ class RealMemoryAgent:
             self._store_observation(
                 step,
                 f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
-                plan=action,
+                plan=thought or action,
             )
             prompt_obs = self._prompt_observation(action, observation)
             messages.append(

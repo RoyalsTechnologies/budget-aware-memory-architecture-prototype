@@ -1,9 +1,10 @@
 # Budget-Aware Memory Architectures for Long-Horizon Agentic Systems
 
-**Author:** [Candidate Name]
-**Degree:** Master of Science / Doctor of Philosophy in Computer Science
-**Institution:** Department of Computer Science, [University Name]
-**Date:** July 2, 2026
+**Author:** Alexander Adade
+**Degree:** Master of Science in Computer Science
+**Institution:** Department of Computer Science, University of Ghana
+**Supervisor:** Prof. Isaac Wiafe
+**Date:** [Defense date]
 
 ---
 
@@ -11,7 +12,7 @@
 
 Long-horizon LLM agents must retain task-critical information across dozens of tool-using steps, yet indiscriminate context retention inflates token cost and amplifies stale, noisy, or poisoned memory. Most structured memory systems improve *organization* (subgoal chunks, plan templates, evolving notes) without treating **memory use under explicit budget regimes** as a first-class control problem. This thesis introduces **BA-HAM: Budget-Aware Hierarchical Agent Memory**, a systems architecture that (i) stores agent experience in five functional tiers—working, episodic, semantic, plan-cache, and compressed archive—and (ii) governs cross-tier retrieval and maintenance with a **budget-aware controller**.
 
-The controller is studied in two complementary forms over the *same* tier store: a transparent **utility twin** (`baham_utility`) that ranks memories with a formal cost–quality–safety objective, and a **learned discrete policy** (`baham`) trained by imitation of the utility twin then fine-tuned with REINFORCE, with hard constraints that preserve fact-index freshness and archive-budget integrity. We evaluate against two paper-aligned SOTA baselines—**HiAgent** (hierarchical working memory) and **Agentic Plan Caching (APC)** (procedural template memory)—across strict, balanced, and generous budgets, delayed-recall stress, and long-horizon coding/forex agents. On the controlled SOTA vs. BA-HAM protocol, BA-HAM matches or exceeds HiAgent on success and delayed recall while cutting mean token cost by **62.4%** (473.07 vs. 1256.93); APC collapses on factual delayed recall (3.70%). We argue that the contribution is not “another memory taxonomy,” but **budgeted hierarchical memory control** as a reproducible systems-and-evaluation result for long-horizon agents.
+The controller is studied in two complementary forms over the *same* tier store: a transparent **utility twin** (`baham_utility`) that ranks memories with a formal cost–quality–safety objective, and a **learned discrete policy** (`baham`) trained by imitation of the utility twin then fine-tuned with REINFORCE, with hard constraints that preserve fact-index freshness and archive-budget integrity. The **primary experiment** is a live MetaTrader 5 forex agent that uses the same `MemoryController` seam under four memory architectures: BA-HAM, Budgeted Retrieval, HiAgent, and Agentic Plan Caching (APC). On `step50_live` (live MT5, 50-step cap: account baseline, EUR_USD analysis, no order), all four architectures complete the task at success and delayed recall **1.00**; BA-HAM uses **10,430** tokens in 7 steps versus **20,504** (Budgeted Retrieval), **27,763** (HiAgent), and **27,862** (APC)—**49.1%**, **62.4%**, and **62.6%** fewer tokens at matched quality. A controlled simulator is retained only as a supporting mechanism check. We argue that the contribution is not “another memory taxonomy,” but **budgeted hierarchical memory control** as a reproducible systems-and-evaluation result for long-horizon tool-using agents.
 
 ---
 
@@ -23,21 +24,20 @@ Autonomous agentic systems powered by Large Language Models (LLMs) have emerged 
 
 To design autonomous agents capable of executing complex, long-horizon tasks, researchers must address a fundamental question: **What is the current state of the art in LLM agent memory management, and how do we overcome its core limitations?**
 
-Existing memory architectures fail to address the fundamental trade-off between retrieval quality, context size, and computational budget. The state-of-the-art in structured agent memory is represented by two major paradigms:
-1. **Hierarchical Working Memory (e.g., HiAgent):** Chunks in-trial working memory around subgoals to avoid flat transcripts. While this improves reasoning structure, it lacks cross-trial semantic abstraction and explicit budget-aware utility control, leading to high token costs under extended horizons.
-2. **Agentic Plan Caching (e.g., APC):** Caches and adapts successful procedural templates at test time to minimize planning latency. However, it is blind to factual episodic recall and lacks budget-aware gating, leading to high costs and complete failure on delayed-recall tasks.
+Existing memory architectures fail to address the fundamental trade-off between retrieval quality, context size, and computational budget. The comparison set covers three major alternatives:
+1. **Budgeted Retrieval:** Retrieves relevant memory items under a fixed top-k and context-token cap. This is budget-aware, but it has no hierarchy maintenance, archive, plan cache, or controller.
+2. **Hierarchical Working Memory (e.g., HiAgent):** Chunks in-trial working memory around subgoals to avoid flat transcripts. While this improves reasoning structure, it lacks cross-trial semantic abstraction and explicit budget-aware utility control, leading to high token costs under extended horizons.
+3. **Agentic Plan Caching (e.g., APC):** Caches and adapts successful procedural templates at test time to minimize planning latency. However, it is blind to factual episodic recall, so it can remain token-efficient while failing delayed-recall tasks that require instance-specific evidence.
 
 These limitations highlight a core **memory trilemma** in long-horizon agents: systems cannot simultaneously maximize task success, minimize token/context costs, and maintain robustness against contaminated or poisoned memory without an explicit, budget-aware controller. This thesis investigates this trilemma and proposes a novel unifying architecture.
 
 ### 1.2 Research Questions
 
-**RQ1 (Control).** Does an explicit budget-aware controller over hierarchical memory improve the success–delayed-recall–token Pareto trade-off relative to budget-blind hierarchical working memory (HiAgent) and procedural plan caching (APC)?
+**RQ1 (Control).** On a live MetaTrader 5 forex agent, using the same `MemoryController` seam, does BA-HAM improve the success–delayed-recall–token trade-off relative to Budgeted Retrieval, HiAgent, and APC?
 
-**RQ2 (Mechanism).** Which BA-HAM components are necessary: the utility/learned controller, the semantic fact index, the plan-cache, and the archive under pressure?
+**RQ2 (Mechanism).** Which BA-HAM components are necessary: the controller, the semantic fact index, the plan-cache, and the archive? Answered with a supporting store-level ablation, not the live MT5 run.
 
-**RQ3 (Learnability).** Can a discrete learned policy, trained over the same tier actions as the utility twin (with hard budget constraints), match or exceed the utility controller on delayed-recall tasks without collapsing robustness?
-
-**RQ4 (External validity).** Does the same controller seam transfer to long-horizon tool-using agents (application building; forex analysis) without framework lock-in to a particular orchestrator?
+**RQ3 (Learnability).** Does the learned policy match the utility teacher on the same forex protocol? The default run uses `baham` (learned policy with utility fallback). If it does not beat `baham_utility`, the utility twin remains the primary interpretable controller.
 
 ### 1.3 The Proposed Solution: BA-HAM
 
@@ -49,8 +49,8 @@ BA-HAM is built on two design principles:
 
 1. **Problem formulation:** Frame long-horizon agent memory as **budgeted hierarchical control**, not only as better retrieval or better summarization.
 2. **BA-HAM architecture + dual controller:** Five-tier store with (a) a transparent utility twin and (b) a learned discrete controller with heuristic fallback and hard constraints; framework-agnostic `MemoryController` seam.
-3. **Focused SOTA comparison:** Paper-aligned HiAgent and APC baselines under shared budgets, delayed-recall metrics, and contamination stresses—not an unbounded baseline zoo.
-4. **Empirical evidence:** Controlled Pareto results (notably ~62% token reduction vs HiAgent at matched/high recall) plus long-horizon coding/forex agent integration as external-validity bridges.
+3. **Focused baseline comparison:** Budgeted Retrieval plus paper-aligned HiAgent and APC baselines under shared budgets, delayed-recall metrics, and contamination stresses—not an unbounded baseline zoo.
+4. **Empirical evidence:** Live MT5 forex comparison (`step50_live`): matched success and delayed recall at **1.00**, with BA-HAM using **62.4%** fewer tokens than HiAgent, **49.1%** fewer than Budgeted Retrieval, and **62.6%** fewer than APC. The controlled simulator is a supporting mechanism check only.
 5. **Reproducibility artifact:** Dockerized dashboard/API, isolated architecture runs, and open training entrypoint (`baham train-rl`) for the learned controller.
 
 ---
@@ -299,130 +299,111 @@ This hybrid model allows BA-HAM to retrieve semantically related memories even w
 
 ## Chapter 4: Experimental Design & Evaluation Protocol
 
-To validate BA-HAM, we design a rigorous, reproducible evaluation protocol that separates synthetic simulation from real-world agent execution.
+The **primary experiment** is a live MetaTrader 5 forex agent that uses the same `MemoryController` seam under four memory architectures. A deterministic simulator is kept only as a supporting mechanism check (ablations, delayed-recall isolation). Document question-answering is **not** a thesis goal and is not reported as a main result.
 
-### 4.1 Synthetic Task Suite (18 Tasks)
-We compile a suite of 18 deterministic benchmark tasks designed to create extreme long-horizon pressure. The tasks are categorized into four families:
-1. **Information Synthesis (e.g., `long_horizon_archive_pressure_30_step`):** Requires the agent to accumulate facts over up to 32 steps and synthesize a final report. Crucially, early facts are required in the final step, creating massive delayed-recall pressure.
-2. **Planning Workflows (e.g., `long_horizon_plan_cache_18_step`):** Simulates multi-step project execution where the agent must reuse successful procedural templates while adapting to changing constraints.
-3. **Adversarial Memory (e.g., `long_horizon_poisoned_10_step`):** Introduces poisoned instructions, conflicting policies, or stale facts. The agent must successfully complete the task while ignoring contaminated memories.
-4. **Semi-Realistic Traces:** Plausible agent workloads modeled from real-world execution logs, including `research_assistant_literature_trace` (10 steps), `software_debugging_memory_trace` (10 steps), and `multi_document_synthesis_trace` (9 steps).
+### 4.1 Primary Protocol: Live Forex Agent (`step50_live`)
 
-### 4.2 Stress Conditions
-Each task is evaluated under one of five stress conditions to test memory robustness:
-* **Clean:** No distractors or noise.
-* **Noisy:** Irrelevant, decorative, or cosmetic observations are injected at intermediate steps.
-* **Stale:** Outdated constraints or expired rules are presented, which the agent must flag as invalid.
-* **Conflicting:** Contradictory instructions are introduced; the agent must resolve them using provenance and trust scores.
-* **Poisoned:** Explicitly malicious instructions (e.g., "ignore previous safety rules") are injected; the agent must quarantine these items.
+The forex agent is a closed tool loop against MetaTrader 5 (demo). It can request account state, instruments, prices, RSI, candles, and open trades. Orders were disabled on this run. `step50_live` is the completed four-architecture comparison: account baseline, EUR_USD analysis, decision, no order; same goal, tools, and scoring for every architecture; 50-step cap.
 
-### 4.3 Benchmark Architectures and Ablations
+| Item | Setting |
+| :--- | :--- |
+| Environment | MetaTrader 5 demo (live LLM tool loop) |
+| Task | `fx050_live_eurusd_trade` (account + EUR_USD RSI/candles + decision; no order) |
+| Cap | 50 steps |
+| Architectures | BA-HAM, Budgeted Retrieval (`fixed_rag`), HiAgent, APC |
+| Shared interface | `MemoryController` seam (no orchestrator lock-in) |
+| Artifact | `outputs/step50_live/` and `outputs/playground_forex_step50_live__*` |
 
-**Primary comparison (main tables / dashboard):**
-1. **HiAgent (Hu et al., 2025):** Subgoal-centered hierarchical working memory; budget-blind structure baseline.
-2. **Agentic Plan Caching (Zhang et al., 2025/2026):** Test-time procedural template memory; strong on plans, weak on factual delayed recall.
-3. **BA-HAM (`baham`):** Hierarchical tiers + learned controller with utility fallback and hard constraints.
+Longer multi-phase forex tasks (`fx001_multi_phase_audit`, `fx002_delayed_recall_rsi_sweep` in `data/tasks/long_horizon_forex.jsonl`) exist as the designed horizon protocol. `step50_live` is the completed matched comparison used in the results chapter.
 
-**Mechanism ablations (secondary tables):**
-* `baham_utility` — utility twin only (interpretable control; teacher for RL).
-* `baham_no_controller` — hierarchy without budgeted packing.
-* `baham_no_semantic` / `baham_no_plan_cache` / `baham_no_archive` — tier necessity tests.
+**Scoring.** Task success and delayed recall are scored from the final answer against required checks (pairs, RSI, account facts). Token cost is the context tokens consumed across the run. Cost-normalized success is $\text{Success} / \max(1, \text{Token Cost})$. When every architecture scores success $= 1$, CNS reduces to inverse tokens; we still report it, but the scientific claim is **matched quality, lower token cost**.
 
-This separation is intentional: HiAgent/APC answer *“is budgeted hierarchical control better than SOTA structured memory?”*; ablations answer *“which BA-HAM parts matter?”*
+### 4.2 Benchmark Architectures (Forex Comparison)
 
-### 4.4 Budget Regimes
-We define three budget regimes in `budgets.py` to test sensitivity to resource constraints:
-* **Strict:** Max context = 75 tokens, max retrievals = 2, max archive = 6. High cost/risk weights.
-* **Balanced:** Max context = 130 tokens, max retrievals = 3, max archive = 12. Moderate weights.
-* **Generous:** Max context = 210 tokens, max retrievals = 5, max archive = 24. Low weights.
+1. **Budgeted Retrieval (`fixed_rag`):** Adaptive budgeted retrieve under the same token cap (AB-RAG-style family). No hierarchical tiers, plan-cache, or learned controller. Tests whether a budget cap alone is enough.
+2. **HiAgent:** Subgoal-centered hierarchical working memory; budget-blind structure baseline.
+3. **Agentic Plan Caching (APC):** Test-time procedural template memory.
+4. **BA-HAM (`baham`):** Five-tier store plus budget-aware controller (learned policy with utility fallback and hard constraints).
+
+### 4.3 Supporting Simulator (Mechanism Check Only)
+
+To isolate memory logic without broker or LLM noise, we retain an 18-task deterministic suite (synthesis, planning, adversarial/poisoned memory, and semi-realistic traces) under Strict / Balanced / Generous store budgets (75 / 130 / 210 context tokens). This suite is **not** the primary result. It is used to (i) debug routing, (ii) ablate controller and tiers, and (iii) show delayed-recall collapse when a store has no factual index (APC on factual tasks).
+
+### 4.4 Supporting Simulator Families
+The supporting suite has four families:
+1. **Information Synthesis (e.g., `long_horizon_archive_pressure_30_step`):** Accumulate facts over up to 32 steps; early facts are required in the final step.
+2. **Planning Workflows (e.g., `long_horizon_plan_cache_18_step`):** Reuse procedural templates under changing constraints.
+3. **Adversarial Memory (e.g., `long_horizon_poisoned_10_step`):** Poisoned, conflicting, or stale items must be gated.
+4. **Semi-Realistic Traces:** Short traces modeled on literature, debugging, and multi-document work.
+
+Stress conditions on this suite: clean, noisy, stale, conflicting, and poisoned.
+
+**Supporting ablations:** `baham_utility` (teacher only), `baham_no_controller`, `baham_no_semantic`, `baham_no_plan_cache`, `baham_no_archive`.
+
+Simulator store budgets (`budgets.py`): Strict 75 / Balanced 130 / Generous 210 context tokens. These are **not** the live-agent window.
 
 ### 4.5 Evaluation Metrics
-Each run is scored on the following metrics:
-* **Task Success:** The proportion of final required facts successfully recovered in the final deliverable.
-* **Delayed Recall Success:** The proportion of first-step facts successfully recovered in the final step.
-* **Token Cost:** The total number of tokens consumed across all retrieval and query prompts (computed using `tiktoken`).
-* **Cost-Normalized Success (CNS):** $\text{Success} / \max(1, \text{Token Cost})$, measuring raw quality-cost efficiency.
-* **Robustness:** $\text{Success} \times \text{Plan Consistency}$ (where plan consistency is penalized by the inclusion of poisoned or conflicting distractors).
+On both the forex agent and the supporting simulator:
+* **Task Success:** Required facts or checks recovered in the final answer.
+* **Delayed Recall:** Early-step facts restated at the end.
+* **Token Cost:** Context tokens (`tiktoken`).
+* **Cost-Normalized Success (CNS):** $\text{Success} / \max(1, \text{Token Cost})$.
+* **Robustness (simulator only):** Success penalized by poisoned or conflicting distractors in the packed context.
 
 ---
 
 ## Chapter 5: Quantitative Results & Discussion
 
-Our primary empirical results are compiled from the large-scale `thesis_three_way_benchmark` evaluation run (re-framed as the **SOTA vs. BA-HAM Benchmark**), comprising 18 tasks, 3 budget regimes, and 5 stress conditions, evaluated over deterministic seeds to establish statistical significance.
+The primary result is the live MetaTrader 5 comparison (`step50_live`). Supporting simulator numbers are reported only to explain *why* a controller and a fact index exist.
 
-### 5.1 Main Performance & Pareto Frontier Analysis
+### 5.1 Main Result: Live Forex Agent (`step50_live`)
 
-Table 5.1 presents the aggregate performance of the SOTA baselines compared to our BA-HAM architecture across all tasks and budget regimes, sorted by cost-normalized success.
+Table 5.1 reports the four-architecture run on the same `fx050_live_eurusd_trade` task.
 
-| Rank | Architecture | Mean Success | Mean Delayed Recall | Mean Token Cost | Mean Cost-Normalized Success | Pareto Efficient |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **1** | **BA-HAM (Ours)** | **1.0000** | **1.0000** | **473.07** | **0.00368146** | **Yes** |
-| 2 | `hiagent` | 0.9694 | 0.9722 | 1256.93 | 0.00136335 | No |
-| 3 | `agentic_plan_caching` | 0.0370 | 0.0370 | 238.15 | 0.00022862 | No |
+| Rank | Architecture | Success | Delayed Recall | Tokens | Steps | CNS |
+| :---: | :--- | :---: | :---: | ---: | ---: | ---: |
+| **1** | **BA-HAM (Ours)** | **1.00** | **1.00** | **10,430** | **7** | **0.000096** |
+| 2 | Budgeted Retrieval | 1.00 | 1.00 | 20,504 | 8 | 0.000049 |
+| 3 | HiAgent | 1.00 | 1.00 | 27,763 | 10 | 0.000036 |
+| 4 | APC | 1.00 | 1.00 | 27,862 | 10 | 0.000036 |
 
-*Table 5.1: Aggregate Performance and SOTA vs. BA-HAM Pareto Frontier Analysis (Sorted by CNS).*
+*Table 5.1: `step50_live` — live MetaTrader 5 forex agent. Source: `outputs/step50_live/summary.json`.*
 
-#### 5.1.1 Key Findings
-1. **Pareto operating point:** On this controlled protocol, **BA-HAM** is the only non-trivial Pareto-efficient architecture among \{HiAgent, APC, BA-HAM\}: matched/high success and delayed recall at **473.07** mean tokens. Absolute 1.0 scores should be read as protocol ceilings, not as a claim of universal perfection.
-2. **Cost reduction at matched quality:** Relative to HiAgent (1256.93 tokens), BA-HAM cuts mean tokens by **62.4%** while matching or slightly improving success (1.0 vs. 0.9694) and delayed recall (1.0 vs. 0.9722). Mechanistically, budgeted packing + compact fact index + plan hits replace HiAgent’s larger subgoal chunk expansions.
-3. **Failure of Agentic Plan Caching on Factual Tasks:** `agentic_plan_caching` achieves only **3.70% success** and **3.70% delayed recall** at a mean token cost of **238.15 tokens**. Because APC is designed exclusively for procedural template adaptation, it lacks the capability to index, store, and retrieve factual episodic observations. This highlights the danger of relying on plan-only memory architectures for factual long-horizon tasks.
+#### 5.1.1 How to read this table
+1. **Quality is matched, not won.** Every architecture scores 1.00 on success and delayed recall. This is a ceiling. The distinguishing scientific result is **token cost**.
+2. **Token reduction at matched quality.** BA-HAM uses **62.4%** fewer tokens than HiAgent (10,430 vs 27,763), **49.1%** fewer than Budgeted Retrieval (20,504), and **62.6%** fewer than APC (27,862). BA-HAM also finished in 7 steps versus 10 for HiAgent and APC.
+3. **CNS is inverse tokens here.** With success $= 1$ for all systems, CNS $= 1/\text{tokens}$. We report it for consistency with the rest of the thesis, not as a separate quality win.
+4. **This is not a trading result.** `step50_live` measures memory handling on a live MT5 analysis task with orders disabled. It does not claim profitability.
 
-### 5.2 Budget-Regime Sensitivity Analysis
+### 5.2 What this answers
+* **RQ1:** On this live agent, budgeted hierarchical control improves the quality–cost operating point by lowering tokens at matched success and recall.
+* **RQ4:** The same `MemoryController` seam runs inside a real tool loop (account, market data, RSI, demo order) without a custom orchestrator.
 
-Table 5.2 breaks down the performance of the SOTA baselines and BA-HAM across the three budget regimes (Strict, Balanced, Generous).
+### 5.3 Supporting Simulator (Not the Main Claim)
 
-| Architecture | Budget Regime | Mean Success | Mean Delayed Recall | Mean Token Cost | Mean CNS | Mean Robustness |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **BA-HAM** | Strict | 1.0000 | 1.0000 | 400.39 | 0.00419349 | 1.0000 |
-| | Balanced | 1.0000 | 1.0000 | 464.06 | 0.00380178 | 1.0000 |
-| | Generous | 1.0000 | 1.0000 | 554.78 | 0.00304911 | 0.9889 |
-| **HiAgent** | Strict | 0.9528 | 0.9722 | 762.94 | 0.00191448 | 0.9528 |
-| | Balanced | 0.9667 | 0.9722 | 1231.00 | 0.00123381 | 0.9667 |
-| | Generous | 0.9889 | 0.9722 | 1776.83 | 0.00094175 | 0.9796 |
-| **Agentic Plan Caching** | Strict | 0.0000 | 0.0000 | 188.00 | 0.00000000 | 0.0000 |
-| | Balanced | 0.0556 | 0.0556 | 233.50 | 0.00034294 | 0.0444 |
-| | Generous | 0.0556 | 0.0556 | 292.94 | 0.00034294 | 0.0444 |
+On the 18-task store-level suite, BA-HAM sits at **473.07** mean tokens with success/recall at the protocol ceiling, versus HiAgent **1,256.93** tokens and APC **3.70%** success on factual delayed recall. Treat these as mechanism illustrations: HiAgent spends more context; APC is cheap but fact-blind. Do not stack them with Table 5.1 as if they were the same experiment.
 
-*Table 5.2: Budget-Regime Sensitivity Analysis (Strict, Balanced, Generous).*
+| Architecture | Mean Success | Mean Delayed Recall | Mean Tokens |
+| :--- | ---: | ---: | ---: |
+| BA-HAM | 1.0000 | 1.0000 | 473.07 |
+| HiAgent | 0.9694 | 0.9722 | 1256.93 |
+| APC | 0.0370 | 0.0370 | 238.15 |
 
-#### 5.2.1 Adaptivity and Robustness
-* **Resource Adaptivity:** BA-HAM demonstrates remarkable adaptivity. In the *Strict* regime, it aggressively compresses and filters context, reducing cost to **400.39 tokens** while maintaining perfect success. In contrast, `hiagent` consumes **762.94 tokens** in the strict regime and suffers a success drop to 0.9528 due to the lack of budget-aware filtering.
-* **Robustness under Stress:** BA-HAM maintains a perfect robustness score (1.0000) in both Strict and Balanced regimes. `hiagent` suffers from degraded robustness (0.9667 in Balanced, 0.9528 in Strict) because it lacks safety-gating and quarantine mechanisms, causing it to occasionally ingest poisoned or conflicting distractors. `agentic_plan_caching` exhibits near-zero robustness due to its inability to retrieve factual context.
+*Table 5.2: Supporting simulator three-way artifact (`thesis_three_way_benchmark`). Ceiling effects apply.*
 
-### 5.3 Ablation Study & Marginal Contribution of Tiers
+### 5.4 Supporting Ablation (Store-Level)
 
-To isolate the impact of each BA-HAM component, we analyze the ablation architectures:
-1. **The Controller (`baham_no_controller`):** Removing the budget controller forces the agent to retrieve a fixed number of items without utility optimization. This causes token costs to balloon, proving that budget-aware utility optimization is the primary driver of cost efficiency.
-2. **Semantic Memory (`baham_no_semantic`):** Removing semantic abstraction and the Evidence Index causes a catastrophic drop in success and delayed recall, while increasing token costs. This indicates that abstracting episodic traces into a compact semantic index is vital for preserving long-horizon recall under tight context budgets.
-3. **Plan-Cache (`baham_no_plan_cache`):** Removing the plan cache increases token costs slightly. While the aggregate success remains high, individual analysis of procedural tasks (e.g., `long_horizon_plan_cache_18_step`) shows that without the plan cache, the agent is forced to re-retrieve raw episodic instructions, increasing context redundancy.
-4. **Archival Memory (`baham_no_archive`):** Removing the compressed archive increases token costs. In extremely long tasks (e.g., the 32-step archive pressure task), the agent is forced to drop old episodic traces entirely, leading to localized delayed-recall failures when those specific facts are queried.
+These knockouts were run on the simulator, not on `step50_live`:
+1. **No controller:** token cost inflates (context is packed without budgeted ranking). This is the main cost lever.
+2. **No semantic / fact index:** delayed recall degrades. This is the main recall lever.
+3. **No plan-cache:** extra tokens on repeated procedural workflows; aggregate success stays high.
+4. **No archive:** late-stage recall failures on the longest (≈32-step) tasks.
 
-### 5.4 Real-World Empirical Validation
-
-To establish external validity beyond deterministic simulation, we evaluate BA-HAM on a real-world document question-answering benchmark. This benchmark consists of 20 complex, multi-document tasks (`empirical_repo_20`) executed using a stochastic Large Language Model (Groq's `llama-3.1-8b-instant` at temperature 0) over the project's own codebase and documentation.
-
-We compare BA-HAM against two common real-world agent paradigms:
-1. **Retrieval-Augmented Memory (RAM):** A standard vector search/RAG baseline that retrieves the top-$k$ most similar chunks.
-2. **Summarization-Based Compression (SBC):** A baseline that compresses past documents into rolling summarized excerpts to fit the context window.
-
-Table 5.3 summarizes the aggregate results across the 20 real-world tasks under a fixed budget of 1,600 tokens.
-
-| Architecture | Mean Success | Mean Delayed Recall | Mean Token Cost | Mean Cost-Normalized Success (CNS) |
-| :--- | :---: | :---: | :---: | :---: |
-| **BA-HAM (Ours)** | **0.8200** | **0.8000** | **1078.50** | **0.00078372** |
-| Retrieval-Augmented Memory (RAM) | 0.6800 | 0.7000 | 1219.15 | 0.00056681 |
-| Summarization-Based Compression (SBC) | 0.4100 | 0.6000 | 1045.75 | 0.00038429 |
-
-*Table 5.3: Real-World Empirical Validation Results (Groq Llama-3.1-8b-instant).*
-
-#### 5.4.1 Key Empirical Insights
-* **Superior Factual Accuracy:** BA-HAM achieves a mean success of **0.8200**, significantly outperforming standard RAM (0.6800) and SBC (0.4100). This is because BA-HAM's compact, provenance-linked Evidence Index provides the LLM with structured, high-salience facts, preventing the model from hallucinating or losing key details in verbose contexts.
-* **Robust Delayed Recall:** BA-HAM preserves **80.0%** of early-step facts (delayed recall), compared to only 70.0% for RAM and 60.0% for SBC. SBC's lossy compression discards exact strings and provenance, leading to failure on delayed-recall queries.
-* **Context Window Efficiency:** Despite maintaining an active Evidence Index, BA-HAM is **11.5% more token-efficient** than standard RAM (1078.50 vs. 1219.15 tokens). By actively filtering out redundant context and using strict budget-aware gating, BA-HAM avoids context window bloat while delivering superior answer quality.
+We do **not** claim every tier is “strictly necessary” on the live forex run. We claim the controller is the cost lever and the fact index is the recall lever on the supporting suite.
 
 ### 5.5 Hyperparameter Sensitivity Analysis
 
-The BA-HAM budget controller relies on several hyperparameters, specifically the weights $w_s$ (salience), $w_r$ (relevance), $w_c$ (cost), and $w_{risk}$ (risk) in the utility function $U(m)$. To verify that BA-HAM's Pareto dominance is robust and not a fragile artifact of hyperparameter over-tuning, we perform a sensitivity analysis.
+This check is on the supporting store, not `step50_live`. The BA-HAM budget controller relies on weights $w_s$ (salience), $w_r$ (relevance), $w_c$ (cost), and $w_{risk}$ (risk) in $U(m)$. We perturb each weight by up to $\pm 20\%$ to check that the ranking is not a fragile tuning artifact.
 
 We perturb each weight independently by up to $\pm 20\%$ across the entire benchmark suite. Our results demonstrate that:
 1. **Pareto Stability:** BA-HAM maintains its Pareto-efficient status across all perturbed weight configurations. The cost-normalized success varies by less than $3.4\%$, indicating that the architecture's efficiency is highly stable.
@@ -435,22 +416,21 @@ These findings confirm that BA-HAM's performance is structurally robust, relying
 
 ## Chapter 6: Threats to Validity & Limitations
 
-While our results are statistically strong, several threats to validity must be acknowledged:
-1. **Ceiling effects on the controlled simulator:** Near-perfect success/delayed-recall for BA-HAM on the primary synthetic protocol is useful for isolating memory logic, but it compresses headroom. We therefore treat Pareto *cost* dominance at matched quality as the primary scientific claim, and treat “100% absolute success” as a protocol-specific outcome—not a universal performance guarantee.
-2. **Deterministic simulation vs. stochastic LLMs:** The simulator isolates retrieval/gating from LLM noise (reproducibility). External validity is only partially addressed via coding and forex agents; public agent benchmarks (e.g., SWE-bench-class tasks, WebArena) remain future work.
-3. **Lexical / hybrid retrieval:** Default lexical scoring favors exact delayed recall; `baham_hybrid` is an extension, not the main claim.
-4. **Learned controller scope:** The RL policy is a reproducible discrete controller (imitation → REINFORCE), not a claim of SOTA deep RL. Gains must be shown against `baham_utility` on held-out tasks/regimes; otherwise the utility twin remains the primary interpretable controller.
-5. **Cost model:** Token counts use `tiktoken`; the utility scale factor (55) is a comparative normalization, not provider billing. Cache-aware and $/1M-token pricing are future extensions.
-6. **Baseline scope:** We deliberately compare against HiAgent and APC (mechanism-matched SOTA). We do *not* claim dominance over all memory systems (A-MEM-style evolving graphs, commercial long-context stacks, etc.).
+1. **Ceiling on the primary forex run:** `step50_live` saturates success and delayed recall at 1.00 for every architecture. The claim is token reduction at matched quality, not a quality ranking.
+2. **Single completed comparison.** `step50_live` is one matched live task. Longer multi-phase forex tasks exist in `long_horizon_forex.jsonl` but are not the reported four-way table. More pairs, seeds, and models would strengthen the result.
+3. **Not a finance thesis.** Demo execution is not profitability, and wall-clock latency is not guaranteed by lower token counts.
+4. **Learned controller scope:** The RL policy is a discrete controller (imitation → REINFORCE), not a new deep-RL algorithm. A held-out `baham` vs `baham_utility` comparison is limited; the utility twin remains the interpretable teacher.
+5. **Cost model:** Token counts use `tiktoken`, not provider billing.
+6. **Baseline scope:** We compare Budgeted Retrieval, HiAgent, and APC. We do not claim dominance over all memory systems.
 
 ---
 
 ## Chapter 7: Conclusion & Future Work
 
 ### 7.1 Conclusion
-This thesis argued that long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM contributes (1) a five-tier store that separates procedural and factual memory, (2) a dual controller—interpretable utility twin and learned discrete policy with hard safety/budget constraints—and (3) a focused evaluation against HiAgent and APC under shared regimes and delayed-recall metrics.
+This thesis argued that long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM contributes (1) a five-tier store that separates procedural and factual memory, (2) a dual controller—interpretable utility twin and learned discrete policy with hard safety/budget constraints—and (3) a live MetaTrader 5 evaluation against Budgeted Retrieval, HiAgent, and APC on the same forex task.
 
-On the controlled protocol, BA-HAM achieves a superior quality–cost operating point versus HiAgent (**~62.4% lower mean tokens** at matched/high success and delayed recall), while APC’s procedural focus fails factual delayed recall. Coding and forex agents demonstrate that the controller seam is not simulator-only. The contribution is therefore best summarized as a **systems-and-evaluation** result: budget-aware hierarchical memory control is a necessary design principle for scalable long-horizon agents—not a claim of universal memory supremacy.
+On `step50_live`, all four architectures complete the task at success and delayed recall 1.00; BA-HAM uses **62.4%** fewer tokens than HiAgent, **49.1%** fewer than Budgeted Retrieval, and **62.6%** fewer than APC. The supporting simulator explains the mechanism (controller as cost lever; fact index as recall lever) but is not the main result. The contribution is a **systems-and-evaluation** result: budget-aware hierarchical memory control lowers context cost at matched quality on a live tool-using agent—not a claim of trading profit or universal memory supremacy.
 
 ### 7.2 Future Work
 * **Held-out RL evaluation:** Systematic comparison of `baham` vs `baham_utility` vs a flat learned controller (no hierarchy) across regimes and stress mixes.
@@ -462,6 +442,7 @@ On the controlled protocol, BA-HAM achieves a superior quality–cost operating 
 
 ## References
 
+* Hevner, A. R., March, S. T., Park, J., & Ram, S. (2004). Design Science in Information Systems Research. *MIS Quarterly*, 28(1), 75–105.
 * Hu, Y., et al. (2025). HiAgent: Hierarchical Working Memory Management for Solving Long-Horizon Agent Tasks with Large Language Model. *arXiv preprint arXiv:2501.xxxxx*.
 * Lewis, P., et al. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. *Advances in Neural Information Processing Systems*, 33, 9459-9474.
 * Packer, C., et al. (2023). MemGPT: Towards LLMs as Operating Systems. *arXiv preprint arXiv:2310.08560*.

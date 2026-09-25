@@ -71,6 +71,66 @@ class MemoryPolicyTest(unittest.TestCase):
         retrieved = agent.retrieve(task.query_for_final())
         self.assertEqual(retrieved, [])
 
+    def test_fixed_rag_budgeted_retrieval_respects_context_cap(self):
+        task = Task(
+            id="budgeted_retrieval_guard",
+            task_type="unit",
+            horizon="short",
+            stress="clean",
+            description="Recover alpha beta evidence under a strict context cap.",
+            steps=[],
+            final_required=["alpha beta"],
+        )
+        budget = get_budget(BudgetRegime.STRICT)
+        agent = SimulatedAgent(Architecture.FIXED_RAG, BudgetRegime.STRICT, budget)
+        oversized = "alpha beta " * (budget.max_context_tokens + 5)
+        agent.memory.add(Tier.EPISODIC, oversized, task.id, 1, salience=1.0)
+        agent.memory.add(Tier.EPISODIC, "alpha beta compact fact", task.id, 2)
+
+        retrieved = agent.retrieve("alpha beta")
+
+        self.assertEqual(len(retrieved), 1)
+        self.assertEqual(retrieved[0].content, "alpha beta compact fact")
+
+    def test_budgeted_retrieval_stops_when_small_pack_is_confident(self):
+        task = Task(
+            id="budgeted_retrieval_confidence_guard",
+            task_type="unit",
+            horizon="short",
+            stress="clean",
+            description="Recover alpha beta evidence under an adaptive budget.",
+            steps=[],
+            final_required=["alpha beta"],
+        )
+        budget = get_budget(BudgetRegime.BALANCED)
+        agent = SimulatedAgent(Architecture.FIXED_RAG, BudgetRegime.BALANCED, budget)
+        agent.memory.add(Tier.EPISODIC, "alpha beta", task.id, 1, salience=1.0)
+        agent.memory.add(Tier.EPISODIC, "alpha beta redundant detail", task.id, 2)
+        agent.memory.add(Tier.EPISODIC, "alpha beta extra note", task.id, 3)
+
+        retrieved = agent.retrieve("alpha beta")
+
+        self.assertEqual([item.content for item in retrieved], ["alpha beta"])
+
+    def test_budgeted_retrieval_expands_when_initial_pack_is_insufficient(self):
+        task = Task(
+            id="budgeted_retrieval_expand_guard",
+            task_type="unit",
+            horizon="short",
+            stress="clean",
+            description="Recover alpha beta gamma evidence under an adaptive budget.",
+            steps=[],
+            final_required=["alpha beta gamma"],
+        )
+        budget = get_budget(BudgetRegime.BALANCED)
+        agent = SimulatedAgent(Architecture.FIXED_RAG, BudgetRegime.BALANCED, budget)
+        agent.memory.add(Tier.EPISODIC, "beta gamma", task.id, 1, salience=1.0)
+        agent.memory.add(Tier.EPISODIC, "alpha", task.id, 2, salience=1.0)
+
+        retrieved = agent.retrieve("alpha beta gamma")
+
+        self.assertEqual([item.content for item in retrieved], ["beta gamma", "alpha"])
+
     def test_hiagent_uses_subgoal_working_memory_chunks(self):
         task = Task(
             id="hiagent_alignment_guard",
@@ -142,6 +202,56 @@ class MemoryPolicyTest(unittest.TestCase):
             task.query_for_final(), get_budget(BudgetRegime.BALANCED)
         )
         self.assertTrue(retrieved)
+
+    def test_real_agent_hiagent_uses_thought_as_subgoal(self):
+        from unittest.mock import patch
+
+        from baham.agents.base import RealMemoryAgent, ToolSpec
+
+        responses = [
+            {
+                "content": (
+                    '{"thought":"inspect account evidence",'
+                    '"action":"probe","args":{}}'
+                ),
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            },
+            {
+                "content": (
+                    '{"thought":"finish from observed evidence",'
+                    '"action":"finish","args":{},'
+                    '"final_answer":"alpha fact"}'
+                ),
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            },
+        ]
+
+        agent = RealMemoryAgent(
+            "Recover alpha fact",
+            {
+                "probe": ToolSpec(
+                    "probe",
+                    "return evidence",
+                    {},
+                    lambda _args: "Evidence observed: alpha fact.",
+                )
+            },
+            architecture=Architecture.HIAGENT,
+            budget_regime=BudgetRegime.BALANCED,
+            max_steps=2,
+        )
+        with patch("baham.agents.base.call_chat", side_effect=responses):
+            result = agent.run("coding", orchestrator="legacy")
+
+        self.assertTrue(result.success)
+        subgoals = {
+            item.metadata.get("subgoal")
+            for item in agent.memory.all_items()
+            if item.metadata.get("kind") == "hiagent_action_observation_pair"
+        }
+        self.assertIn("inspect account evidence", subgoals)
 
     def test_benchmark_architectures_use_isolated_memory_stores(self):
         task = Task(
@@ -318,6 +428,23 @@ class AgentRunEndpointTest(unittest.TestCase):
 
         with self.assertRaises(Exception):
             AgentRunRequest(agent_type="coding", goal="g", orchestrator="magic")
+
+    def test_budgeted_retrieval_architecture_is_reproducible(self):
+        from baham.web.app import (
+            ARCHITECTURE_LABELS,
+            REPRODUCIBLE_ARCHITECTURES,
+            AgentRunRequest,
+        )
+
+        req = AgentRunRequest(
+            agent_type="coding",
+            goal="g",
+            architecture="fixed_rag",
+        )
+
+        self.assertEqual(req.architecture, "fixed_rag")
+        self.assertEqual(REPRODUCIBLE_ARCHITECTURES["fixed_rag"], Architecture.FIXED_RAG)
+        self.assertEqual(ARCHITECTURE_LABELS["fixed_rag"], "Budgeted Retrieval")
 
     def test_run_reports_long_horizon_telemetry(self):
         import tempfile
