@@ -4,7 +4,7 @@ Advisor-style review of **Budget-Aware Memory Architectures for Long-Horizon Age
 
 Related artifacts:
 
-- `THESIS_DRAFT.md` — full thesis draft (A+ claim framing)
+- `THESIS_DRAFT.md` — full thesis draft (committee-ready claim framing)
 - `docs/PUBLICATION_CONTRIBUTION_CLAIMS.md` — conservative / moderate / strong claims
 - `docs/BENCHMARK_BASELINE_ALIGNMENT.md` — HiAgent / APC comparator alignment
 - `docs/LONG_HORIZON_VALIDATION.md` — long-horizon validation notes
@@ -191,9 +191,9 @@ Open `http://127.0.0.1:8044`.
 
 ---
 
-## Bottom Line for an A+
+## Bottom Line for a Distinction-Level Defense
 
-**Safe A+ claim:**
+**Safe top-grade claim:**
 
 > Budget-aware hierarchical memory control improves the quality–cost trade-off for long-horizon agents relative to Budgeted Retrieval, HiAgent, and APC, while preserving delayed recall under constrained budgets; a dual utility/learned controller over the same tiers makes the design both interpretable and extensible.
 

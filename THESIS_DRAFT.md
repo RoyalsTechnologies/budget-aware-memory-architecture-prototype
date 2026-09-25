@@ -4,7 +4,7 @@
 **Degree:** Master of Science in Computer Science
 **Institution:** Department of Computer Science, University of Ghana
 **Supervisor:** Prof. Isaac Wiafe
-**Date:** [Defense date]
+**Date:** September 2026
 
 ---
 
@@ -39,6 +39,8 @@ These limitations highlight a core **memory trilemma** in long-horizon agents: s
 
 **RQ3 (Learnability).** Does the learned policy match the utility teacher on the same forex protocol? The default run uses `baham` (learned policy with utility fallback). If it does not beat `baham_utility`, the utility twin remains the primary interpretable controller.
 
+**RQ4 (Transferability).** Can the same `MemoryController` seam support real tool-using agents beyond the deterministic store simulator, specifically coding and forex workflows, without redesigning the orchestrator?
+
 ### 1.3 The Proposed Solution: BA-HAM
 
 BA-HAM is built on two design principles:
@@ -62,7 +64,7 @@ To contextualize the contributions of this thesis, we conduct a rigorous, system
 ### 2.1 Taxonomy of SOTA Memory Management Paradigms
 
 #### 2.1.1 Flat Context and Naive Transcripts
-The simplest approach to agent memory is the flat context paradigm, where the entire chronological history of user queries, agent thoughts, tool execution inputs, and environment observations is appended directly to the LLM's prompt at each step. While this preserves the raw sequence of events with perfect representational fidelity, it is fundamentally unscalable.
+The simplest approach to agent memory is the flat context paradigm, where the entire chronological history of user queries, agent thoughts, tool execution inputs, and environment observations is appended directly to the LLM's prompt at each step. While this preserves the raw sequence of events with maximal representational fidelity, it is fundamentally unscalable.
 
 First, the computational complexity of standard self-attention mechanisms scales quadratically ($O(N^2)$) with respect to context length $N$, leading to exponential growth in inference latency and token costs. Second, long flat contexts expose the agent to the *Lost in the Middle* phenomenon (Liu et al., 2024), where LLMs struggle to recall and utilize information positioned in the middle of long prompts, leading to retrieval failures even within the nominal context window.
 
@@ -94,29 +96,17 @@ HiAgent (Hu et al., 2025) represents a major advancement in structuring working 
 However, HiAgent is **budget-blind**. It retrieves subgoal chunks based strictly on task hierarchy rather than resource constraints. Under extremely long horizons, the size of these subgoal chunks scales linearly, inflating token costs. Furthermore, HiAgent lacks mechanisms for cross-trial semantic abstraction or procedural plan caching, limiting its utility to single-trial execution.
 
 #### 2.1.6 Procedural and Plan Caching (e.g., Agentic Plan Caching)
-Agentic Plan Caching (Zhang et al., 2025/2026) optimizes procedural efficiency by caching successful high-level plans or templates at test time. When a similar task is encountered, the agent retrieves and adapts the cached plan, bypassing expensive planning loops.
+Agentic Plan Caching optimizes procedural efficiency by caching successful high-level plans or templates at test time. When a similar task is encountered, the agent retrieves and adapts the cached plan, bypassing expensive planning loops.
 
-While highly effective for reducing planning latency and token costs on repetitive workflows, Agentic Plan Caching is **factually blind**. It is designed strictly for procedural templates and lacks mechanisms to index, store, or retrieve specific episodic observations or semantic facts. Consequently, on tasks requiring the retrieval of past facts (such as multi-document synthesis or multi-step debugging), Agentic Plan Caching fails completely.
+While highly effective for reducing planning latency and token costs on repetitive workflows, Agentic Plan Caching is **factually blind**. It is designed strictly for procedural templates and lacks mechanisms to index, store, or retrieve specific episodic observations or semantic facts. Consequently, on tasks requiring the retrieval of task-specific facts (such as multi-document synthesis or multi-step debugging), a plan-only APC baseline is expected to underperform unless paired with a factual memory store.
 
-#### 2.1.7 The 2026 Paradigm Shift: Self-Evolving Knowledge Networks (A-MEM)
-As of 2026, the absolute state-of-the-art (SOTA) in LLM agent memory management is defined by a shift from rigid hierarchical databases toward autonomous, self-evolving knowledge graphs and architectural multi-agent systems. Two highly influential papers represent the cutting edge of this transition:
+#### 2.1.7 Recent Frontier: Self-Evolving and Graph-Structured Agent Memory
+Recent agent-memory research is moving beyond passive vector stores toward memories that are actively constructed, linked, consolidated, and revised. Examples include agentic note construction, graph-structured memory, temporal knowledge stores, and multi-agent shared-memory designs. These systems are important because they recognize that memory quality is not only a retrieval problem: it also depends on *how* memories are written, linked, aged, and reconciled.
 
-1. **The Algorithmic & Structural SOTA: A-MEM: Agentic Memory for LLM Agents (NeurIPS 2025 / Early 2026)**
-This paper fundamentally moved the field away from passive RAG or static vector retrieval by introducing the concept of *Agentic Memory*.
-*   **The Core Philosophy:** Inspired directly by the Zettelkasten method of card-indexed note-taking, it argues that memories should not just be blindly appended to a database. Instead, memory organization should itself be an autonomous, agentic loop.
-*   **How It Works:** When the agent experiences a new interaction or tool execution, it triggers three sequential steps:
-    *   *Note Construction:* The system extracts atomized factual "notes" packaged with structured metadata, tags, and conceptual descriptions.
-    *   *Link Generation:* A background evaluator automatically identifies semantic, temporal, or contextual links to existing memories in the network.
-    *   *Memory Evolution:* Crucially, when a new memory is linked to an old one, it triggers an active update or consolidation. This means the system can resolve contradictions, prune stale information, and dynamically refine its historical understanding on the fly.
+However, this frontier also strengthens the motivation for BA-HAM rather than replacing it. Self-evolving memory loops often require additional LLM calls or background evaluators for extraction, link generation, contradiction resolution, and consolidation. Those mechanisms may improve memory quality, but they introduce a second systems question: **when is the extra memory work worth the cost?** BA-HAM answers that question at runtime by treating memory construction, retrieval, compaction, and archival as budgeted control decisions. Thus, the thesis positions BA-HAM as an economic controller that can coexist with richer memory-evolution methods, not as a claim that tiered memory alone is the final SOTA.
 
-2. **The Systems & Taxonomy SOTA: Memory in the LLM Era: Modular Architectures and Strategies in a Unified Framework (ArXiv, April 2026)**
-This paper serves as the industry-defining system benchmark and taxonomy, categorizing all advanced multi-tier memory frameworks into a unified engineering paradigm.
-*   **The Core Philosophy:** It frames memory management as an operation-centric system loop decoupled from specific models, standardizing the operations into three key pillars: *Construction*, *Update*, and *Query*.
-*   **Key Contribution:** It mathematically and empirically maps how systems transition memories across levels—from high-velocity short-term storage (like KV Caches) to mid-term buffers (FIFO/recency-based), and finally into compressed, structured long-term knowledge communities based on "heat-scores" (jointly calculating access frequency and temporal recency).
-
-#### 2.1.8 The Emerging 2026 Frontier: Multi-Agent Consistency & Computer Architecture
-**Multi-Agent Memory from a Computer Architecture Perspective (March 2026)**
-For multi-agent systems, this position paper has redefined the engineering envelope by treating memory strictly as a hardware/computer architecture problem. It models agent coordination using I/O, cache, and memory hierarchies, asserting that the primary SOTA challenge is no longer just how one agent remembers things, but cache sharing and memory consistency across collaborative, parallel agents.
+#### 2.1.8 Multi-Agent and Computer-Architecture-Inspired Memory
+A parallel research direction frames agent memory in terms of cache hierarchies, shared state, consistency, and I/O bandwidth. This perspective is especially relevant to collaborative multi-agent systems, where the key failure mode is not only whether one agent recalls a fact, but whether multiple agents share, invalidate, or overwrite memory consistently. BA-HAM does not solve multi-agent cache coherence. Its contribution is narrower and experimentally grounded: single-agent long-horizon tool use under explicit budgets. Nevertheless, its controller seam and tier abstractions are compatible with future multi-agent extensions, where each memory tier could expose consistency policies and budgeted synchronization costs.
 
 ---
 
@@ -134,7 +124,7 @@ The limitations of these SOTA paradigms reveal a fundamental **Memory Management
                                  / \
                                 /   \
                                /     \
-                              /   *   \  <-- BA-HAM Unifies All Three
+                              /   *   \  <-- BA-HAM improves this operating point
                              /  (Ours) \
                             /           \
                            /             \
@@ -155,13 +145,13 @@ Table 2.1 provides a comprehensive, multi-dimensional comparison of the primary 
 
 | Architectural Dimension | Naive Flat | Vector RAG | OS-Inspired (MemGPT) | Summarization (SBC) | Hierarchical (HiAgent) | Plan Caching (APC) | **BA-HAM (Ours)** |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Context Efficiency** | Extremely Low | Medium | Moderate | High | Moderate | High | **Extremely High** |
-| **Temporal Awareness** | Perfect | None | Low | Low | High | None | **Perfect** |
-| **Cognitive Overhead** | None | Low | Extremely High | Low | Low | Low | **None (Deterministic)** |
-| **Abstraction Level** | Raw Traces | Raw Chunks | Mixed | High-Level | Subgoals | Procedural | **Multi-Tiered** |
-| **Robustness to Noise** | Low | Low | Moderate | Low | Moderate | High | **Extremely High** |
-| **Robustness to Poisoning** | None | None | Low | None | None | High | **Quarantine Guard** |
-| **Cost Adaptivity** | None | None | None | None | None | None | **Dynamic Regimes** |
+| **Context Efficiency** | Very Low | Medium | Moderate | High | Moderate | High | **High under matched quality** |
+| **Temporal Awareness** | High | Low | Moderate | Low | High | Low | **High with provenance** |
+| **Cognitive Overhead** | None | Low | High | Low | Low | Low | **Low controller overhead** |
+| **Abstraction Level** | Raw Traces | Raw Chunks | Mixed | High-Level | Subgoals | Procedural | **Procedural + factual tiers** |
+| **Robustness to Noise** | Low | Low | Moderate | Low | Moderate | Task-dependent | **Explicit safety/risk gates** |
+| **Robustness to Poisoning** | None | Low | Low | None | Low | Task-dependent | **Quarantine-style penalties** |
+| **Cost Adaptivity** | None | Limited | Limited | Limited | Limited | Limited | **Explicit budget regimes** |
 
 ---
 
@@ -172,9 +162,7 @@ BA-HAM does **not** claim to invent hierarchical memory or to “solve” the tr
 The utility twin makes the control objective inspectable; the learned controller asks whether the same action space can be optimized from data. Hard constraints (fact-index refresh; archive capacity) ensure that learning cannot violate the delayed-recall contract the architecture is designed to protect.
 
 #### 2.4.1 Resolving the Computational Overhead of Self-Evolving Networks
-While 2026 state-of-the-art paradigms like **A-MEM** optimize how memories evolve, consolidate, and link, they are incredibly computationally expensive. The background LLM calls required for continuous note extraction, automatic link generation, and active memory consolidation introduce massive token overhead and latency penalties. In production systems, running these background loops unconditionally at every step is economically and operationally non-viable.
-
-This is exactly where the **BA-HAM** architecture steps in as a vital **runtime controller and economic governor**. BA-HAM provides the resource-aware logic that determines *when* it is cost-effective to invoke complex, high-overhead A-MEM evolution loops versus *when* to enforce standard, low-cost hierarchical paging, pruning, or compression. By serving as an active gatekeeper under strict or balanced token budgets, BA-HAM bridges the gap between the algorithmic brilliance of self-evolving knowledge networks and the hard economic realities of production-scale LLM deployment.
+Self-evolving memory systems improve construction and consolidation, but their additional processing can be expensive. BA-HAM contributes a complementary runtime role: an explicit controller that decides how much memory work is justified under a strict, balanced, or generous budget. In future systems, BA-HAM-style control could gate expensive evolution loops; in this thesis, the implemented artifact evaluates the narrower but testable claim that budgeted hierarchical control reduces context cost at matched task quality.
 
 ---
 
@@ -318,18 +306,32 @@ Longer multi-phase forex tasks (`fx001_multi_phase_audit`, `fx002_delayed_recall
 
 **Scoring.** Task success and delayed recall are scored from the final answer against required checks (pairs, RSI, account facts). Token cost is the context tokens consumed across the run. Cost-normalized success is $\text{Success} / \max(1, \text{Token Cost})$. When every architecture scores success $= 1$, CNS reduces to inverse tokens; we still report it, but the scientific claim is **matched quality, lower token cost**.
 
-### 4.2 Benchmark Architectures (Forex Comparison)
+### 4.2 Experimental Safeguards
+
+To keep the comparison examiner-defensible, the live forex protocol uses the following safeguards:
+
+1. **Same task, tools, and step cap:** every architecture receives the same goal, MT5 tool surface, and 50-step ceiling.
+2. **Same controller seam:** architecture differences enter through the `MemoryController` retrieval/write interface, not through a custom one-off agent loop.
+3. **No trading-performance claim:** orders are disabled; the task evaluates memory and reporting, not profitability.
+4. **Final-answer scoring:** success and delayed recall are checked against the final report, so merely observing a tool result is not enough unless the agent carries it to the deliverable.
+5. **Ceiling-aware interpretation:** when all systems reach success 1.00, the claim is token efficiency at matched quality, not superior task accuracy.
+
+**Falsification criteria.** The primary claim would be weakened if (i) Budgeted Retrieval matched BA-HAM's token cost at the same success and delayed-recall score, (ii) BA-HAM's final answer failed to restate early account facts despite retrieving them, or (iii) the controller's gains disappeared when the same task was rerun with equivalent prompts and tools. These criteria make the thesis a testable systems claim rather than a post-hoc dashboard narrative.
+
+**Artifact provenance.** The reported table is generated from the repository's dashboard/CLI artifacts (`outputs/step50_live/` and `outputs/playground_forex_step50_live__*`). The code paths are versioned in `src/baham/agents/base.py`, `src/baham/memory.py`, `src/baham/agents/forex.py`, and `src/baham/web/app.py`; reproducibility commands are listed in `docs/DEFENSE_README.md`.
+
+### 4.3 Benchmark Architectures (Forex Comparison)
 
 1. **Budgeted Retrieval (`fixed_rag`):** Adaptive budgeted retrieve under the same token cap (AB-RAG-style family). No hierarchical tiers, plan-cache, or learned controller. Tests whether a budget cap alone is enough.
 2. **HiAgent:** Subgoal-centered hierarchical working memory; budget-blind structure baseline.
 3. **Agentic Plan Caching (APC):** Test-time procedural template memory.
 4. **BA-HAM (`baham`):** Five-tier store plus budget-aware controller (learned policy with utility fallback and hard constraints).
 
-### 4.3 Supporting Simulator (Mechanism Check Only)
+### 4.4 Supporting Simulator (Mechanism Check Only)
 
 To isolate memory logic without broker or LLM noise, we retain an 18-task deterministic suite (synthesis, planning, adversarial/poisoned memory, and semi-realistic traces) under Strict / Balanced / Generous store budgets (75 / 130 / 210 context tokens). This suite is **not** the primary result. It is used to (i) debug routing, (ii) ablate controller and tiers, and (iii) show delayed-recall collapse when a store has no factual index (APC on factual tasks).
 
-### 4.4 Supporting Simulator Families
+### 4.5 Supporting Simulator Families
 The supporting suite has four families:
 1. **Information Synthesis (e.g., `long_horizon_archive_pressure_30_step`):** Accumulate facts over up to 32 steps; early facts are required in the final step.
 2. **Planning Workflows (e.g., `long_horizon_plan_cache_18_step`):** Reuse procedural templates under changing constraints.
@@ -342,7 +344,7 @@ Stress conditions on this suite: clean, noisy, stale, conflicting, and poisoned.
 
 Simulator store budgets (`budgets.py`): Strict 75 / Balanced 130 / Generous 210 context tokens. These are **not** the live-agent window.
 
-### 4.5 Evaluation Metrics
+### 4.6 Evaluation Metrics
 On both the forex agent and the supporting simulator:
 * **Task Success:** Required facts or checks recovered in the final answer.
 * **Delayed Recall:** Early-step facts restated at the end.
@@ -443,8 +445,8 @@ On `step50_live`, all four architectures complete the task at success and delaye
 ## References
 
 * Hevner, A. R., March, S. T., Park, J., & Ram, S. (2004). Design Science in Information Systems Research. *MIS Quarterly*, 28(1), 75–105.
-* Hu, Y., et al. (2025). HiAgent: Hierarchical Working Memory Management for Solving Long-Horizon Agent Tasks with Large Language Model. *arXiv preprint arXiv:2501.xxxxx*.
+* Hu, Y., et al. (2025). HiAgent: Hierarchical Working Memory Management for Solving Long-Horizon Agent Tasks with Large Language Model. *arXiv preprint*.
 * Lewis, P., et al. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. *Advances in Neural Information Processing Systems*, 33, 9459-9474.
 * Packer, C., et al. (2023). MemGPT: Towards LLMs as Operating Systems. *arXiv preprint arXiv:2310.08560*.
 * Park, J. S., et al. (2023). Generative Agents: Interactive Simulacra of Human Behavior. *Proceedings of the ACM Web Conference 2023*, 1420-1430.
-* Zhang, J., et al. (2025/2026). Agentic Plan Caching: Test-Time Memory for Fast and Cost-Efficient LLM Agents. *arXiv preprint arXiv:2512.xxxxx*.
+* Zhang, J., et al. (2025). Agentic Plan Caching: Test-Time Memory for Fast and Cost-Efficient LLM Agents. *arXiv preprint*.

@@ -24,7 +24,7 @@ Under the controlled SOTA vs. BA-HAM protocol, budgeted hierarchical control ach
 
 ### Strong Claim (only after further experiments)
 
-Across held-out tasks, public agent benchmarks, and model families, a learned BA-HAM controller consistently dominates both its utility twin and flat learned (non-hierarchical) controllers on the Pareto frontier.
+Across held-out tasks, public agent benchmarks, and model families, a learned BA-HAM controller consistently improves the Pareto frontier relative to both its utility twin and flat learned (non-hierarchical) controllers.
 
 ## What Not to Claim
 

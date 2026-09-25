@@ -55,7 +55,7 @@ Budget accounting: the shared per-step retrieval budget bounds the whole retriev
 
 ## Secondary comparator: Agentic Plan Caching (APC)
 
-Reference: Zhang et al. (2025/2026), *Agentic Plan Caching: Test-Time Memory for Fast and Cost-Efficient LLM Agents*.
+Reference family: Agentic Plan Caching / test-time procedural memory for fast and cost-efficient LLM agents.
 
 Paper mechanism represented in the prototype:
 
