@@ -305,10 +305,12 @@ def forex_tools(
                 and str(item.get("name", "")).strip()
             ]
         instruments = [str(i).strip() for i in instruments if str(i).strip()]
+        order_mode = str(
+            args.get("order_mode") or ("best_signal" if all_requested else "per_pair")
+        ).lower()
+        single_order_mode = order_mode in {"best", "best_signal", "single", "one"}
         max_pairs_arg = args.get("max_pairs")
-        default_max_pairs = (
-            200 if all_requested and (dry_run or not place_orders) else 12
-        )
+        default_max_pairs = 200 if (all_requested or single_order_mode) else 12
         max_pairs = max(1, int(max_pairs_arg or default_max_pairs))
         available_pairs = len(instruments)
         instruments = instruments[:max_pairs]
@@ -349,7 +351,7 @@ def forex_tools(
                     "decision": decision,
                     "units": units,
                 }
-                if place_orders:
+                if place_orders and not single_order_mode:
                     order = client.create_market_order(
                         instrument, units, dry_run=dry_run
                     )
@@ -365,13 +367,48 @@ def forex_tools(
                 else:
                     row.update(
                         {
-                            "order_status": "not_requested",
+                            "order_status": "candidate" if place_orders else "not_requested",
                             "order_result": None,
                         }
                     )
                 results.append(row)
             except Exception as e:
                 results.append({"instrument": instrument, "error": str(e)})
+        selected_trade: dict[str, Any] | None = None
+        if place_orders and single_order_mode:
+            candidates = [
+                row
+                for row in results
+                if row.get("rsi") is not None
+                and row.get("units")
+                and not row.get("error")
+            ]
+            if candidates:
+                selected = max(candidates, key=lambda row: abs(float(row["rsi"]) - 50.0))
+                order = client.create_market_order(
+                    str(selected["instrument"]), int(selected["units"]), dry_run=dry_run
+                )
+                selected.update(
+                    {
+                        "dry_run": dry_run,
+                        "order_status": _order_status(order),
+                        "order_result": _compact_order_result(order)
+                        if compact_results
+                        else order,
+                        "selected_for_single_order": True,
+                    }
+                )
+                selected_trade = {
+                    "instrument": selected.get("instrument"),
+                    "rsi": selected.get("rsi"),
+                    "signal": selected.get("signal"),
+                    "decision": selected.get("decision"),
+                    "units": selected.get("units"),
+                    "dry_run": dry_run,
+                    "order_status": selected.get("order_status"),
+                }
+            else:
+                selected_trade = {"error": "no valid RSI candidate for order"}
         return json.dumps(
             {
                 "broker": broker_label,
@@ -383,11 +420,13 @@ def forex_tools(
                     else "analysis_only"
                 ),
                 "place_orders": place_orders,
+                "order_mode": "best_signal" if single_order_mode else "per_pair",
                 "max_units_per_order": max_units,
                 "pairs_available": available_pairs,
                 "pairs_requested": instruments,
                 "pairs_analyzed": len(results),
                 "truncated_by_max_pairs": available_pairs > len(instruments),
+                "selected_trade": selected_trade,
                 "result_detail": "compact" if compact_results else "full",
                 "results": results,
             },
@@ -492,9 +531,10 @@ def forex_tools(
         "analyze_pairs_and_trade": ToolSpec(
             "analyze_pairs_and_trade",
             (
-                "Analyze multiple instruments with RSI and place exactly one "
-                "signed market order per instrument "
-                "(dry-run unless live orders enabled)."
+                "Analyze multiple instruments with RSI. For instruments='all', "
+                "default to one capped trade on the strongest RSI signal; "
+                "per_pair mode can place one signed market order per analyzed "
+                "instrument (dry-run unless live orders enabled)."
             ),
             {
                 "instruments": (
@@ -504,7 +544,11 @@ def forex_tools(
                 "granularity": "M1,M5,M15,H1,H4,D (default H1)",
                 "count": "optional candles per pair (default period*5)",
                 "max_pairs": (
-                    "optional safety cap; default 12, or 200 for dry-run all"
+                    "optional safety cap; default 12, or 200 for all/best_signal"
+                ),
+                "order_mode": (
+                    "best_signal for one strongest-RSI trade, or per_pair for "
+                    "one order per analyzed pair; default best_signal for all"
                 ),
                 "detail": "auto, compact, or full result detail (default auto)",
                 "place_orders": "bool, false for analysis only without order calls",

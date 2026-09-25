@@ -212,3 +212,10 @@ PYTHONPATH=src python3 -m baham.cli publication-eval \
 ```
 
 This runs the benchmark architecture set on forex and coding/app-building tasks, records repeated-seed rows, and writes aggregate means, sample standard deviations, and 95% confidence-interval half-widths. Full execution still requires live LLM/MT5 resources, but the protocol is implemented rather than merely proposed.
+
+
+## Full-Universe Forex Stress Task
+
+The codebase supports a 126-pair RSI workflow in `data/tasks/forex_126_rsi_trade.jsonl`. The task calls `analyze_pairs_and_trade` with `instruments=all`, `max_pairs=126`, `order_mode=best_signal`, and `max_units=1`. This analyzes the currency-pair universe and places exactly one capped order on the strongest RSI signal when live orders are explicitly enabled.
+
+Defense-safe wording: this strengthens long-horizon memory stress because the agent must compress many pair-level observations, preserve early account facts, select one trade, and report open risk. It does not prove trading profitability.

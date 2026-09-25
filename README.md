@@ -157,3 +157,8 @@ PYTHONPATH=src python3 -m baham.cli publication-eval \
 ```
 
 The command runs forex plus coding/app-building tasks across the thesis benchmark architecture set and reports means, sample standard deviations, and 95% confidence-interval half-widths.
+
+
+### 126-pair RSI forex stress task
+
+`data/tasks/forex_126_rsi_trade.jsonl` defines a full-universe RSI workflow. It analyzes up to 126 currency pairs and, only when live orders are explicitly enabled, places one capped order (`max_units=1`) on the strongest RSI signal via `order_mode=best_signal`. This is intended as a long-horizon memory/control stress task, not evidence of trading profitability.

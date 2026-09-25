@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -5,7 +6,7 @@ import warnings
 from pathlib import Path
 from unittest.mock import patch
 
-from baham.agents.base import RealMemoryAgent
+from baham.agents.base import RealMemoryAgent, ToolSpec, compact_observation_for_prompt
 from baham.agents.coding import (
     CodingTask,
     coding_tools,
@@ -189,6 +190,216 @@ class RealMemoryAgentTest(unittest.TestCase):
         self.assertTrue(result.success)
         self.assertEqual(result.final_answer, "langgraph ok")
         self.assertGreaterEqual(result.steps, 1)
+
+    def test_resolve_final_answer_preserves_pair_trade_summary(self):
+        from baham.agents.base import AgentStepLog, resolve_final_answer
+
+        observation = json.dumps(
+            {
+                "mode": "analysis_only",
+                "place_orders": False,
+                "pairs_available": 126,
+                "pairs_analyzed": 12,
+                "results": [
+                    {
+                        "instrument": "AUD_JPY",
+                        "rsi": 29.84,
+                        "signal": "oversold",
+                        "decision": "buy_oversold",
+                        "order_status": "not_requested",
+                    }
+                ],
+            }
+        )
+        logs = [
+            AgentStepLog(0, "analyze", "analyze_pairs_and_trade", {}, observation, [], 1, 1),
+            AgentStepLog(1, "choosing the next step", "finish", {}, "", [], 1, 1),
+        ]
+        final = resolve_final_answer("choosing the next step", "", logs)
+        self.assertIn("pairs_analyzed=12", final)
+        self.assertIn("pairs_available=126", final)
+        self.assertIn("rsi=29.84", final)
+        self.assertIn("decision=buy_oversold", final)
+
+    def test_analysis_only_all_pairs_goal_does_not_require_risk_tools(self):
+        tools = {
+            "analyze_pairs_and_trade": ToolSpec(
+                "analyze_pairs_and_trade",
+                "analyze all pairs",
+                {},
+                lambda args: '{"mode":"analysis_only","pairs_analyzed":122,"results":[{"instrument":"EUR_USD","rsi":55,"order_status":"not_requested"}]}',
+            ),
+            "open_trades": ToolSpec("open_trades", "open trades", {}, lambda args: "[]"),
+            "open_positions": ToolSpec("open_positions", "open positions", {}, lambda args: "[]"),
+        }
+        responses = iter(
+            [
+                '{"thought":"premature","action":"finish","args":{},"final_answer":"done"}',
+                '{"thought":"analyze once","action":"analyze_pairs_and_trade","args":{"instruments":"all","period":14,"place_orders":false,"detail":"compact"}}',
+                '{"thought":"done","action":"finish","args":{},"final_answer":"pairs_analyzed 122; EUR_USD RSI 55; decisions not_requested"}',
+            ]
+        )
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {"content": next(responses), "usage": {"total_tokens": 10}, "latency_ms": 1}
+
+        agent = RealMemoryAgent(
+            'Analyze all MT5 currency pairs with real MT5 candles and RSI(14), without placing or simulating orders. Call analyze_pairs_and_trade once with instruments="all", period=14, place_orders=false, detail="compact", then finish with pair count, RSI signals, and decisions.',
+            tools,
+            architecture=Architecture.AGENTIC_PLAN_CACHING,
+            max_steps=5,
+        )
+        with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+            result = agent.run("forex", orchestrator="langgraph")
+        self.assertTrue(result.success)
+        self.assertEqual(result.logs[0].action, "blocked_finish")
+        self.assertEqual(
+            [log.action for log in result.logs],
+            ["blocked_finish", "analyze_pairs_and_trade", "finish"],
+        )
+
+    def test_budgeted_retrieval_multi_pair_order_goal_requires_composite_tool(self):
+        calls = []
+        tools = {
+            "analyze_pairs_and_trade": ToolSpec(
+                "analyze_pairs_and_trade",
+                "analyze requested pairs",
+                {},
+                lambda args: calls.append(args)
+                or '{"pairs_analyzed":3,"results":[{"instrument":"EUR_USD","rsi":50,"order_status":"dry_run"},{"instrument":"GBP_USD","rsi":51,"order_status":"dry_run"},{"instrument":"USD_JPY","rsi":52,"order_status":"dry_run"}]}',
+            )
+        }
+        responses = iter(
+            [
+                '{"thought":"premature","action":"finish","args":{},"final_answer":"done"}',
+                '{"thought":"run composite","action":"analyze_pairs_and_trade","args":{"instruments":"EUR_USD,GBP_USD,USD_JPY","period":14,"granularity":"H1","place_orders":true,"order_mode":"per_pair"}}',
+                '{"thought":"done","action":"finish","args":{},"final_answer":"EUR_USD RSI order result; GBP_USD RSI order result; USD_JPY RSI order result"}',
+            ]
+        )
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            try:
+                content = next(responses)
+            except StopIteration:
+                content = '{"thought":"done","action":"finish","args":{},"final_answer":"EUR_USD RSI order result; GBP_USD RSI order result; USD_JPY RSI order result"}'
+            return {"content": content, "usage": {"total_tokens": 10}, "latency_ms": 1}
+
+        agent = RealMemoryAgent(
+            "Analyze EUR_USD, GBP_USD, and USD_JPY with RSI(14), place one capped market order for each pair, then finish with every RSI, decision, and order result.",
+            tools,
+            architecture=Architecture.FIXED_RAG,
+            max_steps=4,
+        )
+        with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+            result = agent.run("forex", orchestrator="langgraph")
+        self.assertTrue(result.success)
+        self.assertEqual(result.logs[0].action, "blocked_finish")
+        self.assertEqual(calls[0]["instruments"], "EUR_USD,GBP_USD,USD_JPY")
+        self.assertEqual(calls[0]["order_mode"], "per_pair")
+
+    def test_fixed_rag_gets_compact_full_universe_forex_hints(self):
+        import json
+
+        raw = json.dumps(
+            {
+                "broker": "mt5",
+                "instruments": [
+                    {"name": f"P{i:03d}_USD", "type": "CURRENCY"}
+                    for i in range(126)
+                ],
+            }
+        )
+        compact = compact_observation_for_prompt(
+            raw,
+            architecture=Architecture.FIXED_RAG,
+            budget=type("Budget", (), {"max_context_tokens": 1600})(),
+            action="list_instruments",
+        )
+        self.assertIn("pairs_available=126", compact)
+        self.assertIn("next_action_hint", compact)
+        self.assertIn("analyze_pairs_and_trade", compact)
+        self.assertLess(len(compact), 700)
+
+    def test_required_forex_workflow_blocks_premature_finish_legacy(self):
+        calls = []
+        tools = {
+            "analyze_pairs_and_trade": ToolSpec(
+                "analyze_pairs_and_trade",
+                "analyze all pairs",
+                {},
+                lambda args: calls.append("analyze_pairs_and_trade")
+                or '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}',
+            ),
+            "open_trades": ToolSpec(
+                "open_trades", "open trades", {}, lambda args: calls.append("open_trades") or "[]"
+            ),
+            "open_positions": ToolSpec(
+                "open_positions",
+                "open positions",
+                {},
+                lambda args: calls.append("open_positions") or "[]",
+            ),
+        }
+        responses = iter(
+            [
+                '{"thought":"done too early","action":"finish","args":{},"final_answer":"Completed after list_instruments"}',
+                '{"thought":"do required analysis","action":"analyze_pairs_and_trade","args":{"instruments":"all","max_pairs":126,"order_mode":"best_signal","place_orders":true}}',
+                '{"thought":"risk","action":"open_trades","args":{}}',
+                '{"thought":"positions","action":"open_positions","args":{}}',
+                '{"thought":"done","action":"finish","args":{},"final_answer":"pairs_analyzed 126 selected EUR_USD RSI order open trade"}',
+            ]
+        )
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {"content": next(responses), "usage": {"total_tokens": 10}, "latency_ms": 1}
+
+        agent = RealMemoryAgent(
+            "Full currency-pair universe: call analyze_pairs_and_trade with instruments='all', max_pairs=126, order_mode='best_signal', place_orders=true. Then call open_trades and open_positions.",
+            tools,
+            architecture=Architecture.FIXED_RAG,
+            max_steps=6,
+        )
+        with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+            result = agent.run("forex", orchestrator="legacy")
+        self.assertTrue(result.success)
+        self.assertEqual(calls, ["analyze_pairs_and_trade", "open_trades", "open_positions"])
+        self.assertEqual(result.logs[0].action, "blocked_finish")
+
+    def test_required_forex_workflow_blocks_premature_finish_langgraph(self):
+        tools = {
+            "analyze_pairs_and_trade": ToolSpec(
+                "analyze_pairs_and_trade",
+                "analyze all pairs",
+                {},
+                lambda args: '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}',
+            ),
+            "open_trades": ToolSpec("open_trades", "open trades", {}, lambda args: "[]"),
+            "open_positions": ToolSpec("open_positions", "open positions", {}, lambda args: "[]"),
+        }
+        responses = iter(
+            [
+                '{"thought":"done too early","action":"finish","args":{},"final_answer":"Completed after list_instruments"}',
+                '{"thought":"do required analysis","action":"analyze_pairs_and_trade","args":{"instruments":"all","max_pairs":126,"order_mode":"best_signal","place_orders":true}}',
+                '{"thought":"risk","action":"open_trades","args":{}}',
+                '{"thought":"positions","action":"open_positions","args":{}}',
+                '{"thought":"done","action":"finish","args":{},"final_answer":"pairs_analyzed 126 selected EUR_USD RSI order open trade"}',
+            ]
+        )
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {"content": next(responses), "usage": {"total_tokens": 10}, "latency_ms": 1}
+
+        agent = RealMemoryAgent(
+            "Full currency-pair universe: call analyze_pairs_and_trade with instruments='all', max_pairs=126, order_mode='best_signal', place_orders=true. Then call open_trades and open_positions.",
+            tools,
+            architecture=Architecture.FIXED_RAG,
+            max_steps=6,
+        )
+        with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+            result = agent.run("forex", orchestrator="langgraph")
+        self.assertTrue(result.success)
+        self.assertEqual(result.logs[0].action, "blocked_finish")
+        self.assertIn("pairs_analyzed 126", result.final_answer)
 
     def test_langgraph_graph_compiles(self):
         from baham.agents.langgraph_runner import build_agent_graph
@@ -559,12 +770,15 @@ class ForexOrderToolTest(unittest.TestCase):
         self.assertEqual(payload["pairs_analyzed"], 126)
         self.assertFalse(payload["truncated_by_max_pairs"])
         self.assertEqual(payload["result_detail"], "compact")
+        self.assertEqual(payload["order_mode"], "best_signal")
         self.assertEqual(len(payload["results"]), 126)
-        self.assertTrue(
-            all(row["order_status"] == "dry_run" for row in payload["results"])
+        self.assertIsNotNone(payload["selected_trade"])
+        self.assertEqual(payload["selected_trade"]["order_status"], "dry_run")
+        self.assertEqual(
+            sum(row["order_status"] == "dry_run" for row in payload["results"]), 1
         )
 
-    def test_analyze_pairs_and_trade_all_live_defaults_to_safety_cap(self):
+    def test_analyze_pairs_and_trade_all_live_defaults_to_single_best_signal_order(self):
         import json
 
         from baham.agents.forex import forex_tools
@@ -572,6 +786,9 @@ class ForexOrderToolTest(unittest.TestCase):
         class ManyPairClient:
             mock = True
             broker = "mt5"
+
+            def __init__(self):
+                self.order_calls = []
 
             def list_instruments(self, account_id=None):
                 return {
@@ -598,6 +815,7 @@ class ForexOrderToolTest(unittest.TestCase):
             def create_market_order(
                 self, instrument, units, *, account_id=None, dry_run=True
             ):
+                self.order_calls.append((instrument, units, dry_run))
                 return {
                     "broker": self.broker,
                     "orderFillTransaction": {
@@ -606,16 +824,19 @@ class ForexOrderToolTest(unittest.TestCase):
                     },
                 }
 
+        client = ManyPairClient()
         payload = json.loads(
-            forex_tools(ManyPairClient(), allow_orders=True, max_units=1)[
+            forex_tools(client, allow_orders=True, max_units=1)[
                 "analyze_pairs_and_trade"
             ].fn({"instruments": "all", "period": 14})
         )
 
         self.assertEqual(payload["mode"], "live")
+        self.assertEqual(payload["order_mode"], "best_signal")
         self.assertEqual(payload["pairs_available"], 126)
-        self.assertEqual(payload["pairs_analyzed"], 12)
-        self.assertTrue(payload["truncated_by_max_pairs"])
+        self.assertEqual(payload["pairs_analyzed"], 126)
+        self.assertFalse(payload["truncated_by_max_pairs"])
+        self.assertEqual(len(client.order_calls), 1)
 
     def test_analyze_pairs_and_trade_all_analysis_only_skips_orders(self):
         import json

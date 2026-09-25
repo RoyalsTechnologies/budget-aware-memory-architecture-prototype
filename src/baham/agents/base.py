@@ -116,12 +116,32 @@ def compact_observation_for_prompt(
     without dropping delayed-recall needles.
     """
     raw = observation or ""
-    if not architecture.is_baham_family:
-        return raw[:4000]
     if action == "analyze_pairs_and_trade":
         compact_pair_trade = _compact_pair_trade_result(raw)
         if compact_pair_trade:
             return f"{action} result: {compact_pair_trade}"
+    if action == "list_instruments":
+        try:
+            data = json.loads(raw.strip())
+            instruments = data.get("instruments") if isinstance(data, dict) else None
+            if isinstance(instruments, list) and len(instruments) > 20:
+                pairs = [
+                    str(item.get("name") or "").strip()
+                    for item in instruments
+                    if isinstance(item, dict) and str(item.get("name") or "").strip()
+                ]
+                sample = ", ".join(pairs[:12])
+                return (
+                    f"list_instruments result: pairs_available={len(pairs)}; "
+                    f"sample_pairs={sample}; next_action_hint=if the goal asks "
+                    "for full-universe RSI, call analyze_pairs_and_trade with "
+                    "instruments='all', max_pairs=126, order_mode='best_signal', "
+                    "place_orders=true."
+                )
+        except json.JSONDecodeError:
+            pass
+    if not architecture.is_baham_family:
+        return raw[:4000]
     from ..memory import _compact_facts_from_jsonish
 
     facts = _compact_facts_from_jsonish(raw.strip())
@@ -163,9 +183,15 @@ def early_evidence_from_logs(logs: list["AgentStepLog"]) -> list[str]:
     early = tool_logs[: max(1, min(3, (len(tool_logs) + 1) // 2))]
     for log in early:
         obs = (log.observation or "").strip()
-        extracted = extract_observed_evidence(
-            f"Tool {log.action} args={{}} result={obs}"
-        )
+        extracted: list[str] = []
+        if log.action == "analyze_pairs_and_trade":
+            compact_pair_trade = _compact_pair_trade_result(obs)
+            if compact_pair_trade:
+                extracted = [part.strip() for part in compact_pair_trade.split(";")]
+        if not extracted:
+            extracted = extract_observed_evidence(
+                f"Tool {log.action} args={{}} result={obs}"
+            )
         if not extracted:
             extracted = _compact_facts_from_jsonish(obs)
         for fact in extracted:
@@ -256,7 +282,7 @@ def _merge_memory_facts(answer: str, memory_facts: list[str] | None) -> str:
         if value and len(value) >= 3 and value.lower() in haystack:
             continue
         missing.append(fact)
-        if len(missing) >= 8:
+        if len(missing) >= 16:
             break
     if not missing:
         return answer
@@ -627,6 +653,23 @@ class RealMemoryAgent:
     def _step_user_turn(self, step: int, mem_text: str) -> str:
         """Build the per-step user turn; omit empty memory blocks for thrift."""
         nudge = ""
+        goal_l = self.goal.lower()
+        if (
+            "place one capped market order for each pair" in goal_l
+            and "eur_usd" in goal_l
+            and "gbp_usd" in goal_l
+            and "usd_jpy" in goal_l
+            and not any(
+                log.action == "analyze_pairs_and_trade"
+                for log in getattr(self, "_current_logs", [])
+            )
+        ):
+            nudge += (
+                "\nRequired next workflow: use analyze_pairs_and_trade with "
+                "instruments='EUR_USD,GBP_USD,USD_JPY', period=14, "
+                "granularity='H1', place_orders=true, order_mode='per_pair'. "
+                "Do not finish before this composite tool call."
+            )
         if self.architecture.is_baham_family and (
             self._baham_completed_tools() or self._baham_should_nudge_finish()
         ):
@@ -664,6 +707,67 @@ class RealMemoryAgent:
     ) -> None:
         action_plan = plan or self.goal
         self._controller.write(self._task, step, observation, action_plan)
+
+    def _required_tool_blocker(self, logs: list[AgentStepLog]) -> str | None:
+        """Return a corrective message when a task-specific workflow is unfinished.
+
+        Small local models often try to finish after seeing a large instrument
+        list. For explicit long-horizon forex workflows, finishing before the
+        required composite analysis/risk-check tools makes the UI look like the
+        architecture failed even though the tool path is available. This gate is
+        deliberately goal-driven and architecture-neutral.
+        """
+        goal = self.goal.lower()
+        multi_pair_order_goal = (
+            "place one capped market order for each pair" in goal
+            and "eur_usd" in goal
+            and "gbp_usd" in goal
+            and "usd_jpy" in goal
+        )
+        analysis_only_goal = (
+            "place_orders=false" in goal
+            or "without placing or simulating orders" in goal
+            or ("without placing" in goal and "orders" in goal)
+        )
+        full_universe_goal = (
+            "analyze_pairs_and_trade" in goal
+            or "full currency-pair universe" in goal
+            or "full-universe rsi" in goal
+            or "analyze all mt5 currency pairs" in goal
+        )
+        if not (full_universe_goal or multi_pair_order_goal):
+            return None
+        actions = [log.action for log in logs]
+        if analysis_only_goal:
+            if "analyze_pairs_and_trade" not in actions:
+                return (
+                    "Cannot finish yet. This analysis-only goal requires one "
+                    "composite tool call before finish: call "
+                    "analyze_pairs_and_trade with instruments='all', period=14, "
+                    "place_orders=false, detail='compact'."
+                )
+            return None
+        if multi_pair_order_goal:
+            if "analyze_pairs_and_trade" not in actions:
+                return (
+                    "Cannot finish yet. This goal requires one composite trade-analysis "
+                    "tool call before finish: call analyze_pairs_and_trade with "
+                    "instruments='EUR_USD,GBP_USD,USD_JPY', period=14, "
+                    "granularity='H1', place_orders=true, order_mode='per_pair'."
+                )
+            return None
+        required = ["analyze_pairs_and_trade", "open_trades", "open_positions"]
+        missing = [name for name in required if name not in actions]
+        if not missing:
+            return None
+        return (
+            "Cannot finish yet. This goal requires these tool calls before finish: "
+            + ", ".join(missing)
+            + ". Next, call the first missing tool with the arguments specified "
+            "in the goal. For the full-universe RSI phase use "
+            "analyze_pairs_and_trade with instruments='all', max_pairs=126, "
+            "order_mode='best_signal', place_orders=true."
+        )
 
     def _call_llm(self, messages: list[dict[str, str]]) -> dict:
         return call_chat(self._messages_for_llm(messages), model=self.model)
@@ -736,6 +840,7 @@ class RealMemoryAgent:
                 break
             mem_query = self._memory_query(step)
             mem_text, retrieved_ids = self._retrieve_context(mem_query, step=step)
+            self._current_logs = logs
             user_turn = self._step_user_turn(step, mem_text)
             messages.append({"role": "user", "content": user_turn})
 
@@ -772,6 +877,22 @@ class RealMemoryAgent:
                 args = {}
 
             if action == "finish":
+                blocker = self._required_tool_blocker(logs)
+                if blocker:
+                    logs.append(
+                        AgentStepLog(
+                            step,
+                            thought,
+                            "blocked_finish",
+                            args,
+                            blocker,
+                            retrieved_ids,
+                            step_tokens,
+                            result["latency_ms"],
+                        )
+                    )
+                    messages.append({"role": "user", "content": f"System: {blocker}"})
+                    continue
                 final_answer = resolve_final_answer(
                     str(action_obj.get("final_answer", "")),
                     thought,

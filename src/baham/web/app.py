@@ -1282,7 +1282,35 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
             return _persist_agent_run(response)
         elif req.agent_type == "forex":
             success_checks = [c for c in (req.success_checks or []) if c.strip()]
+            goal_l = req.goal.lower()
+            analysis_only_no_order = (
+                not req.allow_orders
+                and (
+                    "place_orders=false" in goal_l
+                    or "without placing or simulating orders" in goal_l
+                    or ("without placing" in goal_l and "orders" in goal_l)
+                )
+            )
             early_checks = [c for c in (req.early_checks or []) if c.strip()]
+            if analysis_only_no_order:
+                # The UI can retain checks from an order-enabled/account-baseline
+                # task while the goal explicitly asks for one analysis-only tool
+                # call. Keep evidence checks that can exist in the final report
+                # and drop impossible order/account-state checks so correct
+                # no-order APC/fixed-rag runs are not marked failed.
+                impossible_success = {
+                    "selected",
+                    "order",
+                    "open trade",
+                    "open trades",
+                }
+                success_checks = [
+                    c
+                    for c in success_checks
+                    if c.strip().lower() not in impossible_success
+                ]
+                if not any(token in goal_l for token in ("account_summary", "balance", "currency")):
+                    early_checks = []
             result = run_forex_agent(
                 goal=req.goal,
                 task_id=req.task_id or "",

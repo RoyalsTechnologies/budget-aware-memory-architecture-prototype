@@ -54,6 +54,8 @@ def _route_after_llm(state: AgentGraphState) -> str:
         if state.get("parse_retries", 0) >= 2:
             return "advance"
         return "retry"
+    if action == "blocked_finish":
+        return "retry"
     if action == "finish":
         return "finish"
     return "tool"
@@ -75,6 +77,7 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
 
         mem_query = agent._memory_query(step)
         mem_text, retrieved_ids = agent._retrieve_context(mem_query, step=step)
+        agent._current_logs = list(state["logs"])
         user_turn = agent._step_user_turn(step, mem_text)
         return {
             "step": step,
@@ -134,6 +137,33 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             args = {}
 
         if action == "finish":
+            blocker = agent._required_tool_blocker(list(state["logs"]))
+            if blocker:
+                logs = list(state["logs"]) + [
+                    AgentStepLog(
+                        state["step"],
+                        thought,
+                        "blocked_finish",
+                        args,
+                        blocker,
+                        state["retrieved_ids"],
+                        step_tokens,
+                        result["latency_ms"],
+                    )
+                ]
+                return {
+                    "messages": messages
+                    + [{"role": "user", "content": f"System: {blocker}"}],
+                    "logs": logs,
+                    "pending_action": "blocked_finish",
+                    "pending_args": args,
+                    "pending_thought": thought,
+                    "pending_observation": blocker,
+                    "step_tokens": step_tokens,
+                    "latency_ms": result["latency_ms"],
+                    "done": False,
+                    "parse_retries": 0,
+                }
             final_answer = resolve_final_answer(
                 str(action_obj.get("final_answer", "")),
                 thought,

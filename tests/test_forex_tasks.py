@@ -9,6 +9,7 @@ from baham.agents.forex import (
     DEFAULT_LONG_HORIZON_MAX_STEPS,
     ForexTask,
     _score_forex_answer,
+    forex_tools,
     load_forex_tasks,
 )
 
@@ -94,6 +95,56 @@ class ForexTasksTest(unittest.TestCase):
             logs=logs,
         )
         self.assertEqual(omitted_passed, 0)
+
+    def test_analyze_all_pairs_places_one_best_signal_order(self):
+        class FakeForexClient:
+            def __init__(self):
+                self.orders = []
+
+            def list_instruments(self):
+                return {
+                    "instruments": [
+                        {"name": f"P{i:03d}_USD", "type": "CURRENCY"}
+                        for i in range(126)
+                    ]
+                }
+
+            def candles(self, instrument, count=70, granularity="H1"):
+                idx = int(instrument[1:4])
+                if idx == 125:
+                    closes = [100 - i for i in range(count)]  # strongest sell signal
+                elif idx == 0:
+                    closes = [100 + i for i in range(count)]
+                else:
+                    closes = [100 + ((i % 3) - 1) * 0.01 for i in range(count)]
+                return {"candles": [{"mid": {"c": str(v)}} for v in closes]}
+
+            def create_market_order(self, instrument, units, dry_run=True):
+                self.orders.append((instrument, units, dry_run))
+                return {"instrument": instrument, "units": units, "dry_run": dry_run}
+
+        client = FakeForexClient()
+        tools = forex_tools(client, allow_orders=True, max_units=1)
+        payload = json.loads(
+            tools["analyze_pairs_and_trade"].fn(
+                {
+                    "instruments": "all",
+                    "period": 14,
+                    "granularity": "H1",
+                    "place_orders": True,
+                    "order_mode": "best_signal",
+                    "max_pairs": 126,
+                }
+            )
+        )
+        self.assertEqual(payload["pairs_available"], 126)
+        self.assertEqual(payload["pairs_analyzed"], 126)
+        self.assertEqual(payload["order_mode"], "best_signal")
+        self.assertEqual(len(client.orders), 1)
+        instrument, units, dry_run = client.orders[0]
+        self.assertEqual(instrument, payload["selected_trade"]["instrument"])
+        self.assertIn(abs(units), {1})
+        self.assertFalse(dry_run)
 
     def test_default_long_horizon_max_steps(self):
         self.assertGreaterEqual(DEFAULT_LONG_HORIZON_MAX_STEPS, 100)
