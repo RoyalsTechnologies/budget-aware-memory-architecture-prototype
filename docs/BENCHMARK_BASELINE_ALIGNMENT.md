@@ -21,7 +21,7 @@ Prototype files:
 - `src/baham/models.py`: `Architecture.FIXED_RAG`
 - `src/baham/agent.py`: `Architecture.FIXED_RAG` retrieval path
 - `src/baham/memory.py`: `retrieve_fixed(..., max_tokens=...)`
-- `src/baham/web/app.py`: reports `fixed_rag` as **Budgeted Retrieval**
+- `src/baham/web/app.py`: reports this baseline externally as **Budgeted Retrieval** while retaining `fixed_rag` only as a legacy/internal key
 - `tests/test_research_rigor.py`: token-cap and API reproducibility guards
 
 Important boundary: this is a reproducible mechanism-level budget-aware baseline, not a full reproduction of AB-RAG's confidence-estimation loop. It answers the committee question: "Does BA-HAM beat a simple adaptive budgeted retriever?"

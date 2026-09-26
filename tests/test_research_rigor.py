@@ -198,10 +198,76 @@ class MemoryPolicyTest(unittest.TestCase):
             if item.metadata.get("kind") == "apc_plan_template"
         ]
         self.assertEqual(len(templates), 1)
+        self.assertIn("cache_key", templates[0].metadata)
         retrieved = agent.memory.retrieve_agentic_plan_cache(
             task.query_for_final(), get_budget(BudgetRegime.BALANCED)
         )
         self.assertTrue(retrieved)
+
+    def test_hiagent_explicit_retrieve_action_returns_requested_trajectory(self):
+        task = Task(
+            id="hiagent_explicit_retrieve_guard",
+            task_type="planning",
+            horizon="medium",
+            stress="clean",
+            description="Solve through retrieve-able subgoals.",
+            steps=[
+                TaskStep(
+                    "collect alpha evidence",
+                    ["alpha fact"],
+                    observable_text="alpha observation. Evidence observed: alpha fact.",
+                ),
+                TaskStep(
+                    "collect beta evidence",
+                    ["beta fact"],
+                    observable_text="beta observation. Evidence observed: beta fact.",
+                ),
+            ],
+            final_required=["alpha fact", "beta fact"],
+        )
+        agent = SimulatedAgent(
+            Architecture.HIAGENT,
+            BudgetRegime.BALANCED,
+            get_budget(BudgetRegime.BALANCED),
+        )
+        for idx, step in enumerate(task.steps, 1):
+            agent.write(task, idx, step.observation(), step.need)
+
+        retrieved = agent.retrieve("Action: retrieve(subgoal_id_1)")
+
+        self.assertTrue(retrieved)
+        self.assertTrue(all(item.metadata.get("subgoal_id") == 1 for item in retrieved))
+        self.assertIn("alpha fact", " ".join(item.content for item in retrieved))
+        self.assertNotIn("beta fact", " ".join(item.content for item in retrieved))
+
+    def test_apc_single_keyword_cache_key_replaces_existing_template(self):
+        task = Task(
+            id="apc_keyword_cache_guard",
+            task_type="workflow",
+            horizon="medium",
+            stress="clean",
+            description="Workflow template reuse for repeated agent tasks.",
+            steps=[TaskStep("plan repeated workflow", ["done"])],
+            final_required=["done"],
+        )
+        agent = SimulatedAgent(
+            Architecture.AGENTIC_PLAN_CACHING,
+            BudgetRegime.BALANCED,
+            get_budget(BudgetRegime.BALANCED),
+        )
+        step = task.steps[0]
+        agent.write(task, 1, step.observation(), step.need)
+        agent.write(task, 1, step.observation(), step.need)
+
+        templates = [
+            item
+            for item in agent.memory.plan_cache
+            if item.metadata.get("kind") == "apc_plan_template"
+        ]
+        self.assertEqual(len(templates), 1)
+        retrieved = agent.retrieve(task.query_for_final())
+        self.assertTrue(retrieved)
+        self.assertEqual(retrieved[0].metadata.get("kind"), "apc_adapted_plan")
 
     def test_real_agent_hiagent_uses_thought_as_subgoal(self):
         from unittest.mock import patch
@@ -439,11 +505,13 @@ class AgentRunEndpointTest(unittest.TestCase):
         req = AgentRunRequest(
             agent_type="coding",
             goal="g",
-            architecture="fixed_rag",
+            architecture="Budgeted Retrieval",
         )
 
         self.assertEqual(req.architecture, "fixed_rag")
-        self.assertEqual(REPRODUCIBLE_ARCHITECTURES["fixed_rag"], Architecture.FIXED_RAG)
+        self.assertEqual(
+            REPRODUCIBLE_ARCHITECTURES["Budgeted Retrieval"], Architecture.FIXED_RAG
+        )
         self.assertEqual(ARCHITECTURE_LABELS["fixed_rag"], "Budgeted Retrieval")
 
     def test_run_reports_long_horizon_telemetry(self):

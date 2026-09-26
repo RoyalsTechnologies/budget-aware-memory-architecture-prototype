@@ -9,7 +9,7 @@ The thesis topic remains broad. The implemented artifact is named **BA-HAM**: Bu
 - Five memory tiers: working, episodic, semantic, plan-cache, compressed archive.
 - Budget controller using quality/relevance/safety minus cost/latency/risk utility.
 - Optional learned BA-HAM RL controller trained from utility-teacher labels and logged agent trajectories.
-- Benchmark architectures: Budgeted Retrieval (`fixed_rag`), HiAgent-style hierarchical working memory, Agentic Plan Caching-style procedural memory, and BA-HAM.
+- Benchmark architectures: Budgeted Retrieval, HiAgent-style hierarchical working memory, Agentic Plan Caching-style procedural memory, and BA-HAM.
 - Three budget regimes: strict, balanced, generous.
 - Synthetic long-horizon tasks with clean/noisy/stale/poisoned stress conditions.
 - JSONL logs, CSV/JSON summaries, per-step token curves, and RL training manifests.
@@ -74,7 +74,7 @@ The prototype is designed to produce pilot Chapter Four/Five evidence:
 - robustness under noisy/stale/poisoned memory
 - cost-normalized success
 
-See `docs/BENCHMARK_BASELINE_ALIGNMENT.md` for how Budgeted Retrieval, HiAgent, and Agentic Plan Caching comparators are aligned with the research question and related mechanisms. See `docs/REFINED_EVALUATION_GUIDANCE.md` for the current correctness/evidence status, `docs/LONG_HORIZON_VALIDATION.md` for long-horizon validation notes, and `docs/METHODOLOGY_HARDENING.md` for the latest oracle-leakage and reproducibility hardening. For thesis-defense preparation, committee Q&A, and publication framing, see `docs/DEFENSE_README.md`. The results should be treated as controlled prototype evidence until retrieval/cost estimation and real-model evaluation are strengthened.
+See `docs/BENCHMARK_BASELINE_ALIGNMENT.md`, `docs/BASELINE_PAPER_ALIGNMENT_AUDIT.md`, and `docs/AUTHOR_CODE_REPRODUCTION_STATUS.md` for how Budgeted Retrieval, HiAgent, and Agentic Plan Caching comparators are aligned with the research question, related mechanisms, paper-level baseline claims, and author-code reproduction limits. See `docs/REFINED_EVALUATION_GUIDANCE.md` for the current correctness/evidence status, `docs/LONG_HORIZON_VALIDATION.md` for long-horizon validation notes, and `docs/METHODOLOGY_HARDENING.md` for the latest oracle-leakage and reproducibility hardening. For thesis-defense preparation, committee Q&A, and publication framing, see `docs/DEFENSE_README.md`. The results should be treated as controlled prototype evidence until retrieval/cost estimation and real-model evaluation are strengthened.
 
 
 ## Dashboard UI
@@ -130,9 +130,9 @@ PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 PYTHONPATH=src python3 -m baham.cli inspect outputs/coding_eval/summary.csv
 ```
 
-The thesis benchmark architecture set includes `fixed_rag`, `hiagent`,
-`agentic_plan_caching`, and `baham` by default. `fixed_rag` is reported as
-**Budgeted Retrieval**: an AB-RAG-style budgeted RAG baseline. It starts with a
+The thesis benchmark architecture set includes **Budgeted Retrieval**, HiAgent,
+Agentic Plan Caching, and BA-HAM by default. The legacy internal key `fixed_rag`
+is reported externally as **Budgeted Retrieval**: an AB-RAG-style budgeted RAG baseline. It starts with a
 small relevance-ranked pack, estimates whether that evidence is sufficient from
 query coverage and relevance, and retrieves more only while the active top-k and
 context-token budget allow. This reflects adaptive/budgeted retrieval work such

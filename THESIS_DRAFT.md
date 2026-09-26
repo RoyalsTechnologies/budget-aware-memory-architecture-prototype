@@ -375,7 +375,7 @@ The forex agent is a closed tool loop against MetaTrader 5 (demo). It can reques
 | Environment | MetaTrader 5 demo (live LLM tool loop) |
 | Task | `fx050_live_eurusd_trade` (account + EUR_USD RSI/candles + decision; no order) |
 | Cap | 50 steps |
-| Architectures | BA-HAM, Budgeted Retrieval (`fixed_rag`), HiAgent, APC |
+| Architectures | BA-HAM, Budgeted Retrieval, HiAgent, APC |
 | Shared interface | `MemoryController` seam (no orchestrator lock-in) |
 | Artifact | `outputs/step50_live/` and `outputs/playground_forex_step50_live__*` |
 
@@ -399,7 +399,7 @@ To keep the comparison examiner-defensible, the live forex protocol uses the fol
 
 ### 4.3 Benchmark Architectures (Forex Comparison)
 
-1. **Budgeted Retrieval (`fixed_rag`):** Adaptive budgeted retrieve under the same token cap (AB-RAG-style family). No hierarchical tiers, plan-cache, or learned controller. Tests whether a budget cap alone is enough.
+1. **Budgeted Retrieval:** Adaptive budgeted retrieve under the same token cap (AB-RAG-style family). No hierarchical tiers, plan-cache, or learned controller. Tests whether a budget cap alone is enough.
 2. **HiAgent:** Subgoal-centered hierarchical working memory; budget-blind structure baseline.
 3. **Agentic Plan Caching (APC):** Test-time procedural template memory.
 4. **BA-HAM (`baham`):** Five-tier store plus budget-aware controller (learned policy with utility fallback and hard constraints).

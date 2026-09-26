@@ -42,13 +42,30 @@ ARCHITECTURE_LABELS = {
 BENCHMARK_ARCHITECTURES = set(ARCHITECTURE_LABELS)
 
 REPRODUCIBLE_ARCHITECTURES = {
-    "fixed_rag": Architecture.FIXED_RAG,
+    "fixed_rag": Architecture.FIXED_RAG,  # legacy/internal key
+    "Budgeted Retrieval": Architecture.FIXED_RAG,
     "hiagent": Architecture.HIAGENT,
+    "HiAgent": Architecture.HIAGENT,
     "agentic_plan_caching": Architecture.AGENTIC_PLAN_CACHING,
+    "Agentic Plan Caching": Architecture.AGENTIC_PLAN_CACHING,
     "baham": Architecture.BAHAM,
+    "BA-HAM": Architecture.BAHAM,
     "baham_utility": Architecture.BAHAM_UTILITY,
+    "BA-HAM Utility Twin": Architecture.BAHAM_UTILITY,
 }
-AGENT_ARCHITECTURES = set(REPRODUCIBLE_ARCHITECTURES)
+CANONICAL_ARCHITECTURE_KEYS = {
+    "fixed_rag": "fixed_rag",
+    "Budgeted Retrieval": "fixed_rag",
+    "hiagent": "hiagent",
+    "HiAgent": "hiagent",
+    "agentic_plan_caching": "agentic_plan_caching",
+    "Agentic Plan Caching": "agentic_plan_caching",
+    "baham": "baham",
+    "BA-HAM": "baham",
+    "baham_utility": "baham_utility",
+    "BA-HAM Utility Twin": "baham_utility",
+}
+AGENT_ARCHITECTURES = set(CANONICAL_ARCHITECTURE_KEYS)
 AGENT_BUDGET_REGIMES = {r.value for r in BudgetRegime}
 AGENT_ORCHESTRATORS = {"langgraph", "legacy"}
 
@@ -351,7 +368,9 @@ def _backfill_step_tokens_from_agent_runs(
             continue
         catalog.append(
             {
-                "architecture": str(payload.get("architecture") or ""),
+                "architecture": str(
+                    payload.get("architecture_key") or payload.get("architecture") or ""
+                ),
                 "token_cost": int(payload.get("token_cost") or 0),
                 "steps": int(payload.get("steps") or len(logs)),
                 "step_token_costs": costs,
@@ -474,14 +493,19 @@ def _mean_delayed_recall(group: list[dict[str, Any]]) -> float | None:
     return _mean(values) if values else None
 
 
+def _canonical_architecture_key(value: str) -> str:
+    return CANONICAL_ARCHITECTURE_KEYS.get(value, value)
+
+
 def _benchmark_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     benchmark_rows = []
     for row in rows:
         architecture = str(row.get("architecture", ""))
         if architecture not in BENCHMARK_ARCHITECTURES:
             continue
+        key = _canonical_architecture_key(architecture)
         labeled = dict(row)
-        labeled["architecture_key"] = architecture
+        labeled["architecture_key"] = key
         labeled["architecture"] = ARCHITECTURE_LABELS[architecture]
         benchmark_rows.append(labeled)
     return benchmark_rows
@@ -593,7 +617,7 @@ def results(run: str) -> dict[str, Any]:
 
 @app.post("/api/coding-eval")
 def run_coding_eval(
-    architectures: str = Query("fixed_rag,hiagent,agentic_plan_caching,baham"),
+    architectures: str = Query("Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"),
     limit: int = Query(1, ge=1, le=10),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
@@ -602,7 +626,7 @@ def run_coding_eval(
         raise HTTPException(
             status_code=400, detail=f"Invalid architectures: {', '.join(invalid)}"
         )
-    ordered = list(dict.fromkeys(requested))
+    ordered = list(dict.fromkeys(_canonical_architecture_key(a) for a in requested))
     run_name = f"coding_eval_{'_vs_'.join(ordered)}"
     out_dir = OUTPUTS_DIR / run_name
     rows = run_coding_evaluation(
@@ -658,7 +682,7 @@ def forex_tasks() -> list[dict[str, Any]]:
 
 @app.post("/api/forex-eval")
 def run_forex_eval(
-    architectures: str = Query("fixed_rag,hiagent,agentic_plan_caching,baham"),
+    architectures: str = Query("Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"),
     limit: int = Query(1, ge=1, le=10),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
@@ -667,7 +691,7 @@ def run_forex_eval(
         raise HTTPException(
             status_code=400, detail=f"Invalid architectures: {', '.join(invalid)}"
         )
-    ordered = list(dict.fromkeys(requested))
+    ordered = list(dict.fromkeys(_canonical_architecture_key(a) for a in requested))
     run_name = f"forex_eval_{'_vs_'.join(ordered)}"
     out_dir = OUTPUTS_DIR / run_name
     rows = run_forex_evaluation(
@@ -707,7 +731,7 @@ class AgentRunRequest(BaseModel):
     goal: str = Field(..., description="The goal/task for the agent")
     architecture: str = Field(
         "baham",
-        description="fixed_rag, baham, baham_utility, hiagent, or agentic_plan_caching",
+        description="Budgeted Retrieval, BA-HAM, BA-HAM Utility Twin, HiAgent, or Agentic Plan Caching",
     )
     budget_regime: str = Field("balanced", description="strict, balanced, or generous")
     model: str | None = Field(None, description="LLM model name")
@@ -770,10 +794,10 @@ class AgentRunRequest(BaseModel):
     def validate_architecture(cls, value: str) -> str:
         if value not in AGENT_ARCHITECTURES:
             raise ValueError(
-                "architecture must be fixed_rag, baham, baham_utility, "
-                "hiagent, or agentic_plan_caching"
+                "architecture must be Budgeted Retrieval, BA-HAM, "
+                "BA-HAM Utility Twin, HiAgent, or Agentic Plan Caching"
             )
-        return value
+        return _canonical_architecture_key(value)
 
     @field_validator("budget_regime")
     @classmethod
@@ -849,7 +873,8 @@ def _serialize_agent_result(
         "agent_type": agent_type,
         "run_id": result.run_id,
         "goal": result.goal,
-        "architecture": result.architecture,
+        "architecture_key": result.architecture,
+        "architecture": ARCHITECTURE_LABELS.get(result.architecture, result.architecture),
         "budget_regime": result.budget_regime,
         "success": result.success,
         "final_answer": result.final_answer,

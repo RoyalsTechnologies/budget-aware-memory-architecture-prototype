@@ -763,8 +763,33 @@ class MemoryStore:
 
         Working memory is organized as subgoal chunks. Completed subgoals are
         replaced by summarized observations (§3.3). Detailed action-observation
-        pairs are recalled only through trajectory retrieval (§3.4).
+        pairs are recalled only through trajectory retrieval (§3.4).  The author
+        implementation exposes that expansion explicitly as ``retrieve(id, ...)``;
+        this comparator honors the same action syntax and also allows automatic
+        expansion when a summarized chunk is selected by the benchmark retriever.
         """
+        explicit_ids = {
+            int(match)
+            for match in re.findall(r"retrieve\([^)]*?(\d+)[^)]*?\)", query.lower())
+        }
+        if explicit_ids:
+            selected: list[MemoryItem] = []
+            tokens_used = 0
+            for item in sorted(self.owned_tier(Tier.EPISODIC), key=lambda i: i.step):
+                if item.metadata.get("kind") != "hiagent_action_observation_pair":
+                    continue
+                if item.metadata.get("subgoal_id") not in explicit_ids:
+                    continue
+                if item.trust < 0.35 or item.poisoned:
+                    continue
+                if len(selected) >= budget.max_retrievals_per_step:
+                    break
+                if tokens_used + item.token_cost > budget.max_context_tokens:
+                    continue
+                selected.append(item)
+                tokens_used += item.token_cost
+            return selected
+
         scorer = hybrid_relevance
         query_terms = terms(query)
         chunks = [
@@ -888,25 +913,34 @@ class MemoryStore:
         task-specific plans. This is a deterministic local substitute for the
         paper's lightweight extraction/adaptation models.
         """
-        query_keywords = set(extract_keywords(query, limit=12))
+        query_keywords = extract_keywords(query, limit=12)
+        primary_key = (query_keywords[0] if query_keywords else "").strip().lower()
         scored: list[tuple[float, MemoryItem]] = []
         for item in self.owned_tier(Tier.PLAN_CACHE):
             if item.metadata.get("kind") != "apc_plan_template":
                 continue
+            cache_key = str(item.metadata.get("cache_key") or "").strip().lower()
             kws = set(item.metadata.get("keywords", []))
-            keyword_match = len(query_keywords & kws) / max(
-                1, len(query_keywords | kws)
-            )
-            template_score = hybrid_relevance(query, item.content)
-            reuse_conditions = " ".join(item.metadata.get("reuse_conditions", []))
-            condition_score = (
-                hybrid_relevance(query, reuse_conditions) if reuse_conditions else 0.0
-            )
-            score = (
-                (0.50 * keyword_match)
-                + (0.35 * template_score)
-                + (0.15 * condition_score)
-            )
+            # Exact APC path: single-keyword cache lookup.  This mirrors the
+            # author PlanCache before falling back to a deterministic fuzzy
+            # proxy so old experiment artifacts remain readable.
+            if cache_key and cache_key == primary_key:
+                score = 1.0
+            else:
+                query_keyword_set = set(query_keywords)
+                keyword_match = len(query_keyword_set & kws) / max(
+                    1, len(query_keyword_set | kws)
+                )
+                template_score = hybrid_relevance(query, item.content)
+                reuse_conditions = " ".join(item.metadata.get("reuse_conditions", []))
+                condition_score = (
+                    hybrid_relevance(query, reuse_conditions) if reuse_conditions else 0.0
+                )
+                score = (
+                    (0.50 * keyword_match)
+                    + (0.35 * template_score)
+                    + (0.15 * condition_score)
+                )
             if score > 0:
                 scored.append((score, item))
         scored.sort(key=lambda x: (x[0], x[1].step), reverse=True)

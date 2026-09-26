@@ -444,6 +444,18 @@ class SimulatedAgent:
         template, keywords, template_steps, reuse_conditions = (
             build_apc_template_from_trace(self._apc_trace, task)
         )
+        # APC author code keys the cache by one normalized intent phrase and
+        # applies LRU eviction.  Preserve that behavior inside the benchmark
+        # store instead of letting APC become a semantic-memory baseline.
+        cache_key = (keywords[0] if keywords else task.task_type).strip().lower()
+        self.memory.plan_cache = [
+            item
+            for item in self.memory.plan_cache
+            if not (
+                item.metadata.get("kind") == APC_TEMPLATE_KIND
+                and item.metadata.get("cache_key") == cache_key
+            )
+        ]
         self.memory.add(
             Tier.PLAN_CACHE,
             template,
@@ -452,12 +464,24 @@ class SimulatedAgent:
             salience=0.8,
             metadata={
                 "kind": APC_TEMPLATE_KIND,
+                "cache_key": cache_key,
                 "keywords": keywords,
                 "template_steps": template_steps,
                 "reuse_conditions": reuse_conditions,
                 "extracted_from": "completed_test_time_execution_log",
             },
         )
+        max_cache_size = 128
+        apc_items = [
+            item
+            for item in self.memory.plan_cache
+            if item.metadata.get("kind") == APC_TEMPLATE_KIND
+        ]
+        if len(apc_items) > max_cache_size:
+            evict_ids = {item.id for item in apc_items[: len(apc_items) - max_cache_size]}
+            self.memory.plan_cache = [
+                item for item in self.memory.plan_cache if item.id not in evict_ids
+            ]
 
     def _write_magma_memory(self, task: Task, step_idx: int, observation: str) -> None:
         self.memory.working = []

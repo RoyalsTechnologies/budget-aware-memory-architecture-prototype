@@ -316,7 +316,7 @@ function AgentPlayground({ onRecorded }) {
                 <Select
                   options={[
                     { value: 'baham', label: 'BA-HAM (learned controller)' },
-                    { value: 'fixed_rag', label: 'Budgeted Retrieval (top-k under budget)' },
+                    { value: 'Budgeted Retrieval', label: 'Budgeted Retrieval (top-k under budget)' },
                     { value: 'hiagent', label: 'HiAgent (Subgoal-Centered Working)' },
                     { value: 'agentic_plan_caching', label: 'Agentic Plan Caching (APC)' },
                   ]}
@@ -718,6 +718,7 @@ const DEMO_ARCHITECTURES = [
 
 const ARCHITECTURE_KEY_TO_LABEL = {
   baham: 'BA-HAM',
+  'Budgeted Retrieval': 'Budgeted Retrieval',
   fixed_rag: 'Budgeted Retrieval',
   hiagent: 'HiAgent',
   agentic_plan_caching: 'Agentic Plan Caching',
