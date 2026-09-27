@@ -440,12 +440,126 @@ class RealMemoryAgent:
                 seen.append(tool)
         return seen
 
+    def _normalize_instrument(self, value: str) -> str:
+        """Fold EURUSD / EUR-USD / USDCAD into EUR_USD / USD_CAD."""
+        compact = re.sub(r"[^A-Za-z]", "", str(value or "")).upper()
+        if len(compact) == 6 and compact.isalpha():
+            return f"{compact[:3]}_{compact[3:]}"
+        return str(value or "").upper()
+
+    def _is_per_pair_sweep(self) -> bool:
+        goal = self.goal.lower()
+        return len(self._baham_goal_pairs()) >= 2 and (
+            "per-pair" in goal
+            or "per pair" in goal
+            or "one pair at a time" in goal
+            or "pairs sequentially" in goal
+            or "one get_rsi call per pair" in goal
+        )
+
+    def _pairs_covered(self, logs: list[AgentStepLog], action: str) -> set[str]:
+        covered: set[str] = set()
+        for log in logs:
+            if log.action != action:
+                continue
+            instrument = self._normalize_instrument((log.args or {}).get("instrument", ""))
+            if instrument:
+                covered.add(instrument)
+        return covered
+
+    def _pair_analysis_actions(self) -> list[str]:
+        """Tools that constitute one pair's analysis, in call order."""
+        goal = self.goal.lower()
+        actions: list[str] = []
+        if "get_rsi" in goal:
+            actions.append("get_rsi")
+        if "get_candles" in goal:
+            actions.append("get_candles")
+        return actions
+
+    def _next_missing_pair_call(
+        self, logs: list[AgentStepLog]
+    ) -> tuple[str, str] | None:
+        """Finish the current pair before starting the next one.
+
+        Order is pair-major: for EUR_USD, every analysis tool, then GBP_USD,
+        and so on. Close-out reads (open trades, open positions) come after
+        the last pair.
+        """
+        if not self._is_per_pair_sweep():
+            return None
+        goal = self.goal.lower()
+        for pair in self._baham_goal_pairs():
+            for action in self._pair_analysis_actions():
+                if pair not in self._pairs_covered(logs, action):
+                    return action, pair
+        for action in ("open_trades", "open_positions"):
+            if action in goal and not any(log.action == action for log in logs):
+                return action, ""
+        return None
+
+    def _steer_repeated_pair_call(
+        self,
+        action: str,
+        args: dict[str, Any],
+        logs: list[AgentStepLog],
+    ) -> tuple[str, dict[str, Any], str]:
+        """Keep multi-pair analysis on the current pair.
+
+        The next call is the unfinished tool on the earliest unfinished pair.
+        A repeat of an earlier pair, or a jump to a later pair, is rewritten
+        to that call so pairs are analyzed one at a time.
+        """
+        if action not in {"get_rsi", "get_candles", "get_prices"}:
+            return action, args, ""
+        nxt = self._next_missing_pair_call(logs)
+        if nxt is None:
+            return action, args, ""
+        next_action, next_pair = nxt
+        instrument = self._normalize_instrument(args.get("instrument", ""))
+        if next_pair and action == next_action and instrument == next_pair:
+            return action, args, ""
+        steered = dict(args)
+        if next_pair:
+            steered["instrument"] = next_pair
+            steered.setdefault("granularity", "H1")
+            if next_action == "get_rsi":
+                steered.setdefault("period", 14)
+            if next_action == "get_candles":
+                steered.setdefault("count", 20)
+            shown = instrument or "the requested pair"
+            note = (
+                f"Analyze pairs one at a time. "
+                f"Running {next_action} for {next_pair} instead of {action} for {shown}."
+            )
+        else:
+            steered = {}
+            note = (
+                f"Pair analysis is complete. Running {next_action} instead of {action}."
+            )
+        return next_action, steered, note
+
+    def _pair_progress_line(self, logs: list[AgentStepLog]) -> str:
+        nxt = self._next_missing_pair_call(logs)
+        if nxt is None:
+            return ""
+        action, pair = nxt
+        if pair:
+            return (
+                f"Analyze pairs sequentially. Next required call: {action} "
+                f"instrument={pair}. Finish this pair before starting the next."
+            )
+        return f"Next required call: {action}."
+
     def _baham_goal_pairs(self) -> list[str]:
         """Currency pairs named in the goal; used to allow a real per-pair sweep."""
+        currencies = {
+            "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "XAU", "XAG",
+        }
         found: list[str] = []
         for match in re.findall(r"\b([A-Za-z]{3})[_/\-]?([A-Za-z]{3})\b", self.goal):
             left, right = match[0].upper(), match[1].upper()
-            if left == right or not left.isalpha() or not right.isalpha():
+            if left not in currencies or right not in currencies or left == right:
                 continue
             pair = f"{left}_{right}"
             if pair not in found:
@@ -738,6 +852,9 @@ class RealMemoryAgent:
             progress = self._baham_tool_progress()
             if progress:
                 nudge += "\n" + progress
+        pair_line = self._pair_progress_line(list(getattr(self, "_current_logs", []) or []))
+        if pair_line:
+            nudge += "\n" + pair_line
         if mem_text:
             return (
                 f"Step {step}/{self.max_steps}\n"
@@ -1000,6 +1117,7 @@ class RealMemoryAgent:
                 self._store_observation(step, f"FINISH: {final_answer}", plan="finish")
                 break
 
+            action, args, steer_note = self._steer_repeated_pair_call(action, args, logs)
             spec = self.tools.get(action)
             if spec is None:
                 observation = (
@@ -1010,6 +1128,8 @@ class RealMemoryAgent:
                     observation = spec.fn(args)
                 except Exception as e:
                     observation = f"Tool error ({action}): {e}"
+            if steer_note:
+                observation = f"{steer_note}\n{observation}"
 
             logs.append(
                 AgentStepLog(

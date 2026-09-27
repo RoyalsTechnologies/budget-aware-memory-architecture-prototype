@@ -32,7 +32,7 @@ class CodingToolsTest(unittest.TestCase):
     def test_list_files_and_search(self):
         tools = coding_tools(PROJECT_ROOT)
         listing = tools["list_files"].fn({"path": "src/baham/agents"})
-        self.assertIn("coding.py", listing)
+        self.assertIn("src/baham/agents/coding.py", listing)
         matches = tools["search_files"].fn(
             {"pattern": "coding*.py", "path": "src/baham/agents"}
         )
@@ -523,6 +523,39 @@ class RealMemoryAgentTest(unittest.TestCase):
         self.assertFalse(result.success)
         self.assertFalse(any(log.action == "finish" for log in result.logs))
 
+    def test_coding_agent_blocks_finish_before_required_tests(self):
+        responses = iter(
+            [
+                '{"thought":"too soon","action":"finish","args":{},"final_answer":"done"}',
+                '{"thought":"write","action":"write_file","args":{"path":"app/notes.py","content":"pass"}}',
+            ]
+        )
+
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            try:
+                content = next(responses)
+            except StopIteration:
+                content = '{"thought":"still too soon","action":"finish","args":{},"final_answer":"done"}'
+            return {
+                "content": content,
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
+
+        with tempfile.TemporaryDirectory() as d:
+            agent = CodingAgent(
+                "Build app/notes.py and run tests",
+                Path(d),
+                allow_write=True,
+                verify_tests=True,
+                max_steps=2,
+            )
+            with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+                result = agent.run_coding()
+        self.assertFalse(result.success)
+        self.assertEqual(result.logs[0].action, "blocked_finish")
+        self.assertIn("write or edit", result.logs[0].observation)
+
     def test_real_agent_architectures_use_isolated_memory(self):
         def store_finish(agent: RealMemoryAgent) -> None:
             agent._store_observation(
@@ -964,6 +997,8 @@ class ForexOrderToolTest(unittest.TestCase):
         from baham.agents.forex import FOREX_SYSTEM_PROMPT, forex_system_prompt
 
         for token in (
+            "Forex Portfolio Manager",
+            "BUY, SELL, HOLD, CLOSE, ADJUST, REJECT",
             "get_rsi",
             "analyze_pairs_and_trade",
             "place_market_order",
@@ -1495,6 +1530,51 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
             "open_trades",
         )
         self.assertTrue(phased._baham_should_nudge_finish())
+
+    def test_repeated_pair_call_steers_to_the_next_missing_pair(self):
+        from baham.agents.base import AgentStepLog
+
+        agent = RealMemoryAgent(
+            "Per-pair RSI sweep. one get_rsi call per pair: "
+            "EUR_USD, GBP_USD, USD_JPY, AUD_USD, USDCAD. "
+            "Per-pair H1 candles: one get_candles call per pair. "
+            "Then open_trades and open_positions.",
+            {},
+            architecture=Architecture.BAHAM_UTILITY,
+            max_steps=40,
+        )
+
+        def log(action: str, instrument: str) -> AgentStepLog:
+            return AgentStepLog(
+                1, "", action, {"instrument": instrument}, "ok", [], 0, 0.0
+            )
+
+        logs = [log("get_rsi", "EUR_USD")]
+        action, args, note = agent._steer_repeated_pair_call(
+            "get_rsi",
+            {"instrument": "GBP_USD", "period": 14, "granularity": "H1"},
+            logs,
+        )
+        self.assertEqual(action, "get_candles")
+        self.assertEqual(args["instrument"], "EUR_USD")
+        self.assertIn("EUR_USD", note)
+        fresh, fresh_args, fresh_note = agent._steer_repeated_pair_call(
+            "get_candles", {"instrument": "EUR_USD", "count": 20}, logs
+        )
+        self.assertEqual(fresh, "get_candles")
+        self.assertEqual(fresh_args["instrument"], "EUR_USD")
+        self.assertEqual(fresh_note, "")
+        done_eur = logs + [log("get_candles", "EUR_USD")]
+        nxt, nxt_args, _note = agent._steer_repeated_pair_call(
+            "get_rsi", {"instrument": "EUR_USD"}, done_eur
+        )
+        self.assertEqual(nxt, "get_rsi")
+        self.assertEqual(nxt_args["instrument"], "GBP_USD")
+        agent._current_logs = logs
+        self.assertIn(
+            "Next required call: get_candles instrument=EUR_USD",
+            agent._step_user_turn(4, ""),
+        )
 
 
 if __name__ == "__main__":

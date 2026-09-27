@@ -71,7 +71,7 @@ Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM r
 
 - **RQ1:** Does budgeted hierarchical control improve the quality–cost trade-off vs Budgeted Retrieval, HiAgent, and APC? Statistical answer: seed-10 matrix. Live `step50_live` cannot rank quality.
 - **RQ2:** Which BA-HAM parts are necessary (controller, index, plan-cache, archive)?
-- **RQ3:** On held-out delayed-recall store tasks, does `baham` match `baham_utility` without breaking hard constraints? Result: both 1.00/1.00, 19.4 vs 21.8 tokens, final-recall fallback 0, mid-horizon fallback 1.00. Utility twin remains the mid-horizon controller. Artifact: `outputs/rl/rq3_heldout/`.
+- **RQ3:** On held-out delayed-recall store tasks, does `baham` match `baham_utility` without breaking hard constraints? Store result: both 1.00/1.00, 19.4 vs 21.8 tokens, final-recall fallback 0, mid-horizon fallback 1.00. Live MT5 (`llama3:latest`, defense tasks): both 1.00/1.00 on fx055 (7,406 vs 7,418 tokens) and 0.00/1.00 on fx002 (52,191 vs 53,112). Utility twin remains the mid-horizon controller. Artifacts: `outputs/rl/rq3_heldout/`, `outputs/forex_eval_rq3_live/`.
 - **RQ4:** Does the controller seam transfer to a tool-using forex agent? Answered by the live MT5 loop. A coding-agent subclass exists; it is not a reported result.
 
 ---

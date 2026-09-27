@@ -750,7 +750,7 @@ class AgentRunEndpointTest(unittest.TestCase):
                 # Forex is a first-class experiment, saved to its own group.
                 self.assertTrue(extra["recorded"])
                 self.assertEqual(extra["agent_type"], "forex")
-                self.assertEqual(extra["agent_label"], "Forex Agent")
+                self.assertEqual(extra["agent_label"], "Forex Portfolio Manager")
                 self.assertEqual(
                     extra["experiment_base"], "playground_forex_experiment"
                 )
@@ -759,7 +759,7 @@ class AgentRunEndpointTest(unittest.TestCase):
                 self.assertTrue((run_dir / "summary.csv").is_file())
                 manifest = json.loads((run_dir / "manifest.json").read_text())
                 self.assertEqual(manifest["agent_type"], "forex")
-                self.assertEqual(manifest["agent_label"], "Forex Agent")
+                self.assertEqual(manifest["agent_label"], "Forex Portfolio Manager")
                 self.assertEqual(manifest["architecture_label"], "BA-HAM")
 
                 groups = client.get("/api/experiment-groups").json()

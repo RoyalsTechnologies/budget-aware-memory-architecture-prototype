@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from .agents.forex import (
@@ -42,16 +42,7 @@ def _write_outputs(out_dir: Path, rows: list[CodingEvalRow]) -> None:
 def _task_with_step_cap(task: ForexTask, max_steps: int | None) -> ForexTask:
     if max_steps is None or max_steps <= 0:
         return task
-    return ForexTask(
-        task_id=task.task_id,
-        goal=task.goal,
-        success_checks=task.success_checks,
-        early_checks=task.early_checks,
-        max_steps=max_steps,
-        allow_orders=task.allow_orders,
-        max_units=task.max_units,
-        long_horizon=task.long_horizon,
-    )
+    return replace(task, max_steps=max_steps)
 
 
 def run_forex_evaluation(
@@ -91,6 +82,8 @@ def run_forex_evaluation(
             ),
             extra={
                 "tasks_file": str(tasks_path),
+                "environment_agent": "Forex Portfolio Manager",
+                "architecture_role": "memory_controller_backend",
                 "architectures": [a.value for a in archs],
                 "budget_regimes": [r.value for r in regimes],
                 "max_steps_override": max_steps,

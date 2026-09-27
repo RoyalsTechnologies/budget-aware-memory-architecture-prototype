@@ -133,6 +133,10 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         args = action_obj.get("args") or {}
         if not isinstance(args, dict):
             args = {}
+        action, args, steer_note = agent._steer_repeated_pair_call(
+            action, args, list(state["logs"])
+        )
+        agent._pair_steer_note = steer_note
 
         if action == "finish":
             blocker = agent._required_tool_blocker(list(state["logs"]))
@@ -211,8 +215,21 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
     def tool_node(state: AgentGraphState) -> dict[str, Any]:
         action = state["pending_action"]
         args = state["pending_args"]
+        signature = json.dumps({"action": action, "args": args}, sort_keys=True)
+        prior_repeats = sum(
+            1
+            for log in state["logs"]
+            if json.dumps({"action": log.action, "args": log.args}, sort_keys=True)
+            == signature
+        )
         spec = agent.tools.get(action)
-        if spec is None:
+        if prior_repeats >= 2 and action not in {"run_command"}:
+            observation = (
+                f"Rejected repeated action {action} with the same args after "
+                f"{prior_repeats} prior attempts. Use a different tool/path, "
+                "advance to another required file, run verification commands, or finish if complete."
+            )
+        elif spec is None:
             observation = (
                 f"Unknown tool '{action}'. Available: {', '.join(agent.tools)}"
             )
@@ -221,6 +238,10 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
                 observation = spec.fn(args)
             except Exception as e:
                 observation = f"Tool error ({action}): {e}"
+        note = getattr(agent, "_pair_steer_note", "")
+        agent._pair_steer_note = ""
+        if note:
+            observation = f"{note}\n{observation}"
 
         logs = list(state["logs"]) + [
             AgentStepLog(

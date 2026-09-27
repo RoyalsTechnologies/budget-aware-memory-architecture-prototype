@@ -76,6 +76,27 @@ def _explicitly_finished(result: AgentRunResult) -> bool:
 class CodingAgent(RealMemoryAgent):
     """Repository coding agent with exploration, edit, test, and scored completion."""
 
+    def _required_tool_blocker(self, logs) -> str | None:
+        base_blocker = super()._required_tool_blocker(logs)
+        if base_blocker:
+            return base_blocker
+        # Avoid unbounded blocked_finish recursion if a small/local model ignores
+        # the corrective message. After two nudges, allow finish; run_coding()
+        # will still mark the run failed when tests/checks were not satisfied.
+        if sum(1 for log in logs if log.action == "blocked_finish") >= 2:
+            return None
+        if self.allow_write and not any(log.action in {"write_file", "edit_file"} for log in logs):
+            return (
+                "Coding task is not complete: write or edit the required application "
+                "and test files before finishing."
+            )
+        if self.verify_tests and not any(log.action in {"run_command", "run_tests"} for log in logs):
+            return (
+                "Coding task is not complete: run the relevant test command before "
+                "finishing, and include the test result in final_answer."
+            )
+        return None
+
     def __init__(
         self,
         goal: str,

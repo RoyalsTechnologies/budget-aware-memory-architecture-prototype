@@ -29,6 +29,14 @@ class ForexTasksTest(unittest.TestCase):
             "task_id": "fx_test",
             "goal": "Phase A then finish",
             "success_checks": ["RSI"],
+            "task_type": "RISK_VALIDATION",
+            "expected_action": "REJECT",
+            "relevant_memory_ids": ["M001"],
+            "memory_created_at": 4,
+            "memory_required_at": 50,
+            "delay": 46,
+            "is_memory_probe": True,
+            "difficulty": "delayed_recall",
             "max_steps": 120,
             "long_horizon": True,
         }
@@ -42,6 +50,11 @@ class ForexTasksTest(unittest.TestCase):
         self.assertEqual(task.task_id, "fx_test")
         self.assertEqual(task.max_steps, 120)
         self.assertEqual(task.early_checks, [])
+        self.assertEqual(task.task_type, "RISK_VALIDATION")
+        self.assertEqual(task.expected_action, "REJECT")
+        self.assertEqual(task.relevant_memory_ids, ["M001"])
+        self.assertEqual(task.delay, 46)
+        self.assertTrue(task.is_memory_probe)
 
     def test_score_forex_answer_normalizes_currency(self):
         score, passed, total = _score_forex_answer(

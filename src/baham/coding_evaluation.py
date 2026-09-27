@@ -105,7 +105,10 @@ def result_to_eval_row(
     horizon_utilization = round(result.steps / max_steps, 4) if max_steps else 0.0
     measured = delayed_recall_success is not None
     dr = round(delayed_recall_success, 4) if measured else 0.0
-    robustness = round(success_value * dr, 4) if measured else round(success_value, 4)
+    # Per-row robustness is stored as success under the row's condition. True
+    # robustness retention RR_p = S_p / S_0 is computed during aggregation when
+    # clean and perturbed/stress rows are available.
+    robustness = round(success_value, 4)
     step_costs = step_token_costs_from_logs(result.logs)
     return CodingEvalRow(
         task_id=task_id,
@@ -388,7 +391,9 @@ def run_coding_evaluation(
                         useful_memory_ratio=round(memory_reuse, 4),
                         redundant_context_ratio=round(1 - memory_reuse, 4),
                         plan_consistency=1.0,
-                        robustness=round(success_value * delayed_recall, 4),
+                        # Store condition success here; aggregate_by_architecture
+                        # converts clean/stress groups into retention RR_p = S_p/S_0.
+                        robustness=round(success_value, 4),
                         cost_normalized_success=round(
                             success_value / max(1, result.token_cost), 8
                         ),
@@ -448,7 +453,21 @@ def aggregate_by_architecture(rows: list[CodingEvalRow]) -> dict[str, dict[str, 
         success = [float(r.success) for r in group]
         delayed = [float(r.delayed_recall_success) for r in group]
         cns = [float(r.cost_normalized_success) for r in group]
-        robustness = [float(r.robustness) for r in group]
+        clean_success = _mean([float(r.success) for r in group if r.stress == "clean"])
+        stress_names = sorted({r.stress for r in group if r.stress != "clean"})
+        robustness_retention = []
+        success_drop = []
+        if clean_success > 0:
+            for stress_name in stress_names:
+                stress_success = _mean(
+                    [float(r.success) for r in group if r.stress == stress_name]
+                )
+                robustness_retention.append(stress_success / clean_success)
+                success_drop.append(clean_success - stress_success)
+        # Backward-compatible dashboard field. When no perturbation rows exist,
+        # robustness is not separately identified, so expose clean ASR instead
+        # of the old success*delayed-recall product.
+        robustness = robustness_retention or success
         per_step = [
             float(
                 r.mean_tokens_per_step
@@ -498,5 +517,12 @@ def aggregate_by_architecture(rows: list[CodingEvalRow]) -> dict[str, dict[str, 
             "ci95_cost_normalized_success": round(_ci95(cns), 8),
             "mean_robustness": round(_mean(robustness), 4),
             "ci95_robustness": round(_ci95(robustness), 4),
+            "mean_robustness_retention": round(_mean(robustness_retention), 4)
+            if robustness_retention
+            else None,
+            "ci95_robustness_retention": round(_ci95(robustness_retention), 4)
+            if robustness_retention
+            else None,
+            "mean_success_drop": round(_mean(success_drop), 4) if success_drop else None,
         }
     return agg

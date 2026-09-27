@@ -112,7 +112,7 @@ _DEFAULT_EXPERIMENT_SLUG = "experiment"
 
 AGENT_LABELS = {
     "coding": "App Build Agent",
-    "forex": "Forex Agent",
+    "forex": "Forex Portfolio Manager",
 }
 
 

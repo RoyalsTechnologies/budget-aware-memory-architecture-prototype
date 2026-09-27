@@ -97,7 +97,15 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
         if not path.is_dir():
             return f"Not a directory: {rel}"
         entries = sorted(path.iterdir())[:300]
-        return "\n".join(("d" if e.is_dir() else "f") + " " + e.name for e in entries)
+        rows = []
+        for e in entries:
+            kind = "d" if e.is_dir() else "f"
+            try:
+                display = str(e.relative_to(ws))
+            except ValueError:
+                display = e.name
+            rows.append(f"{kind} {display}")
+        return "\n".join(rows)
 
     def search_files(args: dict[str, Any]) -> str:
         pattern = str(args.get("pattern", "*"))

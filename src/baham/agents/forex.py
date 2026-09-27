@@ -21,6 +21,14 @@ class ForexTask:
     goal: str
     success_checks: list[str]
     early_checks: list[str] | None = None
+    task_type: str = "FOREX_PORTFOLIO_MANAGER"
+    expected_action: str | None = None
+    relevant_memory_ids: list[str] = field(default_factory=list)
+    memory_created_at: int | None = None
+    memory_required_at: int | None = None
+    delay: int | None = None
+    is_memory_probe: bool = False
+    difficulty: str = "standard"
     max_steps: int = DEFAULT_LONG_HORIZON_MAX_STEPS
     allow_orders: bool = False
     max_units: int = 1000
@@ -75,8 +83,15 @@ def forex_system_prompt(
     whenever the dashboard ``max_units`` was smaller (often 1 for safe demos).
     """
     mode = "LIVE orders enabled" if allow_orders else "DRY-RUN (orders simulated)"
-    shared = f"""You are an autonomous forex trading agent using MetaTrader 5 \
-with hierarchical memory retrieval.
+    shared = f"""You are a Forex Portfolio Manager agent using hierarchical \
+memory retrieval. Your objective is to manage or audit a simulated multi-currency \
+portfolio over long interaction horizons while preserving rules, preferences, \
+policy updates, hedge relationships, and earlier observations under a limited \
+context/token budget.
+
+When connected to MetaTrader 5 tools, treat them as the market-data and portfolio \
+interface for the same portfolio-management role. The research objective is \
+memory-efficient decision support, not trading profit.
 
 Respond with ONLY valid JSON:
 {{
@@ -91,16 +106,24 @@ Tools: account_summary, get_prices, get_candles, get_rsi,
 analyze_pairs_and_trade, open_trades, open_positions, place_market_order,
 close_trade, list_instruments.
 
+Portfolio-manager action vocabulary: BUY, SELL, HOLD, CLOSE, ADJUST, REJECT.
+Use tool calls to gather evidence or execute allowed actions, and use the final
+answer to state the portfolio decision and the evidence remembered.
+
 Order size limit: |units| <= {max_units} (hard cap). Prefer exactly \
 +{max_units} (buy) or -{max_units} (sell). Mode: {mode}.
 
 Rules:
 - Follow the user goal's phases in order when it defines a multi-phase workflow.
+- For risk, exposure, stop-loss, hedge, policy-update, and preference tasks,
+  apply the most recent valid rule and explicitly reject stale or superseded
+  instructions.
 - Call action="finish" only when every required phase and deliverable is complete.
 - On finish, restate every early fact the goal requires: numeric balance,
   currency, open trade count, every pair name (EUR_USD / USD_CAD), every RSI
-  value, H1/H4 timeframes used, and open-risk summary. Do not finish with only
-  a thought or the last tool dump.
+  value, H1/H4 timeframes used, active exposure/risk rule, relevant hedge or
+  policy-update memory, and open-risk summary. Do not finish with only a thought
+  or the last tool dump.
 - Gather evidence with read-only tools before placing an order.
 - Never invent tool results. Keep thoughts brief.
 """
@@ -110,8 +133,10 @@ Rules:
             + """
 Long-horizon workflow mode:
 - The step budget is a safety ceiling, not a target. Finish when the goal is done.
-- When the goal lists per-pair steps, call get_rsi / get_candles one pair at a
-  time as specified. Do NOT use analyze_pairs_and_trade unless the goal allows it.
+- When the goal lists multiple pairs, analyze them in the listed order, one
+  pair at a time. Finish get_rsi and get_candles for the current pair before
+  calling either tool on the next pair. Do NOT use analyze_pairs_and_trade
+  unless the goal allows it.
 - Do not finish early while phases remain incomplete. If the goal asks for
   open_trades and open_positions, call both before finish.
 - Do not pad with unnecessary steps after all phases are complete.
@@ -615,6 +640,14 @@ def run_forex_agent(
     orchestrator: str = "langgraph",
     out_dir: Path | None = None,
 ) -> ForexAgentResult:
+    """Run the Forex Portfolio Manager environment agent.
+
+    The portfolio-manager agent, tool surface, prompt, goal, and scoring are
+    independent of the memory architecture. The ``architecture`` argument only
+    selects the memory/controller backend used by ``RealMemoryAgent`` (for
+    example BA-HAM, HiAgent, APC, or Budgeted Retrieval) so comparisons are
+    architecture swaps under the same forex agent.
+    """
     checks = [c.strip() for c in (success_checks or []) if c.strip()]
     recall_checks = [c.strip() for c in (early_checks or []) if c.strip()]
     with create_forex_client() as client:
@@ -667,6 +700,8 @@ def run_forex_agent(
         out_dir.mkdir(parents=True, exist_ok=True)
         payload = {
             "agent_type": result.agent_type,
+            "environment_agent": "Forex Portfolio Manager",
+            "architecture_role": "memory_controller_backend",
             "task_id": result.task_id,
             "goal": result.goal,
             "architecture": result.architecture,

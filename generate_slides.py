@@ -1174,7 +1174,7 @@ def main():
 
     bullets = [
         "Repeat the live forex comparison on more pairs, seeds, and the multi-phase audit tasks.",
-        "Live forex baham versus baham_utility, and a recall family where quality can move.",
+        "A recall family, live or store, where quality can move, and a live loop whose repeat-run ids actually vary.",
         "Public agent suites (for example SWE-bench) if we extend beyond forex.",
     ]
     for b in bullets:

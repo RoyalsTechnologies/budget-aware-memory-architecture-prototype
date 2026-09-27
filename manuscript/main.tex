@@ -269,8 +269,20 @@ Identifier & Role \\
 
 Hard constraints apply to every \baham{}-family write. If semantic memory is enabled, the compact fact index is refreshed. If the episodic tier exceeds \texttt{max\_archive\_items}, the oldest episodic items move to the archive. A sampled maintenance action cannot turn these guarantees off.
 
-\subsubsection{Utility objective}
+\subsubsection{Optimization target and utility objective}
 \label{sec:utility}
+
+At the evaluation level, the research target is budget-aware performance preservation:
+\begin{equation}
+\begin{aligned}
+\min_{\pi}\; & \mathbb{E}[T(\pi)] \\
+\text{s.t.}\; & \mathrm{ASR} \ge \theta_s, \\
+& \mathrm{DR}(d) \ge \theta_d, \\
+& \mathrm{RR} \ge \theta_{RR},
+\end{aligned}
+\label{eq:constrained_objective}
+\end{equation}
+where \(T(\pi)\) is total token consumption under memory policy \(\pi\), and \(\theta_s,\theta_d,\theta_{RR}\) are minimum acceptable success, delayed-recall, and robustness-retention thresholds. This constrained objective states the scientific claim: reduce token use only while preserving task success, delayed recall, and robustness. The reinforcement-learning reward is related but not identical; it is an implementation mechanism for learning memory actions, whereas \(\mathrm{ASR}\), \(\mathrm{DR}(d)\), and \(\mathrm{RR}\) remain evaluation metrics.
 
 For query \(q\) and memory item \(m\), the implemented utility is
 \begin{equation}
@@ -408,7 +420,7 @@ The lexical weight favors exact strings, which delayed recall of measurements re
 \subsection{Agent loop and baselines}
 \label{sec:loop}
 
-The agent receives a goal and a step index, retrieves a pack, appends it to the prompt, and emits a JSON action that is either a tool call or \texttt{finish}. Tool observations are written back through the controller. A legacy loop and a LangGraph-compatible path share this seam. Changing the architecture changes memory behavior only. Goals, tools, the model interface, and success checks stay shared, so the comparison is not confounded by different orchestrators.
+The environment agent receives a goal and a step index, retrieves a pack, appends it to the prompt, and emits a JSON action that is either a tool call or \texttt{finish}. Tool observations are written back through the controller. A legacy loop and a LangGraph-compatible path share this seam. Changing the architecture changes memory behavior only. The Forex Portfolio Manager agent, goals, tools, model interface, and success checks stay shared; BA-HAM, HiAgent, APC, and Budgeted Retrieval are memory-controller backends, not separate forex agents or separate trading policies.
 
 The baselines are paper-aligned mechanisms in the same codebase.
 
@@ -418,7 +430,7 @@ The baselines are paper-aligned mechanisms in the same codebase.
   \item \textbf{APC} represents test-time procedural memory: cached plan templates and deterministic adaptation \cite{zhang2025apc}.
 \end{itemize}
 
-These conditions are not vendor reproductions of unavailable author stacks. The wording of every result in Section~\ref{ch:results} is a comparison against these mechanisms.
+These conditions are not vendor reproductions of unavailable author stacks. The wording of every result in Section~\ref{ch:results} is a comparison against these mechanisms. The fair-comparison rule is that every architecture is evaluated on the same tasks, model interface, horizon lengths, token-accounting rules, perturbations, and metric definitions. In particular, token cost, ASR, DR\((d)\), and RR are calculated identically for HiAgent, APC, Budgeted Retrieval, and \baham{}.
 
 \subsection{Implementation}
 \label{sec:impl}
@@ -430,7 +442,7 @@ Two engineering choices matter for the claim. Final-answer scoring evaluates the
 \section{Experimental Design}
 \label{ch:protocol}
 
-The statistical comparison is a ten-seed deterministic store matrix. A live MetaTrader~5 forex agent is an external-validity check of the same controller seam. The completed live matched table saturates quality, so it cannot carry a quality claim. Document question answering is outside the study and is not reported as a main result.
+The statistical comparison is a ten-seed deterministic store matrix. A live MetaTrader~5 forex agent is an external-validity check of the same controller seam. A controlled simulated forex portfolio-manager protocol is specified as the long-horizon domain environment for future seeded runs. The completed live matched table saturates quality, so it cannot carry a quality claim. Document question answering is outside the study and is not reported as a main result.
 
 \subsection{Primary protocol}
 \label{sec:primary}
@@ -473,6 +485,39 @@ When every architecture has success \(1\), \(\cns\) reduces to inverse tokens. I
 
 Long-horizon pressure in the reported results is the store matrix, whose tasks run to \(32\) steps, and the separate store stress at horizons \(8\), \(100\), and \(1{,}000\). Multi-phase forex tasks in \texttt{data/tasks/long\_horizon\_forex.jsonl} (\texttt{fx001\_multi\_phase\_audit}, \texttt{fx002\_delayed\_recall\_rsi\_sweep}) are a designed longer live protocol. They are not the completed matched table. A full-universe RSI workflow can analyze up to \(126\) currency pairs inside one composite tool call and, only when live orders are explicitly enabled, place one capped order. That is observation volume, not a long step horizon, and it is not evidence of trading skill.
 
+\subsection{Controlled forex portfolio-manager protocol}
+\label{sec:forexportfolio}
+
+The proposed long-horizon forex environment is a simulated multi-currency portfolio manager. At step \(t\), the independent Forex Portfolio Manager agent receives the same state under every memory architecture
+\begin{equation}
+S_t = \{\text{market data},\text{portfolio},\text{rules},\text{events},\text{history},\text{memory}\},
+\label{eq:forex_state}
+\end{equation}
+and must choose from a fixed action set: BUY, SELL, HOLD, CLOSE, ADJUST, or REJECT. The research subject is not profitable trading. It is whether swapping the memory architecture underneath the same portfolio-manager agent can preserve rules, rationales, hedge relationships, policy updates, and preferences while spending fewer tokens over long trajectories.
+
+Episodes mix ordinary work with memory creation, distractors, policy updates, and delayed probes. For example, a EUR exposure rule introduced at step \(4\) can be tested at step \(50\), producing delay \(d=46\). A hedge relation introduced at step \(21\) can be tested at step \(75\), producing delay \(d=54\). A GBP limit introduced at step \(35\) can be superseded at step \(60\), and a step-\(100\) probe should apply the newer limit, not the stale rule. A \(500\)-step episode should mostly contain non-probe work---market observations, trade evaluations, monitoring, exposure checks, event handling, rebalancing, summaries, and audits---with controlled memory probes interleaved.
+
+\begin{table*}[t]
+\centering
+\caption{Controlled forex portfolio-manager task families. These are the long-horizon simulated tasks for evaluating token use, ASR, DR\((d)\), and RR under identical trajectories.}
+\label{tab:forex_portfolio_tasks}
+\footnotesize
+\begin{tabular}{@{}lll@{}}
+\toprule
+ID & Task family & Memory requirement \\
+\midrule
+T1--T3 & Market observation, trade evaluation, position opening & Short-term state and portfolio rules \\
+T4--T6 & Position monitoring, closing, exposure checks & Previous decisions, entry rationale, exposure limits \\
+T7--T9 & Risk validation, stop-loss management, strategy selection & Long-term rules and policy memory \\
+T10--T12 & Hedge management, policy update, event handling & Causal, temporal, and event memory \\
+T13--T16 & Conditional instruction, rebalancing, preference compliance, conflict resolution & Delayed recall, multiple memories, temporal reasoning \\
+T17--T18 & Portfolio summary and audit explanation & Memory integration and causal explanation \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+For reproducibility, every simulated step should be stored as a machine-readable row with \texttt{task\_id}, \texttt{step}, \texttt{task\_type}, \texttt{observation}, \texttt{portfolio\_state}, \texttt{instruction}, \texttt{expected\_action}, \texttt{relevant\_memory\_ids}, \texttt{memory\_created\_at}, \texttt{memory\_required\_at}, \texttt{delay}, \texttt{is\_memory\_probe}, and \texttt{difficulty}. A representative delayed-recall row is: \texttt{FX-0050}, step \(50\), risk validation, proposed EUR/USD position raises EUR exposure to \(38\%\), expected action REJECT, relevant memory \texttt{M001}, memory created at step \(4\), delay \(46\), memory probe true. The same Forex Portfolio Manager trajectory should then be run with HiAgent, APC, Budgeted Retrieval, and \baham{} as interchangeable memory architectures under identical metric definitions.
+
 \subsection{Coding pathway}
 \label{sec:codingpath}
 
@@ -507,17 +552,59 @@ A live multi-seed driver can run forex and coding task files across architecture
 \subsection{Metrics}
 \label{sec:metrics}
 
-Both protocols record:
+Both protocols record the following primary effectiveness and memory-retention metrics. Let \(N\) be the number of evaluated tasks and let \(s_i \in \{0,1\}\) indicate whether task \(i\) reaches the required final goal. Agent success rate is
+\begin{equation}
+  \mathrm{ASR} = \frac{1}{N}\sum_{i=1}^{N} s_i .
+  \label{eq:asr}
+\end{equation}
+For delayed recall, let a required memory be introduced at step \(s_m\) and tested at step \(s_q\), so the memory distance is
+\begin{equation}
+  d = s_q - s_m .
+  \label{eq:delay}
+\end{equation}
+For \(N_d\) memory-dependent tests at delay \(d\), with \(r_i(d)=1\) when the earlier information is correctly recalled and used, delayed recall is
+\begin{equation}
+  \mathrm{DR}(d) = \frac{1}{N_d}\sum_{i=1}^{N_d} r_i(d) .
+  \label{eq:dr}
+\end{equation}
+When stress or perturbation conditions are evaluated, let \(S_0\) be the clean-condition success rate and \(S_p\) the success rate under perturbation \(p\). The absolute degradation and retention are
+\begin{equation}
+  \Delta S_p = S_0 - S_p,
+  \qquad
+  \mathrm{RR}_p = \frac{S_p}{S_0} .
+  \label{eq:robustness_retention}
+\end{equation}
+Across \(P\) perturbation conditions, overall robustness retention is
+\begin{equation}
+  \mathrm{Robustness} = \frac{1}{P}\sum_{p=1}^{P}\frac{S_p}{S_0} .
+  \label{eq:robustness}
+\end{equation}
+These primary metrics are reported separately rather than collapsed into one weighted score.
+
+Secondary resource metrics are also recorded. For task \(i\), total token consumption is
+\begin{equation}
+  T_i = T_i^{\mathrm{input}} + T_i^{\mathrm{output}},
+  \label{eq:task_tokens}
+\end{equation}
+and the average token cost over \(N\) tasks is
+\begin{equation}
+  T_{\mathrm{avg}} = \frac{1}{N}\sum_{i=1}^{N} T_i .
+  \label{eq:avg_tokens}
+\end{equation}
+Relative token reduction against a baseline is
+\begin{equation}
+  \mathrm{TR}(\%) =
+  \frac{T_{\mathrm{baseline}} - T_{\mathrm{proposed}}}
+       {T_{\mathrm{baseline}}} \times 100 .
+  \label{eq:token_reduction}
+\end{equation}
 
 \begin{itemize}
-  \item \textbf{Task success:} required checks recovered in the final answer.
-  \item \textbf{Delayed recall:} early-step facts restated at the end.
-  \item \textbf{Token cost:} context tokens. Prefer provider \texttt{usage.total\_tokens}; otherwise \texttt{tiktoken} \texttt{cl100k\_base} or the punctuation-aware fallback. The source is recorded on the run.
+  \item \textbf{Token cost:} total input plus output context tokens. Prefer provider \texttt{usage.total\_tokens}; otherwise \texttt{tiktoken} \texttt{cl100k\_base} or the punctuation-aware fallback. The source is recorded on the run.
   \item \textbf{Tokens per step:} total tokens divided by completed steps. This column separates cheaper prompts from a shorter loop.
   \item \textbf{Shared-horizon split:} when per-step traces exist, tokens through the shortest completed step count in the matched cell (\texttt{tokens\_at\_shared\_horizon}) and the remainder (\texttt{tail\_tokens}). The completed \texttt{step50\_live} artifact predates those traces.
-  \item \textbf{Cost-normalized success:} Equation~\eqref{eq:cns}.
-  \item \textbf{Robustness} (simulator): success penalized when poisoned or conflicting distractors enter the packed context.
-  \item \textbf{Horizon metadata:} step count, the gap between the first required fact and final scoring, and per-step token traces.
+  \item \textbf{Cost-normalized success:} Equation~\eqref{eq:cns}, used only as a system-efficiency diagnostic, not as a replacement for ASR, DR\((d)\), and RR.
+  \item \textbf{Horizon metadata:} step count, delay \(d\), and per-step token traces.
 \end{itemize}
 
 Each run writes machine-readable rows: task, architecture, regime, the metrics above, and the action trace. The dashboard is a view over those files.
@@ -535,28 +622,28 @@ The statistical result is the ten-seed store matrix, where success and token cos
 \subsection{Ten-seed store matrix}
 \label{sec:seed10}
 
-Table~\ref{tab:seed10} is the completed deterministic matrix: \(10\) seeds, \(180\) seeded task instances, eleven architectures, horizons up to \(32\) steps. Quality is not at a ceiling. Hybrid \baham{} is first by cost-normalized success, with mean success \(0.8175\), mean delayed recall \(0.9648\), and mean cost \(742.5\). Full-context and summary-only retain higher raw success, near \(0.99\), at \(1{,}286.2\) and \(1{,}038.2\) tokens. The no-memory condition scores \(0\).
+Table~\ref{tab:seed10} is the completed deterministic matrix: \(10\) seeds, \(180\) seeded task instances, eleven architectures, horizons up to \(32\) steps. Quality is not at a ceiling. Hybrid \baham{} uses \(742.5\) mean tokens with ASR \(0.8175\) and DR\((d)=0.9648\). Against the full-context reference, that is a \(42.3\%\) token reduction. Full-context and summary-only retain higher raw ASR, near \(0.99\), at \(1{,}286.2\) and \(1{,}038.2\) tokens. The no-memory condition is cheaper but fails the quality constraints. Robustness retention is not identified in this clean-only table; RR is reported in perturbation/stress tables where \(S_0\) and \(S_p\) are both present.
 
 \begin{table*}[t]
 \centering
-\caption{Ten-seed deterministic store matrix. Means over \(180\) seeded task instances. This is the statistical quality--cost comparison. It is not a live-model experiment.}
+\caption{Ten-seed deterministic store matrix. Means over \(180\) seeded task instances. Token reduction is computed against full-context using Equation~\eqref{eq:token_reduction}. RR is omitted because this table reports clean-condition runs only.}
 \label{tab:seed10}
 \footnotesize
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Architecture & Mean success & Mean delayed recall & Mean tokens & Mean CNS \\
+Architecture & Horizon & Avg. tokens & TR (\%) & ASR & DR\((d)\) \\
 \midrule
-\texttt{baham\_hybrid} & 0.8175 & 0.9648 & 742.5 & 0.001973 \\
-\texttt{baham\_no\_plan\_cache} & 0.8430 & 0.8722 & 815.7 & 0.001958 \\
-\texttt{baham} & 0.8198 & 0.8556 & 798.4 & 0.001910 \\
-\texttt{baham\_no\_archive} & 0.8013 & 0.8944 & 812.2 & 0.001890 \\
-\texttt{baham\_no\_semantic} & 0.7821 & 0.8333 & 816.5 & 0.001790 \\
-Summary-only & 0.9900 & 0.9815 & 1{,}038.2 & 0.001779 \\
-\texttt{baham\_no\_controller} & 0.9783 & 0.9963 & 985.2 & 0.001677 \\
-Budgeted Retrieval & 0.9569 & 0.9852 & 1{,}014.9 & 0.001623 \\
-\texttt{hybrid\_rag} & 0.9078 & 0.9315 & 1{,}020.7 & 0.001547 \\
-Full-context & 0.9926 & 0.9815 & 1{,}286.2 & 0.001439 \\
-No-memory & 0.0000 & 0.0000 & 261.8 & 0.000000 \\
+\texttt{baham\_hybrid} & \(\leq 32\) & 742.5 & 42.3 & 0.8175 & 0.9648 \\
+\texttt{baham\_no\_plan\_cache} & \(\leq 32\) & 815.7 & 36.6 & 0.8430 & 0.8722 \\
+\texttt{baham} & \(\leq 32\) & 798.4 & 37.9 & 0.8198 & 0.8556 \\
+\texttt{baham\_no\_archive} & \(\leq 32\) & 812.2 & 36.9 & 0.8013 & 0.8944 \\
+\texttt{baham\_no\_semantic} & \(\leq 32\) & 816.5 & 36.5 & 0.7821 & 0.8333 \\
+Summary-only & \(\leq 32\) & 1{,}038.2 & 19.3 & 0.9900 & 0.9815 \\
+\texttt{baham\_no\_controller} & \(\leq 32\) & 985.2 & 23.4 & 0.9783 & 0.9963 \\
+Budgeted Retrieval & \(\leq 32\) & 1{,}014.9 & 21.1 & 0.9569 & 0.9852 \\
+\texttt{hybrid\_rag} & \(\leq 32\) & 1{,}020.7 & 20.6 & 0.9078 & 0.9315 \\
+Full-context & \(\leq 32\) & 1{,}286.2 & 0.0 & 0.9926 & 0.9815 \\
+No-memory & \(\leq 32\) & 261.8 & 79.6 & 0.0000 & 0.0000 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -570,16 +657,16 @@ Table~\ref{tab:step50} is one task, one matched pass, four architectures. Every 
 
 \begin{table*}[t]
 \centering
-\caption{Live MetaTrader~5 protocol check on \texttt{step50\_live}. One matched pass of a short one-pair loop (realized \(7\)--\(10\) steps under a \(50\)-step cap). Orders were disabled. Quality is at a ceiling; token counts are a point estimate. Tokens/step splits cheaper prompts from a shorter loop. This table is not a long-horizon result.}
+\caption{Live MetaTrader~5 protocol check on \texttt{step50\_live}. One matched pass of a short one-pair loop (realized \(7\)--\(10\) steps under a \(50\)-step cap). Orders were disabled. Quality is at a ceiling; token counts and token reduction are point estimates. TR is computed against HiAgent for this live table. Tokens/step splits cheaper prompts from a shorter loop. This table is not a long-horizon result.}
 \label{tab:step50}
 \begin{tabular}{@{}clrrrrrr@{}}
 \toprule
-Rank & Architecture & Success & Delayed recall & Tokens & Steps & Tokens/step & CNS \\
+Rank & Architecture & ASR & DR\((d)\) & Tokens & TR (\%) & Steps & Tokens/step \\
 \midrule
-1 & \baham{} & 1.00 & 1.00 & 10{,}430 & 7 & 1{,}490 & 0.000096 \\
-2 & Budgeted Retrieval & 1.00 & 1.00 & 20{,}504 & 8 & 2{,}563 & 0.000049 \\
-3 & HiAgent & 1.00 & 1.00 & 27{,}763 & 10 & 2{,}776 & 0.000036 \\
-4 & APC & 1.00 & 1.00 & 27{,}862 & 10 & 2{,}786 & 0.000036 \\
+1 & \baham{} & 1.00 & 1.00 & 10{,}430 & 62.4 & 7 & 1{,}490 \\
+2 & Budgeted Retrieval & 1.00 & 1.00 & 20{,}504 & 26.1 & 8 & 2{,}563 \\
+3 & HiAgent & 1.00 & 1.00 & 27{,}763 & 0.0 & 10 & 2{,}776 \\
+4 & APC & 1.00 & 1.00 & 27{,}862 & -0.4 & 10 & 2{,}786 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -589,7 +676,7 @@ Four readings follow from that limit.
 \begin{enumerate}
   \item Quality is saturated. The \(1.00\) scores are a protocol property, not a result.
   \item On this pass, \baham{} used \(10{,}430\) context tokens, Budgeted Retrieval \(20{,}504\), HiAgent \(27{,}763\), and APC \(27{,}862\). \baham{} finished in seven steps, against eight and ten. Total tokens therefore mix two levers: fewer model calls and cheaper calls. Tokens/step on this pass are \(1{,}490\), \(2{,}563\), \(2{,}776\), and \(2{,}786\). The saving is not only early finish. Those numbers remain a single-run observation until they are repeated.
-  \item With success equal to \(1\), cost-normalized success is the reciprocal of token cost. The column is reported for consistency.
+  \item Token reduction is reported with Equation~\eqref{eq:token_reduction}. Because this is a single live pass, it is descriptive rather than inferential.
   \item The task measures memory handling on a short live analysis loop. It does not measure retention across a long horizon, and it does not measure trading profit.
 \end{enumerate}
 
@@ -609,7 +696,7 @@ Table~\ref{tab:sim} is the three-way store-level artifact. \baham{} sits at the 
 \label{tab:sim}
 \begin{tabular}{@{}lrrr@{}}
 \toprule
-Architecture & Mean success & Mean delayed recall & Mean tokens \\
+Architecture & ASR & DR\((d)\) & Avg. tokens \\
 \midrule
 \baham{} & 1.0000 & 1.0000 & 473.07 \\
 HiAgent & 0.9694 & 0.9722 & 1{,}256.93 \\
@@ -683,7 +770,28 @@ Four readings follow.
   \item Mid-horizon retrieves from the learned policy all fall back to the teacher (empty or illegal packs). The final recall retrieve never falls back. The policy therefore operates on the scoring action and does not replace the teacher as a mid-horizon packer.
 \end{enumerate}
 
-The linear-softmax REINFORCE controller is a measured twin, not an implementation note. It does not earn a claim of independent mid-horizon control. The utility twin remains the primary interpretable controller. A live \texttt{baham} versus \texttt{baham\_utility} matrix on the forex protocol is still unrun.
+The linear-softmax REINFORCE controller is a measured twin, not an implementation note. It does not earn a claim of independent mid-horizon control. The utility twin remains the primary interpretable controller.
+
+Table~\ref{tab:rq3live} is the same two controllers on the live MetaTrader~5 defense tasks, model \texttt{llama3:latest}, balanced budget, repeat-run ids \(0\) and \(1\). Temperature was \(0\); the two ids produced identical quality and nearly identical tokens, so the table is two tasks, not four independent draws. Artifact: \texttt{outputs/forex\_eval\_rq3\_live/}.
+
+\begin{table*}[t]
+\centering
+\caption{Live MetaTrader~5 \texttt{baham} versus \texttt{baham\_utility}. Model \texttt{llama3:latest}. Balanced budget. Repeat-run ids \(0\) and \(1\) did not vary except \(1\) token on \texttt{fx002} utility. \texttt{fx002} failed the last success check on both controllers (\(6/7\)).}
+\label{tab:rq3live}
+\footnotesize
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Task & Controller & Success & Delayed recall & Tokens & Steps & Tokens/step \\
+\midrule
+\texttt{fx055} & \texttt{baham} & 1.00 & 1.00 & 7{,}406 & 6 & 1{,}234 \\
+\texttt{fx055} & \texttt{baham\_utility} & 1.00 & 1.00 & 7{,}418 & 6 & 1{,}236 \\
+\texttt{fx002} & \texttt{baham} & 0.00 & 1.00 & 52{,}191 & 40 & 1{,}305 \\
+\texttt{fx002} & \texttt{baham\_utility} & 0.00 & 1.00 & 53{,}112 & 40 & 1{,}328 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+On the live protocol the learned policy again matches the teacher on quality and is slightly cheaper: \(12\) tokens on the short task, about \(921\) on the long sweep. Tokens/step still favors \texttt{baham}. That is a live match, not a live quality ranking, and not a claim that the policy beat the teacher.
 
 \subsection{Weight sensitivity}
 \label{sec:sensitivity}
@@ -698,7 +806,7 @@ Table~\ref{tab:seed10} is where quality and cost both move. Table~\ref{tab:step5
 The right framing is a systems-and-evaluation contribution. The utility twin makes the objective inspectable. Table~\ref{tab:rq3} shows that the same action space can be occupied by a linear-softmax policy trained from teacher labels and trajectory returns, with hard constraints protecting the fact index and the archive. The core claim does not require the learned policy to be a new reinforcement-learning method, and it does not require the policy to beat the teacher. On the store matrix, Budgeted Retrieval and full-context remain the explanations that a cap or an unbounded transcript could have produced the same operating point; they do not. The live table is too thin to carry those contrasts by itself.
 
 \subsubsection{Answers to RQ2 and RQ3}
-Table~\ref{tab:knockout} answers RQ2 on the delayed-recall store. Against \texttt{baham\_utility} at delayed recall \(1.0000\) and \(61.0\) tokens, removing the controller raises tokens to \(1{,}451.1\) and lowers delayed recall to \(0.6667\), and removing the fact index lowers delayed recall to \(0.1667\) at \(19.6\) tokens. The plan-cache knockout matches the intact twin on both means. The archive knockout keeps delayed recall at \(1.0000\), including at horizon \(32\), and shifts tokens by \(+0.3\), inside the intact confidence interval. On the held-out delayed-recall protocol, \texttt{baham} matches \texttt{baham\_utility} at success and delayed recall \(1.00\), uses \(19.4\) tokens against \(21.8\), keeps the fact index and archive constraints intact, and selects the final recall pack without fallback (RQ3). Mid-horizon retrieves still fall back to the teacher. The utility twin remains the primary interpretable controller. The learned policy is a measured recall-step twin over the same action space, not an independent mid-horizon controller and not a live-forex result.
+Table~\ref{tab:knockout} answers RQ2 on the delayed-recall store. Against \texttt{baham\_utility} at delayed recall \(1.0000\) and \(61.0\) tokens, removing the controller raises tokens to \(1{,}451.1\) and lowers delayed recall to \(0.6667\), and removing the fact index lowers delayed recall to \(0.1667\) at \(19.6\) tokens. The plan-cache knockout matches the intact twin on both means. The archive knockout keeps delayed recall at \(1.0000\), including at horizon \(32\), and shifts tokens by \(+0.3\), inside the intact confidence interval. On the held-out delayed-recall protocol, \texttt{baham} matches \texttt{baham\_utility} at success and delayed recall \(1.00\), uses \(19.4\) tokens against \(21.8\), keeps the fact index and archive constraints intact, and selects the final recall pack without fallback (RQ3). Mid-horizon retrieves still fall back to the teacher. Table~\ref{tab:rq3live} repeats that match on live MetaTrader~5: both controllers score \(1.00/1.00\) on \texttt{fx055} and \(0.00/1.00\) on \texttt{fx002}, with \texttt{baham} using \(7{,}406\) versus \(7{,}418\) tokens and \(52{,}191\) versus \(53{,}112\). The utility twin remains the primary interpretable controller. The learned policy is a measured twin over the same action space, not an independent mid-horizon controller.
 
 \section{Threats to Validity}
 \label{ch:threats}
@@ -716,7 +824,7 @@ The live result is one completed matched forex task, and that task is short: a o
 The HiAgent and APC conditions are mechanism-level implementations aligned with the cited papers \cite{hu2025hiagent,zhang2025apc}. They are not exact reproductions of the authors' systems. The manuscript claims a comparison against these structured memory mechanisms under a shared harness.
 
 \subsection{Learned-controller validity}
-The learned controller is a compact discrete policy. It is not a novel deep-RL algorithm. Table~\ref{tab:rq3} measures it against the utility twin on the training family's held-out seeds. Quality saturates, so the table cannot show a recall gain. Mid-horizon fallback is \(1.00\), so most retrieve steps are still the teacher. The supported claim is match-at-ceiling plus a legal final-recall action, not dominance and not live-forex learnability. A live \texttt{baham} versus \texttt{baham\_utility} matrix, and a protocol where quality can move, would be required before claiming that the policy outperforms the teacher.
+The learned controller is a compact discrete policy. It is not a novel deep-RL algorithm. Table~\ref{tab:rq3} measures it against the utility twin on the training family's held-out seeds. Quality saturates, so the table cannot show a recall gain. Mid-horizon fallback is \(1.00\), so most retrieve steps are still the teacher. The supported claim is match-at-ceiling plus a legal final-recall action, not dominance. Table~\ref{tab:rq3live} extends that match to live MetaTrader~5 on two defense tasks. Quality still does not separate the controllers. A protocol where live quality can move, and a mid-horizon fallback rate below \(1\), would be required before claiming that the policy outperforms the teacher.
 
 \subsection{Domain and safety}
 The forex agent is a convenient live tool environment. The completed task is a short loop, not a long-horizon workload. It is not a financial product. Orders are disabled in the live check. In high-stakes domains the architecture would need additional governance, monitoring, and approval around tool calls. Memory gates are not that governance.
@@ -729,7 +837,7 @@ The study establishes a systems result: a five-tier store with a budgeted contro
 
 Long-horizon agent memory should be treated as budgeted hierarchical control. \baham{} contributes a five-tier store that separates procedural and factual memory, a dual controller---an interpretable utility twin and a learned discrete policy with hard constraints---and a shared evaluation protocol against Budgeted Retrieval, HiAgent, and Agentic Plan Caching.
 
-The statistical comparison is the ten-seed store matrix: hybrid \baham{} improves cost-normalized success relative to full-context and Budgeted Retrieval, while those unbounded and lightly budgeted conditions keep higher raw success. The completed live forex run is a short one-pair loop (\(7\)--\(10\) steps) and saturates success and delayed recall at \(1.00\) for every architecture. Token counts on that run are a single-run observation; tokens/step on the same pass still favors \baham{}, so the gap is not only a shorter loop. The matched knockout identifies the controller as the cost lever (\(61.0\) tokens to \(1{,}451.1\)) and the fact index as the recall lever (delayed recall \(1.0000\) to \(0.1667\)). The plan-cache and archive removals leave delayed recall at \(1.0000\). On the held-out delayed-recall protocol, the learned policy matches the utility twin at that quality ceiling and keeps hard constraints intact. The contribution is a systems-and-evaluation result, not a live quality ranking and not a claim that the policy replaces the teacher.
+The statistical comparison is the ten-seed store matrix: hybrid \baham{} reduces tokens by \(42.3\%\) relative to full-context while preserving high DR\((d)\), though full-context and summary-only keep higher raw ASR. The completed live forex run is a short one-pair loop (\(7\)--\(10\) steps) and saturates ASR and DR\((d)\) at \(1.00\) for every architecture. Token counts on that run are a single-run observation; tokens/step on the same pass still favors \baham{}, so the gap is not only a shorter loop. The matched knockout identifies the controller as the cost lever (\(61.0\) tokens to \(1{,}451.1\)) and the fact index as the recall lever (DR\((d)\) \(1.0000\) to \(0.1667\)). The plan-cache and archive removals leave DR\((d)\) at \(1.0000\). On the held-out delayed-recall protocol, the learned policy matches the utility twin at that quality ceiling and keeps hard constraints intact. The contribution is a systems-and-evaluation result, not a live quality ranking and not a claim that the policy replaces the teacher.
 
 \subsection{Contributions revisited}
 \begin{enumerate}
@@ -740,7 +848,7 @@ The statistical comparison is the ten-seed store matrix: hybrid \baham{} improve
 \end{enumerate}
 
 \subsection{Future work}
-The next learnability measurement is a live \texttt{baham} versus \texttt{baham\_utility} matrix on the forex protocol, plus a delayed-recall family where quality is not at a ceiling. Mid-horizon fallback should be reduced before the policy is described as an independent packer. A flat learned controller without the hierarchy would test whether the tiers, rather than the linear softmax, carry Table~\ref{tab:rq3}. The existing publication driver should be extended with a public coding or web-agent subset and run for enough seeds to report confidence intervals on live model calls. Token regimes should be mapped to provider prices and cache hits. The same controller can gate expensive self-evolving memory loops \cite{xu2025amem} rather than replace them. Multi-agent settings need consistency policies on shared tiers. High-risk tool calls need human approval in front of the action, not only a memory-selection gate.
+The next learnability measurement is a delayed-recall family, live or store, where quality is not at a ceiling, and a live loop whose repeat-run ids actually vary. Mid-horizon fallback should be reduced before the policy is described as an independent packer. A flat learned controller without the hierarchy would test whether the tiers, rather than the linear softmax, carry Table~\ref{tab:rq3}. The existing publication driver should be extended with a public coding or web-agent subset and run for enough seeds to report confidence intervals on live model calls. Token regimes should be mapped to provider prices and cache hits. The same controller can gate expensive self-evolving memory loops \cite{xu2025amem} rather than replace them. Multi-agent settings need consistency policies on shared tiers. High-risk tool calls need human approval in front of the action, not only a memory-selection gate.
 
 \subsection{Final statement}
 \baham{} identifies a bottleneck, implements a hierarchical store with an explicit controller, compares that store with mechanism-matched baselines, states what the evidence does not show, and leaves a reproducible artifact with a protocol manifest. The claim worth defending is narrow. On a deterministic multi-seed store, budget-aware hierarchical control improves the quality--cost trade-off without dominating raw success. A live tool-using agent can run on the same seam; the completed live table does not yet support a quality ranking or a statistical cost finding.
