@@ -22,7 +22,7 @@ from .comparators import (
     build_apc_template_from_trace,
     summarize_hiagent_subgoal,
 )
-from .memory import MemoryStore, extract_keywords
+from .memory import MemoryStore, extract_keywords, fact_index_cap
 
 if TYPE_CHECKING:
     from .rl.controller import BahamRlController
@@ -478,7 +478,9 @@ class SimulatedAgent:
             if item.metadata.get("kind") == APC_TEMPLATE_KIND
         ]
         if len(apc_items) > max_cache_size:
-            evict_ids = {item.id for item in apc_items[: len(apc_items) - max_cache_size]}
+            evict_ids = {
+                item.id for item in apc_items[: len(apc_items) - max_cache_size]
+            }
             self.memory.plan_cache = [
                 item for item in self.memory.plan_cache if item.id not in evict_ids
             ]
@@ -552,7 +554,12 @@ class SimulatedAgent:
             )
             return
         if self.architecture.uses_semantic_memory:
-            self.memory.update_baham_fact_index(task.id, step_idx, task.description)
+            self.memory.update_baham_fact_index(
+                task.id,
+                step_idx,
+                task.description,
+                max_facts=fact_index_cap(self.budget.max_context_tokens),
+            )
         if self.architecture.uses_archive:
             self.memory.archive_old(self.budget)
 

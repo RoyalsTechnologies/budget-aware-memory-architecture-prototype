@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..memory import fact_index_cap, recall_source_limit
 from ..models import Budget, MemoryItem, Tier, Task
 from ..retrieval import hybrid_relevance
 from ..scoring import relevance
@@ -131,12 +132,12 @@ def apply_retrieve_action(
         if index is None:
             return []
         selected = [index]
-        # Provenance expansion only on recall/final queries (and only if k>1).
-        if not recall or k <= 1:
+        # Index-only except a generous budget, which may attach one source.
+        if not recall or recall_source_limit(budget.max_context_tokens) < 1:
             return selected
         tokens = index.token_cost
         for source_id in index.source_ids:
-            if len(selected) >= k:
+            if len(selected) >= min(k, 2):
                 break
             source = by_id.get(source_id)
             if source is None:
@@ -145,6 +146,7 @@ def apply_retrieve_action(
                 continue
             selected.append(source)
             tokens += source.token_cost
+            break
         return selected
 
     if action.route == "episodic":
@@ -172,7 +174,12 @@ def apply_maintenance_action(
     arch = store.architecture
     if action.maintenance == "update_fact_index":
         if arch is None or arch.uses_semantic_memory:
-            store.update_baham_fact_index(task.id, step, task.description)
+            store.update_baham_fact_index(
+                task.id,
+                step,
+                task.description,
+                max_facts=fact_index_cap(budget.max_context_tokens),
+            )
         return
     if action.maintenance == "archive_old":
         if arch is None or arch.uses_archive:

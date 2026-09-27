@@ -20,7 +20,7 @@ I acknowledge the guidance of my supervisor, Prof. Isaac Wiafe, and the Departme
 
 Long-horizon LLM agents must retain task-critical information across dozens of tool-using steps, yet indiscriminate context retention inflates token cost and amplifies stale, noisy, or poisoned memory. Most structured memory systems improve *organization* (subgoal chunks, plan templates, evolving notes) without treating **memory use under explicit budget regimes** as a first-class control problem. This thesis introduces **BA-HAM: Budget-Aware Hierarchical Agent Memory**, a systems architecture that (i) stores agent experience in five functional tiers—working, episodic, semantic, plan-cache, and compressed archive—and (ii) governs cross-tier retrieval and maintenance with a **budget-aware controller**.
 
-The controller is studied in two complementary forms over the *same* tier store: a transparent **utility twin** (`baham_utility`) that ranks memories with a formal cost–quality–safety objective, and a **learned discrete policy** (`baham`) trained by imitation of the utility twin then fine-tuned with REINFORCE, with hard constraints that preserve fact-index freshness and archive-budget integrity. The **primary experiment** is a live MetaTrader 5 forex agent that uses the same `MemoryController` seam under four memory architectures: BA-HAM, Budgeted Retrieval, HiAgent, and Agentic Plan Caching (APC). On `step50_live` (live MT5, 50-step cap: account baseline, EUR_USD analysis, no order), all four architectures complete the task at success and delayed recall **1.00**; BA-HAM uses **10,430** tokens in 7 steps versus **20,504** (Budgeted Retrieval), **27,763** (HiAgent), and **27,862** (APC)—**49.1%**, **62.4%**, and **62.6%** fewer tokens at matched quality. A controlled simulator is retained only as a supporting mechanism check. We argue that the contribution is not “another memory taxonomy,” but **budgeted hierarchical memory control** as a reproducible systems-and-evaluation result for long-horizon tool-using agents.
+The controller is studied in two complementary forms over the *same* tier store: a transparent **utility twin** (`baham_utility`) that ranks memories with a formal cost–quality–safety objective, and a **learned discrete policy** (`baham`) trained by imitation of the utility twin then fine-tuned with REINFORCE, with hard constraints that preserve fact-index freshness and archive-budget integrity. The **primary experiment** is a live MetaTrader 5 forex agent that uses the same `MemoryController` seam under four memory architectures: BA-HAM, Budgeted Retrieval, HiAgent, and Agentic Plan Caching (APC). On `step50_live` (live MT5: account baseline, one EUR_USD analysis, no order), the 50-step figure is a safety cap. The four architectures finished in **7 / 8 / 10 / 10** steps, so the completed loop is short and is not a long-horizon measurement. All four reach success and delayed recall **1.00**; BA-HAM uses **10,430** tokens in 7 steps versus **20,504** (Budgeted Retrieval), **27,763** (HiAgent), and **27,862** (APC)—**49.1%**, **62.4%**, and **62.6%** fewer tokens at matched quality. Those token percentages are a single-run observation. A controlled simulator is retained only as a supporting mechanism check. We argue that the contribution is not “another memory taxonomy,” but **budgeted hierarchical memory control** as a reproducible systems-and-evaluation result for long-horizon tool-using agents.
 
 ---
 
@@ -45,9 +45,9 @@ These limitations highlight a core **memory trilemma** in long-horizon agents: s
 
 **RQ2 (Mechanism).** Which BA-HAM components are necessary: the controller, the semantic fact index, the plan-cache, and the archive? Answered with a supporting store-level ablation, not the live MT5 run.
 
-**RQ3 (Learnability).** Does the learned policy match the utility teacher on the same forex protocol? The default run uses `baham` (learned policy with utility fallback). If it does not beat `baham_utility`, the utility twin remains the primary interpretable controller.
+**RQ3 (Learnability).** On held-out delayed-recall store tasks that share the utility teacher's action space and scoring, does the learned policy (`baham`) match the utility twin (`baham_utility`) on success, delayed recall, and token cost without violating hard index and archive constraints?
 
-**RQ4 (Transferability).** Can the same `MemoryController` seam support real tool-using agents beyond the deterministic store simulator, specifically coding and forex workflows, without redesigning the orchestrator?
+**RQ4 (Transferability).** Can the same `MemoryController` seam support a real tool-using agent beyond the deterministic store simulator—specifically the live forex workflow—without redesigning the orchestrator? A coding-agent subclass of the same loop is implemented; it is not a reported evaluation.
 
 ### 1.3 The Proposed Solution: BA-HAM
 
@@ -58,7 +58,7 @@ BA-HAM is built on two design principles:
 ### 1.4 Summary of Contributions
 
 1. **Problem formulation:** Frame long-horizon agent memory as **budgeted hierarchical control**, not only as better retrieval or better summarization.
-2. **BA-HAM architecture + dual controller:** Five-tier store with (a) a transparent utility twin and (b) a learned discrete controller with heuristic fallback and hard constraints; framework-agnostic `MemoryController` seam.
+2. **BA-HAM architecture + dual controller:** Five-tier store with (a) a transparent utility twin and (b) a learned discrete controller with heuristic fallback and hard constraints, measured against each other on a held-out store protocol; framework-agnostic `MemoryController` seam.
 3. **Focused baseline comparison:** Budgeted Retrieval plus paper-aligned HiAgent and APC baselines under shared budgets, delayed-recall metrics, and contamination stresses—not an unbounded baseline zoo.
 4. **Empirical evidence:** Live MT5 forex comparison (`step50_live`): matched success and delayed recall at **1.00**, with BA-HAM using **62.4%** fewer tokens than HiAgent, **49.1%** fewer than Budgeted Retrieval, and **62.6%** fewer than APC. The controlled simulator is a supporting mechanism check only.
 5. **Reproducibility artifact:** Dockerized dashboard/API, isolated architecture runs, and open training entrypoint (`baham train-rl`) for the learned controller.
@@ -76,13 +76,13 @@ The aim of this thesis is to design and evaluate a budget-aware memory architect
 
 ### 1.6 Scope of the Study
 
-This study is a computer science systems thesis, not a finance or trading thesis. The live forex agent is used because it provides a realistic long-horizon tool loop: account state must be remembered, market observations must be collected, and the final report must carry early facts to the end. Orders are disabled in the primary run, and no claim is made about profitability, trading skill, or market forecasting. The thesis evaluates memory behavior: what is retained, what is retrieved, how much context is consumed, and whether the final answer preserves required information.
+This study is a computer science systems thesis, not a finance or trading thesis. The live forex agent is a real tool loop: account state is read, a market observation is collected, and the final report must restate those early facts. On the completed task that gap is only a few steps, so the live run does not by itself supply long-horizon pressure. Long-horizon evidence in this thesis is the store protocol, whose tasks extend to 32 steps. Orders are disabled in the primary run, and no claim is made about profitability, trading skill, or market forecasting. The thesis evaluates memory behavior: what is retained, what is retrieved, how much context is consumed, and whether the final answer preserves required information.
 
 The study also does not claim to solve all of agent memory. It focuses on the control layer: selecting, maintaining, compacting, and retrieving memory under explicit budgets. Richer memory-construction methods such as graph memory or self-evolving notes are compatible with this work, but they are not the core artifact evaluated here.
 
 ### 1.7 Significance of the Study
 
-The significance of BA-HAM is threefold. First, it treats memory as a resource-management problem rather than only a representation problem. This makes the thesis relevant to deployed LLM systems where token budgets, latency, and reliability matter. Second, it separates procedural memory from factual memory, allowing the system to reuse plans without discarding exact facts needed for delayed recall. Third, it provides an examiner-verifiable software artifact: the same controller seam supports simulator tests, coding workflows, forex workflows, CLI runs, and dashboard analysis.
+The significance of BA-HAM is threefold. First, it treats memory as a resource-management problem rather than only a representation problem. This makes the thesis relevant to deployed LLM systems where token budgets, latency, and reliability matter. Second, it separates procedural memory from factual memory, allowing the system to reuse plans without discarding exact facts needed for delayed recall. Third, it provides an examiner-verifiable software artifact: the same controller seam is inspectable from simulator tests, the live forex agent, CLI runs, and the dashboard. A coding-agent subclass of that loop exists in the artifact; this thesis does not report a coding evaluation.
 
 ### 1.8 Thesis Organization
 
@@ -139,7 +139,7 @@ Recent agent-memory research is moving beyond passive vector stores toward memor
 However, this frontier also strengthens the motivation for BA-HAM rather than replacing it. Self-evolving memory loops often require additional LLM calls or background evaluators for extraction, link generation, contradiction resolution, and consolidation. Those mechanisms may improve memory quality, but they introduce a second systems question: **when is the extra memory work worth the cost?** BA-HAM answers that question at runtime by treating memory construction, retrieval, compaction, and archival as budgeted control decisions. Thus, the thesis positions BA-HAM as an economic controller that can coexist with richer memory-evolution methods, not as a claim that tiered memory alone is the final SOTA.
 
 #### 2.1.8 Multi-Agent and Computer-Architecture-Inspired Memory
-A parallel research direction frames agent memory in terms of cache hierarchies, shared state, consistency, and I/O bandwidth. This perspective is especially relevant to collaborative multi-agent systems, where the key failure mode is not only whether one agent recalls a fact, but whether multiple agents share, invalidate, or overwrite memory consistently. BA-HAM does not solve multi-agent cache coherence. Its contribution is narrower and experimentally grounded: single-agent long-horizon tool use under explicit budgets. Nevertheless, its controller seam and tier abstractions are compatible with future multi-agent extensions, where each memory tier could expose consistency policies and budgeted synchronization costs.
+A parallel research direction frames agent memory in terms of cache hierarchies, shared state, consistency, and I/O bandwidth. This perspective is especially relevant to collaborative multi-agent systems, where the key failure mode is not only whether one agent recalls a fact, but whether multiple agents share, invalidate, or overwrite memory consistently. BA-HAM does not solve multi-agent cache coherence. Its contribution is narrower: single-agent memory control under explicit budgets. Horizon length in the reported results comes from the store tasks. The completed live tool loop is short. Nevertheless, its controller seam and tier abstractions are compatible with future multi-agent extensions, where each memory tier could expose consistency policies and budgeted synchronization costs.
 
 ---
 
@@ -295,7 +295,7 @@ The learned controller $\pi_\theta$ selects a multi-discrete action $a_t = (\tex
 * **$k$** $\in$ \{1,2,3\} capped by `max_retrievals_per_step`
 * **maintenance** $\in$ \{noop, update_fact_index, archive_old\}
 
-Training (`baham train-rl`) uses (1) behavior cloning from the utility twin’s expert labeling, then (2) REINFORCE on synthetic delayed-recall trajectories with reward shaped as success + delayed recall − λ·normalized tokens. This is intentionally a *systems* learned controller (linear-softmax policy, no heavyweight deep RL stack), designed for reproducibility and as a fair twin to the utility objective—not as a claim of a new deep RL algorithm.
+Training (`baham train-rl`) uses (1) behavior cloning from the utility twin’s expert labeling, then (2) REINFORCE on synthetic delayed-recall trajectories with reward shaped as success + delayed recall − λ·normalized tokens. Evaluation (`baham eval-rl`) compares `baham` and `baham_utility` on held-out seeds from the same task family. This is intentionally a *systems* learned controller (linear-softmax policy, no heavyweight deep RL stack), designed for reproducibility and as a fair twin to the utility objective—not as a claim of a new deep RL algorithm.
 
 ### 3.3 Hybrid Retrieval Model
 
@@ -334,6 +334,7 @@ The prototype is implemented as a Python package under `src/baham`. The importan
 | `agent.py` | Store-level simulator and architecture-specific write behavior |
 | `agents/base.py` | Real tool-using agent loop and prompt compaction |
 | `agents/forex.py` | MetaTrader 5 forex tools and forex task scoring |
+| `agents/coding_agent.py` | Coding-agent subclass of the same loop (implemented pathway; no reported table) |
 | `coding_evaluation.py` / `forex_evaluation.py` | Evaluation rows, summaries, and reproducible experiment outputs |
 | `web/app.py` | FastAPI dashboard, run persistence, and result aggregation |
 | `rl/` | Discrete policy, state features, utility-teacher labels, and training |
@@ -368,18 +369,18 @@ The **primary experiment** is a live MetaTrader 5 forex agent that uses the same
 
 ### 4.1 Primary Protocol: Live Forex Agent (`step50_live`)
 
-The forex agent is a closed tool loop against MetaTrader 5 (demo). It can request account state, instruments, prices, RSI, candles, and open trades. Orders were disabled on this run. `step50_live` is the completed four-architecture comparison: account baseline, EUR_USD analysis, decision, no order; same goal, tools, and scoring for every architecture; 50-step cap.
+The forex agent is a closed tool loop against MetaTrader 5 (demo). It can request account state, instruments, prices, RSI, candles, and open trades. Orders were disabled on this run. `step50_live` is the completed four-architecture comparison: account baseline, one EUR_USD analysis, decision, no order; same goal, tools, and scoring for every architecture. The step budget is a 50-step safety cap. The runs finished in 7, 8, 10, and 10 steps. That is a short tool loop. The task file marks `long_horizon` so the prompt stays in multi-phase mode; the flag does not lengthen the completed work.
 
 | Item | Setting |
 | :--- | :--- |
 | Environment | MetaTrader 5 demo (live LLM tool loop) |
 | Task | `fx050_live_eurusd_trade` (account + EUR_USD RSI/candles + decision; no order) |
-| Cap | 50 steps |
+| Cap | 50 steps (safety ceiling; realized 7 / 8 / 10 / 10) |
 | Architectures | BA-HAM, Budgeted Retrieval, HiAgent, APC |
 | Shared interface | `MemoryController` seam (no orchestrator lock-in) |
 | Artifact | `outputs/step50_live/` and `outputs/playground_forex_step50_live__*` |
 
-Longer multi-phase forex tasks (`fx001_multi_phase_audit`, `fx002_delayed_recall_rsi_sweep` in `data/tasks/long_horizon_forex.jsonl`) exist as the designed horizon protocol. `step50_live` is the completed matched comparison used in the results chapter.
+`step50_live` is the completed matched live comparison. It is too short to carry the long-horizon claim. Longer multi-phase forex tasks (`fx001_multi_phase_audit`, `fx002_delayed_recall_rsi_sweep` in `data/tasks/long_horizon_forex.jsonl`) are the designed live horizon protocol, and they have not been run as a matched four-architecture table. Reported horizon length comes from the store tasks, which extend to 32 steps.
 
 **Scoring.** Task success and delayed recall are scored from the final answer against required checks (pairs, RSI, account facts). Token cost is the context tokens consumed across the run. Cost-normalized success is $\text{Success} / \max(1, \text{Token Cost})$. When every architecture scores success $= 1$, CNS reduces to inverse tokens; we still report it, but the scientific claim is **matched quality, lower token cost**.
 
@@ -425,13 +426,15 @@ Simulator store budgets (`budgets.py`): Strict 75 / Balanced 130 / Generous 210 
 On both the forex agent and the supporting simulator:
 * **Task Success:** Required facts or checks recovered in the final answer.
 * **Delayed Recall:** Early-step facts restated at the end.
-* **Token Cost:** Context tokens (`tiktoken`).
+* **Token Cost:** Context tokens (`tiktoken` or provider `usage.total_tokens`).
+* **Tokens / step:** Total tokens divided by completed steps. Separates cheaper prompts from a shorter loop.
+* **Tokens @ H:** Prefix sum of per-step tokens through the shortest completed run in a matched comparison (shared horizon \(H\)). Extra-step tokens are the tail after \(H\). Both need per-step traces; the completed `step50_live` artifact predates those traces.
 * **Cost-Normalized Success (CNS):** $\text{Success} / \max(1, \text{Token Cost})$.
 * **Robustness (simulator only):** Success penalized by poisoned or conflicting distractors in the packed context.
 
 ### 4.7 Data Collection and Output Artifacts
 
-Each experiment writes machine-readable artifacts to `outputs/`. For the primary forex comparison, the consolidated table is stored in `outputs/step50_live/summary.json`, while each architecture also has an individual dashboard experiment folder. Each row records task identifier, architecture, budget regime, success, delayed recall, steps, token cost, cost-normalized success, per-step token costs, and the action trace.
+Each experiment writes machine-readable artifacts to `outputs/`. For the primary forex comparison, the consolidated table is stored in `outputs/step50_live/summary.json`, while each architecture also has an individual dashboard experiment folder. Each row records task identifier, architecture, budget regime, success, delayed recall, steps, token cost, tokens/step, Tokens @ H and extra-step tail when traces exist, cost-normalized success, per-step token costs, and the action trace.
 
 The use of JSON and CSV artifacts makes the experiment auditable. A reader can inspect the exact rows that generated the thesis table rather than relying on manually typed numbers. The dashboard is a convenience layer over these artifacts; it is not the source of truth.
 
@@ -443,7 +446,7 @@ The evaluation procedure is:
 2. Run each architecture under the same goal, tool set, model configuration, and step cap.
 3. Persist per-step logs and per-run summaries.
 4. Score the final answer against the required checks.
-5. Compute token cost, cost-normalized success, delayed recall, and horizon utilization.
+5. Compute token cost, tokens/step, Tokens @ H / extra-step tail when traces exist, cost-normalized success, delayed recall, and horizon utilization.
 6. Compare architectures only when the task, tools, and scoring code are shared.
 
 This procedure deliberately avoids comparing unrelated runs. For example, the deterministic simulator and live forex agent are reported separately because they answer different questions.
@@ -462,18 +465,18 @@ The primary result is the live MetaTrader 5 comparison (`step50_live`). Supporti
 
 Table 5.1 reports the four-architecture run on the same `fx050_live_eurusd_trade` task.
 
-| Rank | Architecture | Success | Delayed Recall | Tokens | Steps | CNS |
-| :---: | :--- | :---: | :---: | ---: | ---: | ---: |
-| **1** | **BA-HAM (Ours)** | **1.00** | **1.00** | **10,430** | **7** | **0.000096** |
-| 2 | Budgeted Retrieval | 1.00 | 1.00 | 20,504 | 8 | 0.000049 |
-| 3 | HiAgent | 1.00 | 1.00 | 27,763 | 10 | 0.000036 |
-| 4 | APC | 1.00 | 1.00 | 27,862 | 10 | 0.000036 |
+| Rank | Architecture | Success | Delayed Recall | Tokens | Steps | Tokens/step | CNS |
+| :---: | :--- | :---: | :---: | ---: | ---: | ---: | ---: |
+| **1** | **BA-HAM (Ours)** | **1.00** | **1.00** | **10,430** | **7** | **1,490** | **0.000096** |
+| 2 | Budgeted Retrieval | 1.00 | 1.00 | 20,504 | 8 | 2,563 | 0.000049 |
+| 3 | HiAgent | 1.00 | 1.00 | 27,763 | 10 | 2,776 | 0.000036 |
+| 4 | APC | 1.00 | 1.00 | 27,862 | 10 | 2,786 | 0.000036 |
 
-*Table 5.1: `step50_live` — live MetaTrader 5 forex agent. Source: `outputs/step50_live/summary.json`.*
+*Table 5.1: `step50_live` — live MetaTrader 5 forex agent. Source: `outputs/step50_live/summary.json`. Tokens/step splits cheaper prompts from a shorter loop. Tokens @ H is omitted because this artifact has no per-step traces.*
 
 #### 5.1.1 How to read this table
 1. **Quality is matched, not won.** Every architecture scores 1.00 on success and delayed recall. This is a ceiling. The distinguishing scientific result is **token cost**.
-2. **Token reduction at matched quality.** BA-HAM uses **62.4%** fewer tokens than HiAgent (10,430 vs 27,763), **49.1%** fewer than Budgeted Retrieval (20,504), and **62.6%** fewer than APC (27,862). BA-HAM also finished in 7 steps versus 10 for HiAgent and APC.
+2. **Token reduction at matched quality is mixed with step count.** BA-HAM uses **62.4%** fewer tokens than HiAgent (10,430 vs 27,763), **49.1%** fewer than Budgeted Retrieval (20,504), and **62.6%** fewer than APC (27,862), and finished in 7 steps versus 8 and 10. Tokens/step on this pass are **1,490 / 2,563 / 2,776 / 2,786**, so the gap is not only early finish. Tokens @ H (prefix through shared \(H=7\)) requires per-step traces and is written on later evals.
 3. **CNS is inverse tokens here.** With success $= 1$ for all systems, CNS $= 1/\text{tokens}$. We report it for consistency with the rest of the thesis, not as a separate quality win.
 4. **This is not a trading result.** `step50_live` measures memory handling on a live MT5 analysis task with orders disabled. It does not claim profitability.
 
@@ -522,15 +525,24 @@ Budgeted Retrieval is the strongest simple alternative because it directly tests
 
 The result also shows why the thesis should be framed as a systems-and-evaluation contribution. The learned controller is useful, but the core scientific claim does not depend on presenting a new deep-RL algorithm. The contribution is the controlled integration of hierarchy, budget regimes, controller action space, hard constraints, and reproducible evaluation.
 
+On the held-out delayed-recall store protocol, `baham` and `baham_utility` are now compared directly (Table below; artifact `outputs/rl/rq3_heldout/`). Quality saturates for both. The learned policy matches the teacher, uses 19.4 tokens against 21.8, keeps the fact index and archive constraints intact, and selects the final recall pack without fallback. Mid-horizon retrieves all fall back to the teacher. That is a measured learnability result, not a claim that the policy replaces the twin.
+
+| Controller | Success | Delayed recall | Tokens | Mid fallback | Final fallback | Archive overflow |
+|---|---:|---:|---:|---:|---:|---:|
+| `baham` | 1.00 | 1.00 | 19.4 | 1.00 | 0.00 | 0.00 |
+| `baham_utility` | 1.00 | 1.00 | 21.8 | 0.00 | 0.00 | 0.00 |
+
+*Held-out delayed-recall store protocol: 12 tasks × 3 regimes = 36 episodes; horizons 8 / 16 / 32; training seeds 0–11, evaluation seeds 10000–10011.*
+
 ### 5.7 Answers to the Research Questions
 
 **RQ1:** BA-HAM improves the success–delayed-recall–token operating point on the completed live forex comparison. Since success and delayed recall are tied at 1.00, the improvement is lower token cost at matched quality.
 
 **RQ2:** The supporting simulator indicates that the controller is the main cost lever, while the semantic fact index is the main delayed-recall lever. The plan cache and archive are useful under repeated-procedure and long-horizon pressure but should not be overclaimed from the single forex run.
 
-**RQ3:** The learned controller is implemented as a discrete policy with utility fallback and hard constraints. The thesis treats this as a learnability pathway, while the utility twin remains the primary interpretable controller until broader held-out comparisons are complete.
+**RQ3:** On the held-out delayed-recall store protocol (12 tasks × 3 regimes = 36 episodes; horizons 8 / 16 / 32; training seeds 0–11, evaluation seeds 10000–10011), `baham` matches `baham_utility` at success and delayed recall **1.00**, uses **19.4** tokens versus **21.8**, keeps the fact index present and archive overflow at **0**, and selects the final recall pack without fallback. Mid-horizon retrieves still fall back to the teacher. The utility twin remains the primary interpretable mid-horizon controller. This is a measured store result, not a live-forex comparison. Artifact: `outputs/rl/rq3_heldout/`.
 
-**RQ4:** The same memory-controller seam supports the real forex agent and coding-agent pathways, showing that BA-HAM is an attachable memory subsystem rather than a task-specific prompt trick.
+**RQ4:** The same memory-controller seam runs inside the live forex tool loop (account, market data, RSI, disabled order path) without a custom orchestrator. That is the completed transfer evidence. A `CodingAgent` subclass uses the same `RealMemoryAgent` / `MemoryController` loop, and `coding-eval` / `publication-eval` can score it; no completed coding matrix is reported, so this thesis does not answer RQ4 with coding results.
 
 ---
 
@@ -540,15 +552,15 @@ No empirical systems thesis is complete without an honest account of what the ev
 
 ### 6.1 Internal Validity
 
-The primary internal-validity risk is the ceiling effect in `step50_live`: every architecture reaches success and delayed recall 1.00. This means the experiment cannot claim BA-HAM has higher task accuracy on that task. The correct claim is lower token cost at matched measured quality. A second risk is prompt sensitivity: LLM agents can change behavior under small prompt variations. This is mitigated by using the same goal, tools, scoring, and step cap across architectures, but it is not eliminated.
+The primary internal-validity risk is the ceiling effect in `step50_live`: every architecture reaches success and delayed recall 1.00. This means the experiment cannot claim BA-HAM has higher task accuracy on that task. The correct claim is lower token cost at matched measured quality. Total tokens are also confounded with step count: each extra step is another billed model call. The protocol therefore records tokens/step and, when traces exist, Tokens @ H plus the extra-step tail. On this pass tokens/step still favors BA-HAM (1,490 vs 2,563–2,786), so the gap is not only early finish. A second risk is prompt sensitivity: LLM agents can change behavior under small prompt variations. This is mitigated by using the same goal, tools, scoring, and step cap across architectures, but it is not eliminated.
 
 ### 6.2 Construct Validity
 
-Token cost is a proxy for computational cost, not a complete billing model. Real provider cost depends on model pricing, cached tokens, output length, infrastructure, and latency. Similarly, delayed recall is operationalized as final-answer checks. This is appropriate for the thesis question, but it does not measure every kind of memory quality, such as nuanced reasoning over conflicting evidence.
+Token cost is a proxy for computational cost, not a complete billing model. Real provider cost depends on model pricing, cached tokens, output length, infrastructure, and latency. Total tokens also mix loop length with per-step prompt size; tokens/step and Tokens @ H are the unconfounded readings. Similarly, delayed recall is operationalized as final-answer checks. This is appropriate for the thesis question, but it does not measure every kind of memory quality, such as nuanced reasoning over conflicting evidence.
 
 ### 6.3 External Validity
 
-The live result is one completed matched forex task. Longer tasks and multiple model families would strengthen external validity. The deterministic simulator broadens mechanism coverage, but it is not a substitute for public long-horizon agent benchmarks. The coding-agent bridge demonstrates transfer of the controller seam, but the thesis should not claim universal dominance over software-engineering benchmarks without larger experiments.
+The live result is one completed matched forex task, and the task is short: one pair, finished in 7–10 steps under a 50-step cap. It does not test retention across a long horizon. A longer live loop, more tasks, and multiple model families would be required before the live table is long-horizon evidence. The deterministic simulator broadens mechanism coverage, but it is not a substitute for public long-horizon agent benchmarks. A coding-agent subclass attaches to the same seam, and `publication-eval` can run it; that is an implemented pathway, not a reported coding table. RQ4 is therefore answered for forex only. The thesis does not claim software-engineering transfer or dominance on coding benchmarks.
 
 From an examiner's perspective, the most important empirical strengthening is to evaluate **more tasks, more random seeds, and at least one additional benchmark family**. The artifact now supports this through a first-class cross-domain evaluation path:
 
@@ -569,11 +581,11 @@ The HiAgent and APC baselines are mechanism-level, paper-aligned implementations
 
 ### 6.5 Learned-Controller Validity
 
-The learned controller is a compact discrete policy trained with imitation and REINFORCE. It is not a novel deep-RL algorithm. Its main role is to show that BA-HAM's controller action space can be learned while hard constraints preserve fact-index and archive behavior. Broader held-out evaluation is needed before claiming that the learned policy consistently outperforms the utility twin.
+The learned controller is a compact discrete policy trained with imitation and REINFORCE. It is not a novel deep-RL algorithm. The held-out store comparison measures it against the utility twin: quality matches at a ceiling, tokens are slightly lower, hard constraints hold, and the policy fires on the final recall step while mid-horizon retrieves fall back to the teacher. That is a match, not dominance, and not a live-forex learnability result.
 
 ### 6.6 Domain and Safety Limitations
 
-The forex agent is a convenient long-horizon tool environment, not a financial product. Orders are disabled in the primary run, and no trading advice or profitability claim is made. In high-stakes domains, BA-HAM would need additional governance, monitoring, and human approval layers.
+The forex agent is a convenient live tool environment. The completed task is a short loop, not a long-horizon workload, and it is not a financial product. Orders are disabled in the primary run, and no trading advice or profitability claim is made. In high-stakes domains, BA-HAM would need additional governance, monitoring, and human approval layers.
 
 ### 6.7 Summary of Limitations
 
@@ -586,7 +598,7 @@ The thesis establishes a defensible systems result: budget-aware hierarchical co
 ### 7.1 Conclusion
 This thesis argued that long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM contributes (1) a five-tier store that separates procedural and factual memory, (2) a dual controller—interpretable utility twin and learned discrete policy with hard safety/budget constraints—and (3) a live MetaTrader 5 evaluation against Budgeted Retrieval, HiAgent, and APC on the same forex task.
 
-On `step50_live`, all four architectures complete the task at success and delayed recall 1.00; BA-HAM uses **62.4%** fewer tokens than HiAgent, **49.1%** fewer than Budgeted Retrieval, and **62.6%** fewer than APC. The supporting simulator explains the mechanism (controller as cost lever; fact index as recall lever) but is not the main result. The contribution is a **systems-and-evaluation** result: budget-aware hierarchical memory control lowers context cost at matched quality on a live tool-using agent—not a claim of trading profit or universal memory supremacy.
+On `step50_live`, all four architectures complete a short one-pair loop (7–10 steps) at success and delayed recall 1.00; BA-HAM uses **62.4%** fewer tokens than HiAgent, **49.1%** fewer than Budgeted Retrieval, and **62.6%** fewer than APC. That token gap is a single-run observation on a short task. It is not long-horizon evidence. The store matrix is where horizon length is varied. The supporting simulator explains the mechanism (controller as cost lever; fact index as recall lever). The contribution is a **systems-and-evaluation** result: budget-aware hierarchical memory control lowers context cost at matched quality on a live tool-using agent—not a claim of trading profit or universal memory supremacy.
 
 ### 7.2 Contributions Revisited
 
@@ -598,7 +610,7 @@ The thesis makes four defensible contributions:
 4. It evaluates the artifact against Budgeted Retrieval, HiAgent, and APC under a shared protocol, showing lower token use at matched quality on a live tool-using agent.
 
 ### 7.3 Future Work
-* **Held-out RL evaluation:** Systematic comparison of `baham` vs `baham_utility` vs a flat learned controller (no hierarchy) across regimes and stress mixes.
+* **Live and non-ceiling learnability:** Compare `baham` vs `baham_utility` on the forex protocol, and on a delayed-recall family where quality can move. Reduce mid-horizon fallback before calling the policy an independent packer. A flat learned controller without the hierarchy would test whether the tiers carry the held-out match.
 * **Public agent benchmarks:** the codebase now includes `publication-eval` for multi-task, multi-seed forex + coding evaluation with confidence intervals. A stronger publication extension would add SWE-bench-class coding or web-agent benchmark subsets to the same driver.
 * **Dollar-aware budgets:** Map token regimes to provider pricing and cache hits.
 * **Controller–evolution coupling:** Use BA-HAM as an economic governor over expensive self-evolving memory loops (e.g., A-MEM-style consolidation) rather than replacing them.

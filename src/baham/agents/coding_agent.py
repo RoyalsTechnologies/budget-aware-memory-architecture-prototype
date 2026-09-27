@@ -68,6 +68,11 @@ def _git_changed_files(workspace: Path) -> list[str]:
     return files
 
 
+def _explicitly_finished(result: AgentRunResult) -> bool:
+    """True only when the coding agent emitted an explicit finish action."""
+    return any(log.action == "finish" for log in result.logs)
+
+
 class CodingAgent(RealMemoryAgent):
     """Repository coding agent with exploration, edit, test, and scored completion."""
 
@@ -111,7 +116,13 @@ class CodingAgent(RealMemoryAgent):
             tests_passed = _run_tests(self._workspace)
         files_changed = _git_changed_files(self._workspace) if self.allow_write else []
 
-        success = base.success
+        # The generic real-agent loop treats step-budget exhaustion after useful
+        # tool work as success so forex/tool-loop demos are not marked failed
+        # solely because a small model omitted ``finish``. For coding tasks,
+        # that fallback is too permissive: a partially edited workspace should
+        # not count as a completed build unless the agent explicitly finishes,
+        # then passes the requested answer checks and tests below.
+        success = base.success and _explicitly_finished(base)
         if self.success_checks:
             success = success and passed == total
         if self.verify_tests:

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..config import PROJECT_ROOT
+from ..memory import fact_index_cap
 from ..models import Budget, BudgetRegime, MemoryItem, Task
 from .actions import BahamAction, action_mask, decode_action, encode_action
 from .apply import (
@@ -223,7 +224,12 @@ class BahamRlController:
             arch = store.architecture
             # Hard guarantee: keep the compact fact index fresh for delayed recall.
             if arch is None or arch.uses_semantic_memory:
-                store.update_baham_fact_index(task.id, step, task.description)
+                store.update_baham_fact_index(
+                    task.id,
+                    step,
+                    task.description,
+                    max_facts=fact_index_cap(budget.max_context_tokens),
+                )
             # Hard budget: never leave episodic above the archive cap.
             if arch is None or arch.uses_archive:
                 if len(store.episodic) > budget.max_archive_items:
@@ -242,9 +248,9 @@ def infer_expert_action(
 ) -> BahamAction:
     """Map heuristic retrieve_baham intent to a discrete expert action.
 
-    Prefer thrifty packs: mid-horizon k=1; recall may use k=2 for one
-    provenance expand under non-strict budgets. Index text alone carries
-    delayed-recall facts, so expansion is optional quality polish.
+    Prefer thrifty packs: mid-horizon and recall both use k=1. A generous
+    budget may use k=2 so one provenance source can follow the index.
+    Index text alone carries delayed-recall facts.
     """
     q = query.lower()
     has_recall_cue = any(
@@ -272,11 +278,11 @@ def infer_expert_action(
         finished_plan = "finish" in {str(step).lower() for step in template_steps}
     if recall and has_index:
         route = "fact_index"
-        # Strict: index-only. Balanced/generous: allow one source expand.
+        # Strict and balanced: index only. Generous may attach one source.
         k = (
-            1
-            if budget.max_context_tokens <= 75
-            else min(2, budget.max_retrievals_per_step)
+            min(2, budget.max_retrievals_per_step)
+            if budget.max_context_tokens >= 210
+            else 1
         )
     elif finished_plan and not recall:
         # Only recommend finished templates (cross-episode reuse). Incomplete

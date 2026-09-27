@@ -192,7 +192,8 @@ You cannot claim "long-horizon" without measuring it. Design the evaluation befo
 scaling up.
 
 - **Metrics** — task success, **delayed-recall success** (the long-horizon-specific
-  metric), token cost, cost-normalized success, robustness.
+  metric), token cost, tokens/step, Tokens @ H / extra-step tail when traces
+  exist, cost-normalized success, robustness.
 - **Controlled benchmark** — deterministic simulation isolates memory logic from
   LLM stochasticity.
 - **Real-world bridge** — live-LLM agents (coding, forex) for external validity.

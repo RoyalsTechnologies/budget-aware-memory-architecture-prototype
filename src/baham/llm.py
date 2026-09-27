@@ -14,6 +14,7 @@ from .config import agent_model, llm_credentials
 # per-token cost, so long-horizon steps with a growing context can take minutes
 # per call. Default the socket timeout generously and let LLM_TIMEOUT override it.
 DEFAULT_LLM_TIMEOUT = 600
+DEFAULT_TEMPERATURE = 0.0
 
 
 def _resolve_timeout(timeout: int | None) -> int:
@@ -74,7 +75,7 @@ def extract_completion_content(data: Any, *, model: str | None = None) -> str:
 def call_chat(
     messages: list[dict[str, str]],
     model: str | None = None,
-    temperature: float = 0,
+    temperature: float = DEFAULT_TEMPERATURE,
     timeout: int | None = None,
 ) -> dict[str, Any]:
     """Call an OpenAI-compatible chat completions API."""

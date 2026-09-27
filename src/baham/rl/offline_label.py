@@ -138,9 +138,7 @@ def relabel_agent_run(
     """
     logs = [log for log in (data.get("logs") or []) if isinstance(log, dict)]
     tool_logs = [
-        log
-        for log in logs
-        if str(log.get("action") or "") not in {"", "parse_error"}
+        log for log in logs if str(log.get("action") or "") not in {"", "parse_error"}
     ]
     if len(tool_logs) < 1:
         return None, 0

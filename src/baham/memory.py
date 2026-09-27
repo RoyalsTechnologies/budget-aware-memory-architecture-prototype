@@ -15,7 +15,7 @@ EVIDENCE_MARKER = "Evidence observed:"
 NOISE_MARKER = "Additional noisy or conflicting observation:"
 ARCHIVE_FACTS_MARKER = "Compressed archive facts:"
 ARCHIVE_FALLBACK_MARKER = "Compressed archive:"
-FACT_INDEX_MARKER = "BA-HAM compact final deliverable evidence index"
+FACT_INDEX_MARKER = "evidence-index"
 
 # Live MT5 / broker JSON keys worth indexing for delayed recall + thrift.
 # Values are alphanumeric-normalized (see key_norm in _compact_facts_from_jsonish).
@@ -40,6 +40,45 @@ _JSON_FACT_KEYS = {
 
 def new_id(counter: Iterator[int], prefix: str = "m") -> str:
     return f"{prefix}{next(counter):05d}"
+
+
+def fact_index_cap(max_context_tokens: int) -> int:
+    """How many atomic facts the compact index may hold under a store budget.
+
+    Strict keeps six, balanced eight, generous twelve. Early facts are preferred
+    so delayed recall survives the cap.
+    """
+    tokens = int(max_context_tokens)
+    if tokens <= 75:
+        return 6
+    if tokens <= 130:
+        return 8
+    return 12
+
+
+def recall_source_limit(max_context_tokens: int) -> int:
+    """Provenance items appended after the fact index on a recall query.
+
+    Strict and balanced stay index-only. Generous may attach one source.
+    """
+    return 1 if int(max_context_tokens) >= 210 else 0
+
+
+def _atomic_compact_facts(result: str) -> list[str]:
+    """Split a stored ``key=value; PAIR`` line back into atomic facts."""
+    parts = [part.strip() for part in result.split(";") if part.strip()]
+    if not parts:
+        return []
+
+    def _atomic(part: str) -> bool:
+        if re.fullmatch(r"[A-Z]{3}_[A-Z]{3}", part):
+            return True
+        key, sep, _value = part.partition("=")
+        return bool(sep) and " " not in key.strip()
+
+    if all(_atomic(part) for part in parts):
+        return parts
+    return []
 
 
 def _split_fact_list(text: str, *, sep: str = ",") -> list[str]:
@@ -115,6 +154,9 @@ def extract_observed_evidence(content: str) -> list[str]:
         # pretty-print brace lines or the whole object as one "fact".
         if result[:1] in "{[":
             return _compact_facts_from_jsonish(result)
+        atomic = _atomic_compact_facts(result)
+        if atomic:
+            return atomic
         lines = [line.strip() for line in result.splitlines() if line.strip()]
         if lines:
             return lines[:4]
@@ -304,7 +346,11 @@ class MemoryStore:
         return extract_observed_evidence(item.content)
 
     def update_baham_fact_index(
-        self, task_id: str, step: int, task_description: str = ""
+        self,
+        task_id: str,
+        step: int,
+        task_description: str = "",
+        max_facts: int | None = None,
     ) -> None:
         """Maintain BA-HAM's compact controller-selected evidence index.
 
@@ -345,24 +391,29 @@ class MemoryStore:
             return
 
         # Keep exactly one current compact index to avoid semantic-memory bloat.
-        # Prefer early durable facts (delayed recall) then recent ones (currency),
-        # capped tightly so the controller can stay token-efficient.
-        early = facts[:8]
-        recent = [fact for fact in facts[-8:] if fact not in early]
-        kept = (early + recent)[:12]
-        kept_sources = source_ids[:8] + [
-            sid for sid in source_ids[-8:] if sid not in source_ids[:8]
-        ]
-        kept_sources = kept_sources[:12]
+        # Most of the cap is the oldest trusted facts (delayed recall). A short
+        # tail keeps the latest measurements when the horizon is longer than
+        # the cap.
+        cap = 12 if max_facts is None else max(1, int(max_facts))
+        reserve = max(1, cap // 4) if len(facts) > cap else 0
+        early = facts[: cap - reserve]
+        recent = (
+            [fact for fact in facts[-reserve:] if fact not in early] if reserve else []
+        )
+        kept = (early + recent)[:cap]
+        early_sources = source_ids[: cap - reserve]
+        recent_sources = (
+            [sid for sid in source_ids[-reserve:] if sid not in early_sources]
+            if reserve
+            else []
+        )
+        kept_sources = (early_sources + recent_sources)[:cap]
         self.semantic = [
             item
             for item in self.semantic
             if item.metadata.get("kind") != "baham_fact_index"
         ]
-        content = (
-            "BA-HAM compact final deliverable evidence index for quality-cost retrieval: "
-            + "; ".join(kept)
-        )
+        content = f"{FACT_INDEX_MARKER}: " + "; ".join(kept)
         self.add(
             Tier.SEMANTIC,
             content,
@@ -474,9 +525,11 @@ class MemoryStore:
         """Budget-aware BA-HAM retrieval: plan-cache → compact index → episodic.
 
         Priority for high success at minimal tokens:
-        1. Strong plan-cache hit (+ optional compact fact index)
-        2. Compact fact index on recall-style queries
-        3. Utility-ranked packing under retrieval/token budgets
+        1. Recall query with a fact index: the index alone (one source only
+           under a generous budget). No plan template and no source dump.
+        2. Finished plan-cache hit on a non-recall query, plus the index.
+        3. Empty pack for every other non-recall query.
+        4. Utility-ranked packing only when a recall query has no index.
         """
         scored = []
         tier_bonus = {
@@ -525,13 +578,22 @@ class MemoryStore:
             tokens_used += item.token_cost
             return True
 
+        source_limit = recall_source_limit(budget.max_context_tokens)
+
         def _expand_index(index_item: MemoryItem) -> None:
+            if source_limit <= 0:
+                return
+            added = 0
             for source_id in index_item.source_ids:
                 source = by_id.get(source_id)
                 if source is None:
                     continue
-                _try_add(source, require_novelty=False)
-                if len(selected) >= budget.max_retrievals_per_step:
+                if _try_add(source, require_novelty=False):
+                    added += 1
+                if (
+                    added >= source_limit
+                    or len(selected) >= budget.max_retrievals_per_step
+                ):
                     break
 
         def _fact_index() -> MemoryItem | None:
@@ -550,8 +612,6 @@ class MemoryStore:
         if is_recall_query and index_item is not None:
             _try_add(index_item, require_novelty=False)
             _expand_index(index_item)
-            if plan_hit is not None:
-                _try_add(plan_hit[1], require_novelty=False)
             if selected:
                 return selected
         if plan_hit is not None and not is_recall_query:
@@ -681,7 +741,9 @@ class MemoryStore:
             for item in selected:
                 evidence_terms.update(terms(item.content))
             coverage = len(query_terms & evidence_terms) / max(1, len(query_terms))
-            selected_scores = [score for score, item in scored if item.id in selected_ids]
+            selected_scores = [
+                score for score, item in scored if item.id in selected_ids
+            ]
             mean_score = sum(selected_scores) / max(1, len(selected_scores))
             budget_fill = tokens_used / max(1, max_tokens or tokens_used or 1)
             # Enough relevant coverage should stop early; fuller packs need
@@ -934,7 +996,9 @@ class MemoryStore:
                 template_score = hybrid_relevance(query, item.content)
                 reuse_conditions = " ".join(item.metadata.get("reuse_conditions", []))
                 condition_score = (
-                    hybrid_relevance(query, reuse_conditions) if reuse_conditions else 0.0
+                    hybrid_relevance(query, reuse_conditions)
+                    if reuse_conditions
+                    else 0.0
                 )
                 score = (
                     (0.50 * keyword_match)

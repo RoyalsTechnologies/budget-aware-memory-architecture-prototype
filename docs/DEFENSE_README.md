@@ -15,13 +15,13 @@ Related artifacts:
 
 This is a **strong MS systems-and-evaluation thesis** when framed correctly:
 
-> Long-horizon agent memory should be treated as **budgeted hierarchical control**. BA-HAM’s five-tier store + dual controller (utility twin / learned policy with hard constraints) improves the success–delayed-recall–token operating point versus Budgeted Retrieval, HiAgent, and APC under a shared protocol.
+> Long-horizon agent memory should be treated as **budgeted hierarchical control**. On a ten-seed store matrix, BA-HAM’s five-tier store + dual controller improves the quality–cost trade-off versus Budgeted Retrieval and full-context without dominating raw success. A live MT5 run shows the same seam works; it does not yet rank quality.
 
 It is **not** a claim that you invented cognitive memory tiers, solved the trilemma absolutely, or introduced a new deep-RL algorithm. Those overclaims are what turn an A into a B.
 
 **Primary comparison:** BA-HAM (`baham`) vs Budgeted Retrieval (`fixed_rag`) · HiAgent · APC
 **Ablations:** `baham_utility`, `baham_no_controller`, tier knockouts
-**External validity bridges:** long-horizon coding agent · forex agent
+**External validity shown:** live forex agent. Coding agent is implemented on the same seam; no coding table is reported.
 
 ---
 
@@ -45,39 +45,34 @@ This thesis makes a sharper CS claim:
 
 ## 2. Empirical Story You Can Defend
 
-**Primary result** is the live MetaTrader 5 run (`step50_live`), not the simulator.
+**Statistical result** is the ten-seed store matrix (quality and cost both move). `step50_live` is a live protocol check at a quality ceiling.
 
-| Architecture | Success | Delayed Recall | Tokens | Steps | CNS |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **BA-HAM** | **1.00** | **1.00** | **10,430** | **7** | **0.000096** |
-| Budgeted Retrieval | 1.00 | 1.00 | 20,504 | 8 | 0.000049 |
-| HiAgent | 1.00 | 1.00 | 27,763 | 10 | 0.000036 |
-| APC | 1.00 | 1.00 | 27,862 | 10 | 0.000036 |
+On the seed-10 matrix, hybrid BA-HAM has mean success **0.82** and delayed recall **0.96** at **743** tokens; full-context keeps success **0.99** at **1,286** tokens. That is a quality–cost trade-off, not raw-success dominance.
 
-Quality is matched. The claim is token cost. The 18-task simulator is a supporting mechanism check only. Document QA is not a thesis goal.
+`step50_live` (one matched pass): every architecture scores success and delayed recall **1.00**. Token counts on that pass were 10,430 / 20,504 / 27,763 / 27,862 in 7 / 8 / 10 / 10 steps (about 1,490 / 2,563 / 2,776 / 2,786 tokens per step). The 50-step number is a safety cap. The task is one account read plus one EUR_USD analysis. **Do not call this run long-horizon.** The `long_horizon` flag on the task only selects the multi-phase prompt. Long-horizon length in the reported results is the store matrix (up to 32 steps). Designed longer live tasks (`fx001`, `fx002`) are unrun. Total tokens mix fewer calls with cheaper calls; tokens/step still favors BA-HAM, so the gap is not only early finish. Those numbers are a point estimate, not a finding. The completed artifact does not record the model; later runs write `manifest.json` (model, temperature 0, tokenizer, prompt hash, seeds) and a shared-horizon / tail split when per-step traces exist.
 
-**To strengthen N / RQ3**, run the defense forex protocol (two tasks, five architectures including `baham_utility`, two repeat runs, balanced budget):
+**To turn the live token column into a finding**, run the defense forex protocol (two tasks, five architectures including `baham_utility`, two repeat runs, balanced budget):
 
 ```bash
 bash scripts/run_defense_forex_eval.sh
 ```
 
-Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM repeats are not deterministic; `--seeds` labels independent runs.
+Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM repeats are not deterministic; `--seeds` labels independent runs. The driver writes a protocol manifest.
 
 **Defend like this:**
 
-- BA-HAM’s win is **cost at matched/high quality** (~**62.4%** fewer tokens than HiAgent).
-- Treat absolute 1.0 scores as **protocol ceilings**, not universal perfection.
-- APC’s failure is on **factual delayed recall**, not a claim that plans are useless.
+- The quality–cost claim is the **ten-seed store matrix**, not the live 1.00s.
+- Treat `step50_live` 1.00 scores as **protocol ceilings**. Do not lead with 62.4% fewer tokens. If asked whether more steps simply consume more tokens: yes, each extra step is another bill, but tokens/step on that pass is still lower for BA-HAM.
+- APC’s failure is on **factual delayed recall** in the simulator, not a claim that plans are useless.
 
 ---
 
 ## 3. Research Questions (Memorize These)
 
-- **RQ1:** Does budgeted hierarchical control beat Budgeted Retrieval, HiAgent, and APC on the Pareto trade-off?
+- **RQ1:** Does budgeted hierarchical control improve the quality–cost trade-off vs Budgeted Retrieval, HiAgent, and APC? Statistical answer: seed-10 matrix. Live `step50_live` cannot rank quality.
 - **RQ2:** Which BA-HAM parts are necessary (controller, index, plan-cache, archive)?
-- **RQ3:** Can a learned discrete policy match/beat the utility twin without breaking hard constraints?
-- **RQ4:** Does the controller seam transfer to tool-using coding/forex agents?
+- **RQ3:** On held-out delayed-recall store tasks, does `baham` match `baham_utility` without breaking hard constraints? Result: both 1.00/1.00, 19.4 vs 21.8 tokens, final-recall fallback 0, mid-horizon fallback 1.00. Utility twin remains the mid-horizon controller. Artifact: `outputs/rl/rq3_heldout/`.
+- **RQ4:** Does the controller seam transfer to a tool-using forex agent? Answered by the live MT5 loop. A coding-agent subclass exists; it is not a reported result.
 
 ---
 
@@ -89,11 +84,11 @@ Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM r
 
 ### Q2. Why is synthetic success ~100%? Ceiling effects?
 
-> Yes—the controlled simulator isolates memory logic and can saturate quality metrics. Our primary claim is therefore the **Pareto cost reduction at matched quality**, plus ablations and agent bridges. We explicitly discuss ceiling effects as a limitation.
+> The three-way simulator can saturate. The **ten-seed matrix does not**: hybrid BA-HAM success is 0.82 vs full-context 0.99. `step50_live` is a live ceiling (all 1.00). Do not treat those 1.00s as a quality result. The live token column is \(n{=}1\).
 
 ### Q3. What is the RL contribution?
 
-> RL is a **discrete controller over BA-HAM actions** (route × k × maintenance), trained by imitating the utility twin then REINFORCE, with hard fact-index and archive constraints. It is a systems learnability result, not a new RL algorithm. If it does not beat `baham_utility` on held-out tasks, the utility twin remains the primary interpretable controller—and that is still a valid thesis.
+> RL is a **discrete controller over BA-HAM actions** (route × k × maintenance), trained by imitating the utility twin then REINFORCE, with hard fact-index and archive constraints. It is a systems learnability result, not a new RL algorithm. On the held-out store protocol it matches `baham_utility` at a quality ceiling (1.00/1.00, 19.4 vs 21.8 tokens) and fires on the final recall step; mid-horizon retrieves fall back to the teacher. The utility twin remains the primary interpretable controller—and that is still a valid thesis.
 
 ### Q4. Why include Budgeted Retrieval, HiAgent, and APC?
 
@@ -106,6 +101,15 @@ Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM r
 - That APC is useless everywhere
 - That token utility ≡ dollar billing
 - That five tiers are a scientific invention
+- That `step50_live` is a long-horizon result (it finished in 7–10 steps)
+
+### Q6. Isn’t the live task too short to be “long-horizon”?
+
+> Yes. `step50_live` finished in 7–10 steps. Fifty is the cap, not the work. The recall gap is an account fact restated after one pair. Long-horizon evidence is the store: tasks to 32 steps, plus a separate store stress at 8 / 100 / 1,000. The longer live forex file exists and has not been run as the matched table.
+
+### Q7. Aren’t token savings just fewer steps?
+
+> Each extra step is another billed model call, so total tokens mix loop length with prompt size. On `step50_live`, BA-HAM also has lower tokens/step (about 1,490 vs 2,563–2,786). Later evals write **Tokens @ H** (prefix through the shortest completed run) plus extra-step tail tokens. The Results table and token chart mark that shared horizon. Do not treat the 62.4% total as a pure memory-thrift finding.
 
 ---
 
@@ -116,10 +120,10 @@ Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM r
 3. RQs
 4. BA-HAM tiers + dual controller + hard constraints
 5. Protocol: budgets, metrics, Budgeted Retrieval/HiAgent/APC
-6. Results: Pareto table + 62.4% cost story (humble on ceilings)
+6. Results: seed-10 quality–cost matrix, then step50 as a live ceiling / point estimate
 7. Ablations: utility twin / no-controller / tiers
-8. Agents: coding + forex as external validity
-9. Limits + future work (held-out RL, public benchmarks)
+8. Agents: live forex as the RQ4 result; coding as an implemented, unreported pathway
+9. Limits + future work (live baham vs utility, public benchmarks)
 10. Reproducibility demo
 
 ---
@@ -138,7 +142,7 @@ PYTHONPATH=src python3 -m baham.cli train-rl \
   --out outputs/rl/baham_policy.json
 ```
 
-**Stress table** (report separately from forex): horizons **8 / 100 / 1000** on delayed-recall vs Budgeted Retrieval (`fixed_rag`), HiAgent, APC, `baham`, `baham_utility`. Artifact: `outputs/rl/long_horizon_eval.json`.
+**RQ3 table** (report separately from forex): held-out `baham` vs `baham_utility` on horizons **8 / 16 / 32**, three regimes. Artifact: `outputs/rl/rq3_heldout/`. Reproduce with `bash scripts/run_rq3_heldout_eval.sh`.
 
 Held-out results with the current main checkpoint:
 
@@ -160,7 +164,7 @@ PYTHONPATH=src python3 -m baham.cli label-offline --runs outputs/agent_runs --ou
 
 ## 7. Quick Reproduction Commands
 
-Long-horizon coding evaluation (primary live path):
+Long-horizon coding evaluation (implemented driver; not a reported RQ4 table):
 
 ```bash
 PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval

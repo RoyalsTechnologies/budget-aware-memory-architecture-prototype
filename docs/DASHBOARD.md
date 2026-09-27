@@ -30,7 +30,8 @@ It displays:
 - experiment summary cards;
 - quality-cost architecture comparison across BA-HAM, Budgeted Retrieval, HiAgent, and APC;
 - long-horizon delayed-recall chart;
-- architecture summary table;
+- architecture summary table with **Tokens / step**, **Tokens @ H** (prefix through the shortest completed run), and **extra-step tokens**;
+- per-step token chart with a dashed shared-horizon line;
 - run-level results table.
 
 The Forex Agent includes a multi-pair workflow. Use the dashboard example
@@ -94,4 +95,4 @@ cd /Users/macintosh/development/budget-aware-memory-architectures-prototype
 PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 ```
 
-The default coding evaluation includes `fixed_rag` (reported as **Budgeted Retrieval**), `hiagent`, `agentic_plan_caching`, and `baham`.
+`coding-eval` is a dashboard/driver path. The reported RQ4 evidence is the live forex tool loop, not a coding table. The default coding evaluation includes `fixed_rag` (reported as **Budgeted Retrieval**), `hiagent`, `agentic_plan_caching`, and `baham`.

@@ -66,7 +66,8 @@ class EmpiricalBahamContextTest(unittest.TestCase):
             },
             {
                 "path": "b.md",
-                "text": "Beta evidence: delayed recall needs a semantic fact index. " * 20,
+                "text": "Beta evidence: delayed recall needs a semantic fact index. "
+                * 20,
             },
         ]
         chunks = [c for d in docs for c in chunk_text(d["path"], d["text"])]

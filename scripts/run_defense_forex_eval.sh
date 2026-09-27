@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Defense-grade forex comparison: two tasks, five architectures, two repeat runs.
-# Requires a working LLM (.env) and MetaTrader 5 (docker compose siliconmt5).
+# Seeded live forex comparison: two tasks, five architectures, two repeat runs.
+# Writes outputs/forex_eval_defense/manifest.json with model, temperature,
+# tokenizer, prompt hash, and seeds. Requires a working LLM (.env) and
+# MetaTrader 5 (docker compose siliconmt5).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONPATH=src

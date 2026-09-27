@@ -12,7 +12,7 @@ The thesis topic remains broad. The implemented artifact is named **BA-HAM**: Bu
 - Benchmark architectures: Budgeted Retrieval, HiAgent-style hierarchical working memory, Agentic Plan Caching-style procedural memory, and BA-HAM.
 - Three budget regimes: strict, balanced, generous.
 - Synthetic long-horizon tasks with clean/noisy/stale/poisoned stress conditions.
-- JSONL logs, CSV/JSON summaries, per-step token curves, and RL training manifests.
+- JSONL logs, CSV/JSON summaries, per-step token curves, tokens/step plus a shared-horizon (`Tokens @ H`) / tail split, and RL training manifests.
 - Deterministic simulation is a supporting mechanism check. The primary experiment is the live MetaTrader 5 forex agent (`forex-eval` / Experiment 55). Real forex runs require an LLM backend.
 - Forex agent tools include single-pair RSI/order actions and a multi-pair RSI workflow that places one capped order per requested pair when live orders are enabled.
 
@@ -23,15 +23,18 @@ cd /Users/macintosh/development/budget-aware-memory-architectures-prototype
 PYTHONPATH=src python3 -m baham.cli --help
 PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
 PYTHONPATH=src python3 -m baham.cli train-rl --out outputs/rl/baham_policy.json
+bash scripts/run_rq3_heldout_eval.sh
 bash scripts/run_defense_forex_eval.sh
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
 `train-rl` imitates the BA-HAM utility controller, then fine-tunes the same
-discrete memory-action policy with REINFORCE. If `outputs/rl/trajectories/`
-contains logged real-agent retrieve episodes, the command auto-loads them for
-convenience and records that fact explicitly in a sidecar manifest next to the
-checkpoint, e.g. `outputs/rl/baham_policy.manifest.json`.
+discrete memory-action policy with REINFORCE. `eval-rl` then compares `baham`
+against `baham_utility` on held-out delayed-recall tasks (RQ3). If
+`outputs/rl/trajectories/` contains logged real-agent retrieve episodes, the
+train command auto-loads them for convenience and records that fact explicitly
+in a sidecar manifest next to the checkpoint, e.g.
+`outputs/rl/baham_policy.manifest.json`.
 
 ## RL controller training and provenance
 
@@ -66,6 +69,7 @@ The prototype is designed to produce pilot Chapter Four/Five evidence:
 
 - task success
 - estimated token cost
+- tokens per step, and when traces exist Tokens @ H (prefix through the shortest completed run) plus extra-step tail tokens
 - latency proxy
 - retrieval precision
 - useful-memory ratio
@@ -123,7 +127,8 @@ Publication-oriented contribution claims and next-step evaluation improvements a
 Current status: promising pilot evidence. Before submission, strengthen the work with tokenizer-aware cost estimation, repeated seeded task variants, stronger archive/plan-cache stress tests, confidence intervals, and publication-ready Pareto analyses.
 
 Current benchmark focus: BA-HAM against Budgeted Retrieval, HiAgent, and Agentic Plan Caching.
-Run the current long-horizon coding evaluation with:
+The reported RQ4 evidence is the live forex tool loop. `coding-eval` is an implemented driver, not a reported thesis table.
+Run the long-horizon coding evaluation with:
 
 ```bash
 PYTHONPATH=src python3 -m baham.cli coding-eval --out outputs/coding_eval
@@ -156,7 +161,7 @@ PYTHONPATH=src python3 -m baham.cli publication-eval \
   --budget-regime balanced
 ```
 
-The command runs forex plus coding/app-building tasks across the thesis benchmark architecture set and reports means, sample standard deviations, and 95% confidence-interval half-widths.
+The command can run forex plus coding/app-building tasks across the thesis benchmark architecture set and report means, sample standard deviations, and 95% confidence-interval half-widths. A completed coding matrix is not part of the reported RQ4 evidence.
 
 
 ### 126-pair RSI forex stress task

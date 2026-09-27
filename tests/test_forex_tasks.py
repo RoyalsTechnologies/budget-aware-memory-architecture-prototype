@@ -85,8 +85,9 @@ class ForexTasksTest(unittest.TestCase):
             ["USDCAD", "RSI", "open trade", "H4"],
             logs=logs,
         )
-        self.assertEqual(total, 4)
-        self.assertEqual(passed, 4)
+        # Label checks bind to observed RSI and non-zero open-trade count.
+        self.assertEqual(total, 5)
+        self.assertEqual(passed, 5)
         self.assertEqual(score, 1.0)
 
         _score, omitted_passed, _total = _score_forex_answer(

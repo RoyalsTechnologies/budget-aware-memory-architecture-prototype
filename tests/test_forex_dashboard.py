@@ -72,4 +72,5 @@ class ForexDashboardApiTest(unittest.TestCase):
         ]
         agg = _aggregate(rows, "architecture")
         self.assertEqual(agg[0]["mean_horizon_steps"], 7)
+        self.assertEqual(agg[0]["mean_tokens_per_step"], 1490.0)
         self.assertEqual(agg[0]["actions"], ["account_summary", "get_rsi", "finish"])

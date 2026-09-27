@@ -5,14 +5,21 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from .agents.forex import ForexTask, load_forex_tasks, run_forex_task
+from .agents.forex import (
+    FOREX_PROMPT_TEMPLATE,
+    ForexTask,
+    forex_system_prompt,
+    load_forex_tasks,
+    run_forex_task,
+)
 from .coding_evaluation import (
     BENCHMARK_ARCHITECTURES,
     CodingEvalRow,
-    aggregate_by_architecture,
     result_to_eval_row,
 )
+from .costing import annotate_token_step_split
 from .config import agent_model
+from .experiment_protocol import evaluation_manifest, write_manifest
 from .models import Architecture, BudgetRegime
 
 DEFAULT_FOREX_TASKS = Path("data/tasks/long_horizon_forex.jsonl")
@@ -71,18 +78,29 @@ def run_forex_evaluation(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     rows: list[CodingEvalRow] = []
-    manifest = {
-        "kind": "long_horizon_forex_eval",
-        "tasks_file": str(tasks_path),
-        "architectures": [a.value for a in archs],
-        "budget_regimes": [r.value for r in regimes],
-        "seeds": seed_list,
-        "max_steps_override": max_steps,
-        "model": model or agent_model(),
-        "task_count": len(tasks),
-    }
-    (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2), encoding="utf-8"
+    resolved_model = model or agent_model()
+    write_manifest(
+        out_dir / "manifest.json",
+        evaluation_manifest(
+            kind="long_horizon_forex_eval",
+            model=resolved_model,
+            seeds=seed_list,
+            prompt_template=FOREX_PROMPT_TEMPLATE,
+            prompt_text=forex_system_prompt(
+                max_units=1000, allow_orders=False, long_horizon=True
+            ),
+            extra={
+                "tasks_file": str(tasks_path),
+                "architectures": [a.value for a in archs],
+                "budget_regimes": [r.value for r in regimes],
+                "max_steps_override": max_steps,
+                "task_count": len(tasks),
+                "token_cost_split": (
+                    "mean_tokens_per_step plus tokens_at_shared_horizon "
+                    "and tail_tokens when per-step traces exist"
+                ),
+            },
+        ),
     )
 
     for seed in seed_list:
@@ -94,7 +112,7 @@ def run_forex_evaluation(
                         run_task,
                         architecture=arch,
                         budget_regime=regime,
-                        model=model or agent_model(),
+                        model=resolved_model,
                         out_dir=(
                             out_dir
                             / "runs"
@@ -105,9 +123,7 @@ def run_forex_evaluation(
                         ),
                     )
                     delayed_recall = (
-                        result.delayed_recall_success
-                        if run_task.early_checks
-                        else None
+                        result.delayed_recall_success if run_task.early_checks else None
                     )
                     rows.append(
                         result_to_eval_row(
@@ -120,6 +136,7 @@ def run_forex_evaluation(
                             seed=seed,
                         )
                     )
+                    rows = annotate_token_step_split(rows)
                     _write_outputs(out_dir, rows)
 
     return rows

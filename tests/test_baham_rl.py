@@ -15,6 +15,7 @@ from baham.rl.controller import BahamRlController, infer_expert_action
 from baham.rl.policy import LinearSoftmaxPolicy
 from baham.rl.state import STATE_DIM, encode_state
 from baham.rl.tasks import make_delayed_recall_task
+from baham.rl.eval import HELD_OUT_SEED_OFFSET, evaluate_controllers
 from baham.rl.train import train_baham_rl
 
 
@@ -145,6 +146,78 @@ class TrainSmokeTest(unittest.TestCase):
             self.assertEqual(loaded.n_actions, N_ACTIONS)
 
 
+class HeldOutControllerEvalTest(unittest.TestCase):
+    def test_baham_versus_utility_on_held_out_tasks(self):
+        from baham.models import BudgetRegime
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            checkpoint = root / "baham_policy.json"
+            train_baham_rl(
+                out=checkpoint,
+                n_tasks=3,
+                imitate_epochs=2,
+                rl_epochs=1,
+                episodes_per_epoch=2,
+                seed=0,
+                horizons=(6, 8),
+                trajectories=root / "no_logged_trajectories",
+            )
+            result = evaluate_controllers(
+                out=root / "rq3",
+                checkpoint=checkpoint,
+                n_tasks=3,
+                horizons=(6, 8),
+                regimes=[BudgetRegime.BALANCED],
+                train_seed=0,
+            )
+            names = {item.architecture for item in result.summaries}
+            self.assertEqual(names, {"baham", "baham_utility"})
+            self.assertEqual(result.held_out_seed_offset, HELD_OUT_SEED_OFFSET)
+            self.assertTrue((root / "rq3" / "summary.json").is_file())
+            self.assertTrue((root / "rq3" / "rows.csv").is_file())
+            manifest = json.loads(
+                (root / "rq3" / "manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["kind"], "baham_rq3_heldout_eval")
+            self.assertEqual(
+                manifest["controller_comparison"], ["baham", "baham_utility"]
+            )
+            utility = next(
+                item
+                for item in result.summaries
+                if item.architecture == "baham_utility"
+            )
+            learned = next(
+                item for item in result.summaries if item.architecture == "baham"
+            )
+            self.assertEqual(utility.mean_fallback_rate, 0.0)
+            self.assertGreaterEqual(utility.n, 3)
+            self.assertEqual(learned.n, utility.n)
+            self.assertEqual(learned.archive_overflow_rate, 0.0)
+            self.assertEqual(utility.archive_overflow_rate, 0.0)
+            self.assertEqual(utility.final_fallback_rate, 0.0)
+
+    def test_missing_checkpoint_does_not_load_ambient_policy(self):
+        from baham.models import BudgetRegime
+
+        with tempfile.TemporaryDirectory() as d:
+            result = evaluate_controllers(
+                out=Path(d) / "rq3",
+                checkpoint=Path(d) / "missing_policy.json",
+                n_tasks=2,
+                horizons=(6,),
+                regimes=[BudgetRegime.BALANCED],
+                train_seed=1,
+            )
+            self.assertIsNone(result.checkpoint)
+            learned = next(
+                item for item in result.summaries if item.architecture == "baham"
+            )
+            self.assertGreater(learned.mean_fallback_rate, 0.99)
+            self.assertGreater(learned.final_fallback_rate, 0.99)
+
+
 class HardConstraintTest(unittest.TestCase):
     def test_archive_budget_enforced_even_if_rl_prefers_noop(self):
         """Archive cap is a hard constraint, not a soft RL preference."""
@@ -232,7 +305,10 @@ class ExpertActionTest(unittest.TestCase):
         final = apply_retrieve_action(
             agent.memory, action, task.query_for_final(), budget, hybrid=False
         )
-        self.assertGreaterEqual(len(final), 2)
+        # Balanced recall stays index-only. Source expansion is a generous-budget
+        # exception, not the default pack.
+        self.assertEqual(len(final), 1)
+        self.assertEqual(final[0].metadata.get("kind"), "baham_fact_index")
 
     def test_recall_pin_overrides_partial_mixed_pack(self):
         from baham.rl.apply import apply_retrieve_action, pin_fact_index_on_recall

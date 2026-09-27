@@ -277,8 +277,7 @@ class MemoryPolicyTest(unittest.TestCase):
         responses = [
             {
                 "content": (
-                    '{"thought":"inspect account evidence",'
-                    '"action":"probe","args":{}}'
+                    '{"thought":"inspect account evidence","action":"probe","args":{}}'
                 ),
                 "usage": {"total_tokens": 10},
                 "latency_ms": 1,
@@ -442,6 +441,13 @@ class MemoryControllerSeamTest(unittest.TestCase):
             workspace=PROJECT_ROOT,
         )
         self.assertIsInstance(agent._controller, MemoryController)
+
+    def test_coding_agent_is_implemented_pathway_not_a_second_orchestrator(self):
+        """RQ4 is answered by forex. Coding reuses the same loop; it is not a custom agent."""
+        from baham.agents.base import RealMemoryAgent
+        from baham.agents.coding_agent import CodingAgent
+
+        self.assertTrue(issubclass(CodingAgent, RealMemoryAgent))
 
     def test_memory_control_layer_has_no_framework_imports(self):
         offenders: list[str] = []
@@ -1139,9 +1145,8 @@ class BahamArchiveRecallTest(unittest.TestCase):
         ret_text = "\n".join(item.content for item in retrieved)
         self.assertIn("early_fact_0", ret_text)
         self.assertIn("early_fact_1", ret_text)
-        # STRICT packs the index into the full 75-token context, so provenance
-        # expansion may not add a second item. Utility twin under balanced
-        # should expand sources on recall/final queries.
+        # Strict and balanced recall packs are the fact index alone.
+        self.assertEqual(len(retrieved), 1)
         balanced = SimulatedAgent(
             Architecture.BAHAM_UTILITY,
             BudgetRegime.BALANCED,
@@ -1150,9 +1155,20 @@ class BahamArchiveRecallTest(unittest.TestCase):
         for idx, step in enumerate(task.steps, 1):
             balanced.write(task, idx, step.observation(), step.need)
         bal_ret = balanced.retrieve(task.query_for_final())
-        self.assertGreaterEqual(len(bal_ret), 2)
+        self.assertEqual(len(bal_ret), 1)
+        self.assertEqual(bal_ret[0].metadata.get("kind"), "baham_fact_index")
         bal_text = "\n".join(item.content for item in bal_ret)
         self.assertIn("early_fact_0", bal_text)
+        generous = SimulatedAgent(
+            Architecture.BAHAM_UTILITY,
+            BudgetRegime.GENEROUS,
+            get_budget(BudgetRegime.GENEROUS),
+        )
+        for idx, step in enumerate(task.steps, 1):
+            generous.write(task, idx, step.observation(), step.need)
+        gen_ret = generous.retrieve(task.query_for_final())
+        self.assertLessEqual(len(gen_ret), 2)
+        self.assertEqual(gen_ret[0].metadata.get("kind"), "baham_fact_index")
 
 
 if __name__ == "__main__":

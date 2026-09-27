@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from ..costing import count_tokens
 from ..llm import parse_json_action
 from .base import (
     AgentRunResult,
@@ -95,8 +94,7 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         content = result["content"]
         usage = result.get("usage") or {}
         user_turn = state["messages"][-1]["content"]
-        step_tokens = usage.get("total_tokens") or count_tokens(user_turn + content)
-        agent.token_cost += step_tokens
+        step_tokens = agent._charge_tokens(user_turn + content, usage)
         messages = state["messages"] + [{"role": "assistant", "content": content}]
 
         try:
@@ -238,7 +236,7 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         ]
         agent._store_observation(
             state["step"],
-            f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
+            agent._stored_tool_observation(action, args, observation),
             plan=state["pending_thought"] or action,
         )
         prompt_obs = agent._prompt_observation(action, observation)

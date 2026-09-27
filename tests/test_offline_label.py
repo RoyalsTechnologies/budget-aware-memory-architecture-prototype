@@ -85,7 +85,9 @@ class OfflineLabelTest(unittest.TestCase):
             self.assertEqual(result.steps_labeled, 3)
             episodes = load_episodes(out)
             self.assertEqual(len(episodes), 1)
-            self.assertEqual(episodes[0].steps[0].expert_index, episodes[0].steps[0].policy_index)
+            self.assertEqual(
+                episodes[0].steps[0].expert_index, episodes[0].steps[0].policy_index
+            )
 
 
 class HundredStepHorizonTest(unittest.TestCase):

@@ -86,7 +86,7 @@ def main():
             print(todo["text"])
 '''
 
-TODO_TESTS = '''import unittest
+TODO_TESTS = """import unittest
 
 from app.todo import add, load
 
@@ -95,7 +95,7 @@ class TodoTest(unittest.TestCase):
     def test_add_appends_todo(self):
         add("write thesis")
         self.assertTrue(any(t["text"] == "write thesis" for t in load()))
-'''
+"""
 
 # One scripted subgoal per step: survey, implement, test, review, then finish.
 BUILD_SCRIPT: list[tuple[str, str, dict]] = [
@@ -152,7 +152,9 @@ class BuildRun:
 
     def items_of_kind(self, kind: str) -> list:
         return [
-            item for item in self.memory.all_items() if item.metadata.get("kind") == kind
+            item
+            for item in self.memory.all_items()
+            if item.metadata.get("kind") == kind
         ]
 
 
@@ -275,9 +277,7 @@ class ApplicationBuildingPaperAlignmentTest(unittest.TestCase):
                     run = self.build(architecture, budget_regime=regime)
                     self.assertTrue(run.packs)
                     for pack in run.packs:
-                        self.assertLessEqual(
-                            len(pack), budget.max_retrievals_per_step
-                        )
+                        self.assertLessEqual(len(pack), budget.max_retrievals_per_step)
 
     def test_architectures_do_not_leak_each_others_memory_kinds(self):
         """Each store is owned by one architecture; mechanisms must not bleed."""
@@ -388,9 +388,7 @@ class ApplicationBuildingPaperAlignmentTest(unittest.TestCase):
                 retrieved = run.memory.retrieve_hiagent(
                     "recover earlier evidence: confirm the entry point", budget
                 )
-                self.assertLessEqual(
-                    len(retrieved), budget.max_retrievals_per_step
-                )
+                self.assertLessEqual(len(retrieved), budget.max_retrievals_per_step)
                 self.assertLessEqual(
                     sum(item.token_cost for item in retrieved),
                     budget.max_context_tokens,
@@ -406,7 +404,9 @@ class ApplicationBuildingPaperAlignmentTest(unittest.TestCase):
     def test_apc_caches_template_only_after_completed_execution(self):
         run = self.build(Architecture.AGENTIC_PLAN_CACHING)
         # Cache stays empty for every step before the run completes.
-        self.assertEqual(run.plan_cache_sizes[: len(BUILD_SCRIPT)], [0] * len(BUILD_SCRIPT))
+        self.assertEqual(
+            run.plan_cache_sizes[: len(BUILD_SCRIPT)], [0] * len(BUILD_SCRIPT)
+        )
         templates = run.items_of_kind(APC_TEMPLATE_KIND)
         self.assertEqual(len(templates), 1)
         self.assertEqual(

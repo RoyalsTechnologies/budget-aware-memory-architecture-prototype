@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..recall_scoring import early_recall_score, recall_check_matches
+from ..recall_scoring import early_recall_score, score_checks
 from ..config import agent_model
 from ..integrations.forex_broker import ForexBrokerClient, create_forex_client
 from ..integrations.indicators import compute_rsi, rsi_signal
@@ -55,15 +55,12 @@ def _score_forex_answer(
     """Score the final report, not hidden/tool evidence.
 
     Forex task success checks are deliverable checks: the agent must restate the
-    required facts in ``final_answer``. Tool logs are intentionally ignored here
-    so an agent cannot pass by merely collecting evidence and omitting it from
-    the report.
+    required facts in ``final_answer``. Logs are used only to bind label checks
+    (``balance``, ``RSI``) to the observed values. They are not a second
+    haystack, so an agent cannot pass by collecting evidence and omitting it
+    from the report.
     """
-    if not checks:
-        return (1.0 if answer.strip() else 0.0, 0, 0)
-    passed = sum(1 for check in checks if recall_check_matches(check, answer))
-    total = len(checks)
-    return (passed / total, passed, total)
+    return score_checks(answer, checks, logs=logs)
 
 
 def forex_system_prompt(
@@ -110,7 +107,7 @@ Rules:
     if long_horizon:
         return (
             shared
-            + f"""
+            + """
 Long-horizon workflow mode:
 - The step budget is a safety ceiling, not a target. Finish when the goal is done.
 - When the goal lists per-pair steps, call get_rsi / get_candles one pair at a
@@ -144,6 +141,7 @@ call account_summary, then finish immediately with those facts.
 
 
 # Backward-compatible default (balanced demo cap of 1000).
+FOREX_PROMPT_TEMPLATE = "forex_system_prompt"
 FOREX_SYSTEM_PROMPT = forex_system_prompt(max_units=1000, allow_orders=False)
 
 
@@ -324,9 +322,7 @@ def forex_tools(
         results: list[dict[str, Any]] = []
         for instrument in instruments:
             try:
-                data = client.candles(
-                    instrument, count=count, granularity=granularity
-                )
+                data = client.candles(instrument, count=count, granularity=granularity)
                 closes = _closes_from_candles(data.get("candles", []))
                 rsi = compute_rsi(closes, period=period)
                 if rsi is None:
@@ -367,7 +363,9 @@ def forex_tools(
                 else:
                     row.update(
                         {
-                            "order_status": "candidate" if place_orders else "not_requested",
+                            "order_status": "candidate"
+                            if place_orders
+                            else "not_requested",
                             "order_result": None,
                         }
                     )
@@ -384,7 +382,9 @@ def forex_tools(
                 and not row.get("error")
             ]
             if candidates:
-                selected = max(candidates, key=lambda row: abs(float(row["rsi"]) - 50.0))
+                selected = max(
+                    candidates, key=lambda row: abs(float(row["rsi"]) - 50.0)
+                )
                 order = client.create_market_order(
                     str(selected["instrument"]), int(selected["units"]), dry_run=dry_run
                 )
@@ -636,7 +636,7 @@ def run_forex_agent(
             base.final_answer, checks, logs=base.logs
         )
         delayed_recall = (
-            early_recall_score(base.final_answer, "", recall_checks)
+            early_recall_score(base.final_answer, "", recall_checks, logs=base.logs)
             if recall_checks
             else 1.0
         )
@@ -679,6 +679,11 @@ def run_forex_agent(
             "final_answer": result.final_answer,
             "steps": result.steps,
             "token_cost": result.token_cost,
+            "model": getattr(result, "model", "") or (model or agent_model()),
+            "temperature": getattr(result, "temperature", 0.0),
+            "tokenizer": getattr(result, "tokenizer", ""),
+            "token_cost_source": getattr(result, "token_cost_source", ""),
+            "prompt_template": FOREX_PROMPT_TEMPLATE,
             "allow_orders": allow_orders,
             "long_horizon": long_horizon,
             "broker": client.broker,

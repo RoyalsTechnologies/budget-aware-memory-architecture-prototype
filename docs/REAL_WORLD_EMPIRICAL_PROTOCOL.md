@@ -67,7 +67,7 @@ For thesis-grade proof, add at least one public benchmark or externally collecte
 - 3 architecture conditions.
 - 3 budget regimes.
 - 3 repeats or deterministic task variants.
-- Report mean success, mean token cost, cost-normalized success, delayed recall, and latency.
+- Report mean success, mean token cost, tokens/step, Tokens @ H and extra-step tail when traces exist, cost-normalized success, delayed recall, and latency.
 
 ### Phase 3: Thesis-grade empirical study
 

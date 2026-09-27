@@ -298,6 +298,13 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
             return f"Invalid command: {e}"
         if not parts or parts[0] not in ALLOWED_COMMANDS:
             return f"Command not allowed: {parts[0] if parts else '(empty)'}. Allowed: {', '.join(sorted(ALLOWED_COMMANDS))}"
+        rel_cwd = str(args.get("cwd", "."))
+        try:
+            run_cwd = _resolve_path(ws, rel_cwd)
+        except ValueError as e:
+            return str(e)
+        if not run_cwd.is_dir():
+            return f"cwd is not a directory: {rel_cwd}"
         try:
             requested_timeout = int(args.get("timeout", DEFAULT_COMMAND_TIMEOUT))
         except (TypeError, ValueError):
@@ -306,7 +313,7 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
         try:
             proc = subprocess.run(
                 parts,
-                cwd=ws,
+                cwd=run_cwd,
                 capture_output=True,
                 text=True,
                 timeout=timeout,
@@ -392,6 +399,7 @@ def coding_tools(workspace: Path, *, allow_write: bool = True) -> dict[str, Tool
             "containerizing (docker build, docker compose up/config).",
             {
                 "command": "e.g. python3 manage.py test  |  docker compose config",
+                "cwd": "optional workspace-relative directory for the command",
                 "timeout": f"optional seconds (default {DEFAULT_COMMAND_TIMEOUT}, max {MAX_COMMAND_TIMEOUT})",
             },
             run_command,

@@ -19,11 +19,14 @@ Long-horizon application workflow:
 3. Implement or extend modules incrementally with write_file (new files) and edit_file
    (surgical changes). Build the full application — not just a plan or summary.
 4. Add or update tests that cover the required behavior.
-5. Verify with run_command after each major change:
-   - Python/Django backend: `python manage.py test` or `python3 -m pytest`.
-   - React frontend: `npm install` then `npm run build`.
-   - Containerization: `docker compose config` to validate, `docker build`/`docker compose up`
-     to build images when Docker is available.
+5. Verify with run_command after each major change. Use the tool's `cwd` argument
+   for subprojects instead of shell `cd`:
+   - Python/Django backend: command `python manage.py test` with cwd `backend`, or
+     command `python3 -m pytest` with the appropriate cwd.
+   - React frontend: command `npm install` with cwd `frontend`, then command
+     `npm run build` with cwd `frontend`.
+   - Containerization: command `docker compose config` with cwd `.` to validate;
+     use `docker build`/`docker compose up` when Docker is available.
 6. Fix failures before moving on — sustained context across steps is essential.
 7. Finish with a concise final_answer listing files created/changed, the commands you ran,
    test/build results, and how each requirement was met.
@@ -40,5 +43,6 @@ Rules:
 - Never invent file contents or command output — run the command and read the real output.
 - Prefer edit_file for surgical changes; use write_file for new files.
 - Run the relevant build/test commands before finishing when the goal requires correctness.
+- Use run_command's cwd parameter for backend/frontend commands; do not use shell `cd`.
 - If write tools are disabled, only analyze and report; do not claim to have edited files.
 """

@@ -26,6 +26,20 @@ def agent_model() -> str:
     return os.getenv("AGENT_MODEL") or os.getenv("MODEL") or "llama3.2:1b"
 
 
+def llm_provider_name() -> str:
+    """Name the configured chat provider without requiring credentials to resolve."""
+    load_dotenv()
+    if os.getenv("OPENAI_API_KEY"):
+        return "openai"
+    if os.getenv("OPENROUTER_API_KEY"):
+        return "openrouter"
+    if os.getenv("GROQ_API_KEY"):
+        return "groq"
+    if os.getenv("OLLAMA_API_KEY") or os.getenv("OLLAMA_BASE_URL"):
+        return "ollama"
+    return "unset"
+
+
 def llm_credentials() -> tuple[str, str]:
     """Return (api_key, base_url) for OpenAI-compatible chat APIs."""
     load_dotenv()

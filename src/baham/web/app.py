@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from baham.config import agent_model, load_dotenv
+from baham.experiment_protocol import protocol_card
+from baham.costing import annotate_token_step_split, mean_tokens_per_step
 from baham.coding_evaluation import aggregate_by_architecture, run_coding_evaluation
 from baham.forex_evaluation import run_forex_evaluation
 from baham.models import Architecture, BudgetRegime
@@ -213,6 +215,7 @@ def _append_experiment_row(
         writer.writerows([_csv_safe_row(r) for r in rows])
 
     manifest: dict[str, Any] = {
+        **protocol_card(),
         "kind": "playground_experiment",
         "run": run_name,
         "row_count": len(rows),
@@ -511,12 +514,65 @@ def _benchmark_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return benchmark_rows
 
 
+def _shared_horizon_from_rows(rows: list[dict[str, Any]]) -> int:
+    """Shortest completed horizon after the token/step split is annotated."""
+    annotated = []
+    for row in rows:
+        value = row.get("shared_horizon_steps")
+        if value in (None, ""):
+            continue
+        try:
+            steps = int(value)
+        except (TypeError, ValueError):
+            continue
+        if steps > 0:
+            annotated.append(steps)
+    if annotated:
+        return min(annotated)
+    raw = []
+    for row in rows:
+        try:
+            steps = int(row.get("horizon_steps") or 0)
+        except (TypeError, ValueError):
+            continue
+        if steps > 0:
+            raw.append(steps)
+    return min(raw) if raw else 0
+
+
+def _optional_mean(group: list[dict[str, Any]], key: str) -> float | None:
+    values = []
+    for row in group:
+        value = row.get(key)
+        if value is None or value == "":
+            continue
+        try:
+            values.append(float(value))
+        except (TypeError, ValueError):
+            continue
+    return _mean(values) if values else None
+
+
 def _aggregate(rows: list[dict[str, Any]], group_key: str) -> list[dict[str, Any]]:
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
         grouped[str(row[group_key])].append(row)
     out = []
     for key, group in grouped.items():
+        per_step = []
+        for row in group:
+            recorded = row.get("mean_tokens_per_step")
+            if recorded not in (None, ""):
+                try:
+                    per_step.append(float(recorded))
+                    continue
+                except (TypeError, ValueError):
+                    pass
+            per_step.append(
+                mean_tokens_per_step(
+                    row.get("token_cost") or 0, int(row.get("horizon_steps") or 0)
+                )
+            )
         out.append(
             {
                 group_key: key,
@@ -529,6 +585,15 @@ def _aggregate(rows: list[dict[str, Any]], group_key: str) -> list[dict[str, Any
                     [float(r["cost_normalized_success"]) for r in group]
                 ),
                 "mean_horizon_steps": _mean([float(r["horizon_steps"]) for r in group]),
+                "mean_tokens_per_step": _mean(per_step),
+                "mean_shared_horizon_steps": _optional_mean(
+                    group, "shared_horizon_steps"
+                ),
+                "mean_tokens_at_shared_horizon": _optional_mean(
+                    group, "tokens_at_shared_horizon"
+                ),
+                "mean_tail_tokens": _optional_mean(group, "tail_tokens"),
+                "mean_extra_steps": _optional_mean(group, "extra_steps"),
                 "actions": next(
                     (
                         list(r.get("actions") or [])
@@ -588,7 +653,7 @@ def runs() -> list[dict[str, Any]]:
 
 @app.get("/api/results/{run}")
 def results(run: str) -> dict[str, Any]:
-    rows = _benchmark_rows(_load_rows(run))
+    rows = annotate_token_step_split(_benchmark_rows(_load_rows(run)))
     long_rows = [r for r in rows if int(r["horizon_steps"]) >= 10]
     return {
         "run": run,
@@ -605,6 +670,7 @@ def results(run: str) -> dict[str, Any]:
             "mean_success": _mean([float(r["success"]) for r in rows]),
             "mean_cost": _mean([float(r["token_cost"]) for r in rows]),
             "mean_delayed_recall_success": _mean_delayed_recall(rows),
+            "shared_horizon_steps": _shared_horizon_from_rows(rows),
         },
         "by_architecture": _aggregate(rows, "architecture"),
         "by_budget_regime": _aggregate(rows, "budget_regime"),
@@ -617,7 +683,9 @@ def results(run: str) -> dict[str, Any]:
 
 @app.post("/api/coding-eval")
 def run_coding_eval(
-    architectures: str = Query("Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"),
+    architectures: str = Query(
+        "Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"
+    ),
     limit: int = Query(1, ge=1, le=10),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
@@ -682,7 +750,9 @@ def forex_tasks() -> list[dict[str, Any]]:
 
 @app.post("/api/forex-eval")
 def run_forex_eval(
-    architectures: str = Query("Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"),
+    architectures: str = Query(
+        "Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"
+    ),
     limit: int = Query(1, ge=1, le=10),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
@@ -869,20 +939,32 @@ def _serialize_agent_result(
     extra: dict[str, Any],
 ) -> dict[str, Any]:
     """Build a uniform long-horizon-aware response for any real agent run."""
+    protocol = protocol_card(
+        model=getattr(result, "model", None),
+        temperature=getattr(result, "temperature", None),
+        tokenizer=getattr(result, "tokenizer", None),
+        token_cost_source=getattr(result, "token_cost_source", None),
+    )
     return {
         "agent_type": agent_type,
         "run_id": result.run_id,
         "goal": result.goal,
         "architecture_key": result.architecture,
-        "architecture": ARCHITECTURE_LABELS.get(result.architecture, result.architecture),
+        "architecture": ARCHITECTURE_LABELS.get(
+            result.architecture, result.architecture
+        ),
         "budget_regime": result.budget_regime,
         "success": result.success,
         "final_answer": result.final_answer,
         "steps": result.steps,
         "token_cost": result.token_cost,
+        "model": protocol["model"],
+        "temperature": protocol["temperature"],
+        "tokenizer": protocol["tokenizer"],
+        "token_cost_source": protocol["token_cost_source"],
         "long_horizon": _long_horizon_telemetry(result, max_steps),
         "logs": [log.__dict__ for log in result.logs],
-        "extra": {"orchestrator": orchestrator, **extra},
+        "extra": {"orchestrator": orchestrator, **protocol, **extra},
     }
 
 
@@ -1196,6 +1278,7 @@ def experiment_group_results(base: str) -> dict[str, Any]:
     long_rows = [r for r in rows if int(r["horizon_steps"]) >= 10]
     agent_type = _group_agent_type(members, base)
     _backfill_step_tokens_from_agent_runs(rows, agent_type=agent_type)
+    rows = annotate_token_step_split(rows)
     return {
         "run": base,
         "name": _experiment_short_name(base),
@@ -1214,6 +1297,7 @@ def experiment_group_results(base: str) -> dict[str, Any]:
             "mean_success": _mean([float(r["success"]) for r in rows]),
             "mean_cost": _mean([float(r["token_cost"]) for r in rows]),
             "mean_delayed_recall_success": _mean_delayed_recall(rows),
+            "shared_horizon_steps": _shared_horizon_from_rows(rows),
         },
         "by_architecture": _aggregate(rows, "architecture"),
         "by_budget_regime": _aggregate(rows, "budget_regime"),
@@ -1285,11 +1369,11 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
                 workspace=workspace,
             )
             extra: dict[str, Any] = {
-                    "score": result.score,
-                    "checks_passed": result.checks_passed,
-                    "checks_total": result.checks_total,
-                    "tests_passed": result.tests_passed,
-                    "files_changed": result.files_changed,
+                "score": result.score,
+                "checks_passed": result.checks_passed,
+                "checks_total": result.checks_total,
+                "tests_passed": result.tests_passed,
+                "files_changed": result.files_changed,
                 **build_info,
             }
             extra.update(
@@ -1308,13 +1392,10 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
         elif req.agent_type == "forex":
             success_checks = [c for c in (req.success_checks or []) if c.strip()]
             goal_l = req.goal.lower()
-            analysis_only_no_order = (
-                not req.allow_orders
-                and (
-                    "place_orders=false" in goal_l
-                    or "without placing or simulating orders" in goal_l
-                    or ("without placing" in goal_l and "orders" in goal_l)
-                )
+            analysis_only_no_order = not req.allow_orders and (
+                "place_orders=false" in goal_l
+                or "without placing or simulating orders" in goal_l
+                or ("without placing" in goal_l and "orders" in goal_l)
             )
             early_checks = [c for c in (req.early_checks or []) if c.strip()]
             if analysis_only_no_order:
@@ -1334,7 +1415,10 @@ def run_agent(req: AgentRunRequest) -> dict[str, Any]:
                     for c in success_checks
                     if c.strip().lower() not in impossible_success
                 ]
-                if not any(token in goal_l for token in ("account_summary", "balance", "currency")):
+                if not any(
+                    token in goal_l
+                    for token in ("account_summary", "balance", "currency")
+                ):
                     early_checks = []
             result = run_forex_agent(
                 goal=req.goal,

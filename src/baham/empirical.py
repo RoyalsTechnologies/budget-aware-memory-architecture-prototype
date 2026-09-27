@@ -16,7 +16,6 @@ from .config import llm_credentials
 from .costing import count_tokens
 from .llm import extract_completion_content
 from .retrieval import hybrid_relevance
-from .scoring import terms
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -63,7 +62,9 @@ def read_sources(
         if not path.exists():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        docs.append({"path": rel, "text": text if max_chars is None else text[:max_chars]})
+        docs.append(
+            {"path": rel, "text": text if max_chars is None else text[:max_chars]}
+        )
     if not docs:
         raise FileNotFoundError(
             f"No readable source files for {task.task_id}: {task.source_files}"
@@ -100,8 +101,12 @@ def _fact_phrases(text: str) -> list[str]:
     phrases = []
     phrases.extend(re.findall(r"(?<!`)`([^`\n]{2,64})`(?!`)", stripped))
     phrases.extend(re.findall(r"https?://[^\s)>\"]+", stripped))
-    phrases.extend(re.findall(r"\b[A-Za-z][A-Za-z0-9]{2,18}(?:-[A-Za-z0-9]{2,18})+\b", stripped))
-    phrases.extend(re.findall(r"\b(?:[A-Z][a-zA-Z0-9]+ ){1,4}[A-Z][a-zA-Z0-9]+\b", stripped))
+    phrases.extend(
+        re.findall(r"\b[A-Za-z][A-Za-z0-9]{2,18}(?:-[A-Za-z0-9]{2,18})+\b", stripped)
+    )
+    phrases.extend(
+        re.findall(r"\b(?:[A-Z][a-zA-Z0-9]+ ){1,4}[A-Z][a-zA-Z0-9]+\b", stripped)
+    )
     phrases.extend(re.findall(r"\b\d+\s+steps\b", stripped, re.IGNORECASE))
     phrases.extend(re.findall(r"\b[\w.-]+\.(?:csv|json|jsonl|md|py|jsx)\b", stripped))
     phrases.extend(
@@ -222,7 +227,9 @@ def build_baham_evidence_index(
         for phrase in _fact_phrases(chunk["text"]):
             item = re.sub(r"\s+", " ", phrase).strip()
             if 4 <= len(item) <= 72 and _keep_phrase(item, query_terms):
-                phrases_by_path.setdefault(chunk["path"], []).append((chunk["id"], item))
+                phrases_by_path.setdefault(chunk["path"], []).append(
+                    (chunk["id"], item)
+                )
     index = 0
     while True:
         added = False
@@ -264,7 +271,9 @@ def build_baham_evidence_index(
     )
 
 
-def _compact_excerpt(query: str, chunk: dict[str, str], max_chars: int = 180) -> dict[str, str]:
+def _compact_excerpt(
+    query: str, chunk: dict[str, str], max_chars: int = 180
+) -> dict[str, str]:
     units = _atomic_units(chunk["text"]) or _sentences(chunk["text"])
     by_utility = sorted(
         units, key=lambda sentence: _sentence_utility(query, sentence), reverse=True
@@ -328,7 +337,9 @@ def pack_baham_context(
         if remaining - tokens_used < 35:
             break
         excerpt = _compact_excerpt(query, chunk, max_chars=150)
-        available = remaining - tokens_used - count_tokens(f"\n\nSOURCE {excerpt['id']}\n")
+        available = (
+            remaining - tokens_used - count_tokens(f"\n\nSOURCE {excerpt['id']}\n")
+        )
         text = _trim_to_token_budget(excerpt["text"], available)
         if not text:
             continue
@@ -340,7 +351,9 @@ def pack_baham_context(
         selected_ids.add(chunk["id"])
         tokens_used += cost
 
-    sources = "\n\n".join(f"SOURCE {chunk['id']}\n{chunk['text']}" for chunk in selected)
+    sources = "\n\n".join(
+        f"SOURCE {chunk['id']}\n{chunk['text']}" for chunk in selected
+    )
     context = f"{evidence_index}\n\n{sources}" if sources else evidence_index
     return _trim_to_token_budget(context, budget_tokens)
 

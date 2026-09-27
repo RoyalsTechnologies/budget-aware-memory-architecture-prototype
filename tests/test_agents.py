@@ -70,6 +70,21 @@ class CodingToolsTest(unittest.TestCase):
             ok = tools["run_command"].fn({"command": "python3 --version"})
             self.assertIn("exit_code=", ok)
 
+    def test_run_command_supports_workspace_relative_cwd(self):
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d)
+            (ws / "backend").mkdir()
+            (ws / "backend" / "marker.txt").write_text("ok", encoding="utf-8")
+            tools = coding_tools(ws)
+            out = tools["run_command"].fn(
+                {
+                    "command": "python3 -c \"from pathlib import Path; print(Path('marker.txt').read_text())\"",
+                    "cwd": "backend",
+                }
+            )
+        self.assertIn("exit_code=0", out)
+        self.assertIn("ok", out)
+
     def test_path_escape_rejected(self):
         with self.assertRaises(ValueError):
             _resolve_path(PROJECT_ROOT, "../../../etc/passwd")
@@ -212,7 +227,9 @@ class RealMemoryAgentTest(unittest.TestCase):
             }
         )
         logs = [
-            AgentStepLog(0, "analyze", "analyze_pairs_and_trade", {}, observation, [], 1, 1),
+            AgentStepLog(
+                0, "analyze", "analyze_pairs_and_trade", {}, observation, [], 1, 1
+            ),
             AgentStepLog(1, "choosing the next step", "finish", {}, "", [], 1, 1),
         ]
         final = resolve_final_answer("choosing the next step", "", logs)
@@ -229,8 +246,12 @@ class RealMemoryAgentTest(unittest.TestCase):
                 {},
                 lambda args: '{"mode":"analysis_only","pairs_analyzed":122,"results":[{"instrument":"EUR_USD","rsi":55,"order_status":"not_requested"}]}',
             ),
-            "open_trades": ToolSpec("open_trades", "open trades", {}, lambda args: "[]"),
-            "open_positions": ToolSpec("open_positions", "open positions", {}, lambda args: "[]"),
+            "open_trades": ToolSpec(
+                "open_trades", "open trades", {}, lambda args: "[]"
+            ),
+            "open_positions": ToolSpec(
+                "open_positions", "open positions", {}, lambda args: "[]"
+            ),
         }
         responses = iter(
             [
@@ -241,7 +262,11 @@ class RealMemoryAgentTest(unittest.TestCase):
         )
 
         def fake_chat(messages, model=None, temperature=0, timeout=120):
-            return {"content": next(responses), "usage": {"total_tokens": 10}, "latency_ms": 1}
+            return {
+                "content": next(responses),
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
 
         agent = RealMemoryAgent(
             'Analyze all MT5 currency pairs with real MT5 candles and RSI(14), without placing or simulating orders. Call analyze_pairs_and_trade once with instruments="all", period=14, place_orders=false, detail="compact", then finish with pair count, RSI signals, and decisions.',
@@ -304,8 +329,7 @@ class RealMemoryAgentTest(unittest.TestCase):
             {
                 "broker": "mt5",
                 "instruments": [
-                    {"name": f"P{i:03d}_USD", "type": "CURRENCY"}
-                    for i in range(126)
+                    {"name": f"P{i:03d}_USD", "type": "CURRENCY"} for i in range(126)
                 ],
             }
         )
@@ -331,7 +355,10 @@ class RealMemoryAgentTest(unittest.TestCase):
                 or '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}',
             ),
             "open_trades": ToolSpec(
-                "open_trades", "open trades", {}, lambda args: calls.append("open_trades") or "[]"
+                "open_trades",
+                "open trades",
+                {},
+                lambda args: calls.append("open_trades") or "[]",
             ),
             "open_positions": ToolSpec(
                 "open_positions",
@@ -351,7 +378,11 @@ class RealMemoryAgentTest(unittest.TestCase):
         )
 
         def fake_chat(messages, model=None, temperature=0, timeout=120):
-            return {"content": next(responses), "usage": {"total_tokens": 10}, "latency_ms": 1}
+            return {
+                "content": next(responses),
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
 
         agent = RealMemoryAgent(
             "Full currency-pair universe: call analyze_pairs_and_trade with instruments='all', max_pairs=126, order_mode='best_signal', place_orders=true. Then call open_trades and open_positions.",
@@ -362,7 +393,9 @@ class RealMemoryAgentTest(unittest.TestCase):
         with patch("baham.agents.base.call_chat", side_effect=fake_chat):
             result = agent.run("forex", orchestrator="legacy")
         self.assertTrue(result.success)
-        self.assertEqual(calls, ["analyze_pairs_and_trade", "open_trades", "open_positions"])
+        self.assertEqual(
+            calls, ["analyze_pairs_and_trade", "open_trades", "open_positions"]
+        )
         self.assertEqual(result.logs[0].action, "blocked_finish")
 
     def test_required_forex_workflow_blocks_premature_finish_langgraph(self):
@@ -373,8 +406,12 @@ class RealMemoryAgentTest(unittest.TestCase):
                 {},
                 lambda args: '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}',
             ),
-            "open_trades": ToolSpec("open_trades", "open trades", {}, lambda args: "[]"),
-            "open_positions": ToolSpec("open_positions", "open positions", {}, lambda args: "[]"),
+            "open_trades": ToolSpec(
+                "open_trades", "open trades", {}, lambda args: "[]"
+            ),
+            "open_positions": ToolSpec(
+                "open_positions", "open positions", {}, lambda args: "[]"
+            ),
         }
         responses = iter(
             [
@@ -387,7 +424,11 @@ class RealMemoryAgentTest(unittest.TestCase):
         )
 
         def fake_chat(messages, model=None, temperature=0, timeout=120):
-            return {"content": next(responses), "usage": {"total_tokens": 10}, "latency_ms": 1}
+            return {
+                "content": next(responses),
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
 
         agent = RealMemoryAgent(
             "Full currency-pair universe: call analyze_pairs_and_trade with instruments='all', max_pairs=126, order_mode='best_signal', place_orders=true. Then call open_trades and open_positions.",
@@ -461,6 +502,26 @@ class RealMemoryAgentTest(unittest.TestCase):
             result = agent.run_coding()
         self.assertTrue(result.success)
         self.assertEqual(result.checks_passed, 2)
+
+    def test_coding_agent_requires_explicit_finish_for_success(self):
+        def fake_chat(messages, model=None, temperature=0, timeout=120):
+            return {
+                "content": '{"thought":"write file","action":"write_file","args":{"path":"app/greet.py","content":"def greet(name):\\n    return f\'Hello, {name}!\'"}}',
+                "usage": {"total_tokens": 10},
+                "latency_ms": 1,
+            }
+
+        with tempfile.TemporaryDirectory() as d:
+            agent = CodingAgent(
+                "Create app/greet.py then finish",
+                Path(d),
+                allow_write=True,
+                max_steps=1,
+            )
+            with patch("baham.agents.base.call_chat", side_effect=fake_chat):
+                result = agent.run_coding()
+        self.assertFalse(result.success)
+        self.assertFalse(any(log.action == "finish" for log in result.logs))
 
     def test_real_agent_architectures_use_isolated_memory(self):
         def store_finish(agent: RealMemoryAgent) -> None:
@@ -664,7 +725,10 @@ class ForexOrderToolTest(unittest.TestCase):
             self.assertEqual(payload["mode"], "live")
             self.assertEqual(len(payload["results"]), 3)
             self.assertTrue(
-                all("orderFillTransaction" in row["order_result"] for row in payload["results"])
+                all(
+                    "orderFillTransaction" in row["order_result"]
+                    for row in payload["results"]
+                )
             )
             trades = client.open_trades()["trades"]
             self.assertEqual(len(trades), 3)
@@ -760,9 +824,7 @@ class ForexOrderToolTest(unittest.TestCase):
         client = ManyPairClient()
         tools = forex_tools(client, allow_orders=False, max_units=1)
         payload = json.loads(
-            tools["analyze_pairs_and_trade"].fn(
-                {"instruments": "all", "period": 14}
-            )
+            tools["analyze_pairs_and_trade"].fn({"instruments": "all", "period": 14})
         )
 
         self.assertEqual(payload["mode"], "dry_run")
@@ -778,7 +840,9 @@ class ForexOrderToolTest(unittest.TestCase):
             sum(row["order_status"] == "dry_run" for row in payload["results"]), 1
         )
 
-    def test_analyze_pairs_and_trade_all_live_defaults_to_single_best_signal_order(self):
+    def test_analyze_pairs_and_trade_all_live_defaults_to_single_best_signal_order(
+        self,
+    ):
         import json
 
         from baham.agents.forex import forex_tools
@@ -891,8 +955,7 @@ class ForexOrderToolTest(unittest.TestCase):
         self.assertEqual(client.order_calls, 0)
         self.assertTrue(
             all(
-                row["order_status"] == "not_requested"
-                and row["order_result"] is None
+                row["order_status"] == "not_requested" and row["order_result"] is None
                 for row in payload["results"]
             )
         )

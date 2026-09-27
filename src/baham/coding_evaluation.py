@@ -11,10 +11,12 @@ from .agents.build_workspace import prepare_build_workspace, scan_workspace_text
 from .agents.coding import load_coding_tasks
 from .agents.coding_agent import run_coding_task
 from .config import agent_model
+from .costing import annotate_token_step_split, mean_tokens_per_step
+from .experiment_protocol import evaluation_manifest, write_manifest
 from .models import Architecture, BudgetRegime
+from .recall_scoring import bind_checks_to_observations as _bind_checks
 from .recall_scoring import early_recall_score as _early_recall_score
 from .recall_scoring import normalize_recall_text as _normalize_recall_text
-from .recall_scoring import recall_check_matches as _recall_check_matches
 
 BENCHMARK_ARCHITECTURES = (
     Architecture.FIXED_RAG,
@@ -53,6 +55,11 @@ class CodingEvalRow:
     delayed_recall_measured: int = 1
     # Per-step LLM token costs (not cumulative); used by the Results chart.
     step_token_costs: list[int] | None = None
+    mean_tokens_per_step: float = 0.0
+    shared_horizon_steps: int | None = None
+    tokens_at_shared_horizon: int | None = None
+    tail_tokens: int | None = None
+    extra_steps: int | None = None
 
 
 def step_token_costs_from_logs(logs: list[Any]) -> list[int]:
@@ -127,6 +134,7 @@ def result_to_eval_row(
         horizon_utilization=horizon_utilization,
         delayed_recall_measured=1 if measured else 0,
         step_token_costs=step_costs or None,
+        mean_tokens_per_step=mean_tokens_per_step(result.token_cost, result.steps),
     )
 
 
@@ -256,10 +264,9 @@ def measure_agent_delayed_recall(
         checks = infer_early_recall_checks(logs, goal)
     if not checks:
         return None, []
-    return (
-        _early_recall_score(final_answer, workspace_text, checks),
-        checks,
-    )
+    bound = _bind_checks(checks, logs)
+    score = _early_recall_score(final_answer, workspace_text, checks, logs=logs)
+    return score, bound
 
 
 def _retrieval_stats(logs: list) -> tuple[int, float]:
@@ -303,17 +310,25 @@ def run_coding_evaluation(
     ws_root.mkdir(parents=True, exist_ok=True)
 
     rows: list[CodingEvalRow] = []
-    manifest = {
-        "kind": "long_horizon_coding_eval",
-        "tasks_file": str(tasks_path),
-        "architectures": [a.value for a in archs],
-        "budget_regimes": [r.value for r in regimes],
-        "seeds": seed_list,
-        "model": model or agent_model(),
-        "task_count": len(tasks),
-    }
-    (out_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2), encoding="utf-8"
+    resolved_model = model or agent_model()
+    write_manifest(
+        out_dir / "manifest.json",
+        evaluation_manifest(
+            kind="long_horizon_coding_eval",
+            model=resolved_model,
+            seeds=seed_list,
+            prompt_template="coding_system_prompt",
+            extra={
+                "tasks_file": str(tasks_path),
+                "architectures": [a.value for a in archs],
+                "budget_regimes": [r.value for r in regimes],
+                "task_count": len(tasks),
+                "token_cost_split": (
+                    "mean_tokens_per_step plus tokens_at_shared_horizon "
+                    "and tail_tokens when per-step traces exist"
+                ),
+            },
+        ),
     )
 
     for seed in seed_list:
@@ -321,25 +336,40 @@ def run_coding_evaluation(
             for regime in regimes:
                 for arch in archs:
                     workspace = prepare_build_workspace(
-                        task, ws_root / f"seed{seed}" / arch.value / regime.value / task.task_id
+                        task,
+                        ws_root
+                        / f"seed{seed}"
+                        / arch.value
+                        / regime.value
+                        / task.task_id,
                     )
                     result = run_coding_task(
                         task,
                         workspace=workspace,
                         architecture=arch,
                         budget_regime=regime,
-                        model=model or agent_model(),
-                        out_dir=out_dir / "runs" / f"seed{seed}" / arch.value / regime.value,
+                        model=resolved_model,
+                        out_dir=out_dir
+                        / "runs"
+                        / f"seed{seed}"
+                        / arch.value
+                        / regime.value,
                     )
                     workspace_text = scan_workspace_text(workspace)
                     delayed_recall = _early_recall_score(
-                        result.final_answer, workspace_text, task.early_checks
+                        result.final_answer,
+                        workspace_text,
+                        task.early_checks,
+                        logs=result.logs,
                     )
                     retrieval_calls, memory_reuse = _retrieval_stats(result.logs)
                     success_value = 1.0 if result.success else 0.0
                     horizon_utilization = (
-                        round(result.steps / task.max_steps, 4) if task.max_steps else 0.0
+                        round(result.steps / task.max_steps, 4)
+                        if task.max_steps
+                        else 0.0
                     )
+                    step_costs = step_token_costs_from_logs(result.logs)
                     row = CodingEvalRow(
                         task_id=task.task_id,
                         architecture=arch.value,
@@ -367,8 +397,13 @@ def run_coding_evaluation(
                         checks_total=result.checks_total,
                         tests_passed=result.tests_passed,
                         horizon_utilization=horizon_utilization,
+                        step_token_costs=step_costs or None,
+                        mean_tokens_per_step=mean_tokens_per_step(
+                            result.token_cost, result.steps
+                        ),
                     )
                     rows.append(row)
+                    rows = annotate_token_step_split(rows)
                     _write_outputs(out_dir, rows)
 
     return rows
@@ -414,6 +449,26 @@ def aggregate_by_architecture(rows: list[CodingEvalRow]) -> dict[str, dict[str, 
         delayed = [float(r.delayed_recall_success) for r in group]
         cns = [float(r.cost_normalized_success) for r in group]
         robustness = [float(r.robustness) for r in group]
+        per_step = [
+            float(
+                r.mean_tokens_per_step
+                if r.mean_tokens_per_step
+                else mean_tokens_per_step(r.token_cost, r.horizon_steps)
+            )
+            for r in group
+        ]
+        at_h = [
+            float(r.tokens_at_shared_horizon)
+            for r in group
+            if r.tokens_at_shared_horizon is not None
+        ]
+        tail = [float(r.tail_tokens) for r in group if r.tail_tokens is not None]
+        extra = [float(r.extra_steps) for r in group if r.extra_steps is not None]
+        shared = [
+            float(r.shared_horizon_steps)
+            for r in group
+            if r.shared_horizon_steps is not None
+        ]
         agg[arch] = {
             "n": float(len(group)),
             "task_count": float(len({r.task_id for r in group})),
@@ -434,6 +489,11 @@ def aggregate_by_architecture(rows: list[CodingEvalRow]) -> dict[str, dict[str, 
             "mean_cost": round(_mean(costs), 4),
             "std_cost": round(_sample_std(costs), 4),
             "ci95_cost": round(_ci95(costs), 4),
+            "mean_tokens_per_step": round(_mean(per_step), 4),
+            "mean_shared_horizon_steps": round(_mean(shared), 4) if shared else 0.0,
+            "mean_tokens_at_shared_horizon": round(_mean(at_h), 4) if at_h else None,
+            "mean_tail_tokens": round(_mean(tail), 4) if tail else None,
+            "mean_extra_steps": round(_mean(extra), 4) if extra else 0.0,
             "mean_cost_normalized_success": round(_mean(cns), 8),
             "ci95_cost_normalized_success": round(_ci95(cns), 8),
             "mean_robustness": round(_mean(robustness), 4),

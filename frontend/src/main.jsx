@@ -44,6 +44,7 @@ import {
   LineChart,
   ResponsiveContainer,
   Scatter,
+  ReferenceLine,
   ScatterChart,
   Tooltip,
   XAxis,
@@ -804,6 +805,14 @@ function chartHorizonSteps(curves) {
   return Math.max(...lengths);
 }
 
+function chartSharedHorizon(curves) {
+  const lengths = (curves || [])
+    .map((c) => (c.points || []).length)
+    .filter((n) => n > 0);
+  if (!lengths.length) return 0;
+  return Math.min(...lengths);
+}
+
 function buildTokenChartRows(curves) {
   const maxStep = chartHorizonSteps(curves);
   const rows = [];
@@ -933,6 +942,7 @@ function TokenStepChart({ curves, filterArch, loading, traces }) {
 
   const data = useMemo(() => buildTokenChartRows(visible), [visible]);
   const horizonSteps = useMemo(() => chartHorizonSteps(visible), [visible]);
+  const sharedH = useMemo(() => chartSharedHorizon(visible), [visible]);
 
   if (loading) {
     return (
@@ -958,7 +968,7 @@ function TokenStepChart({ curves, filterArch, loading, traces }) {
           <Text strong>Token use by step</Text>
           <Paragraph type="secondary" className="tokenChartBlurb">
             {visible.length > 1
-              ? `Cumulative tokens across each architecture's full recorded run (up to ${horizonSteps} steps). A line that stops early finished; extra steps are extra token spend.`
+              ? `Cumulative tokens across each architecture's full recorded run (up to ${horizonSteps} steps). The dashed line is shared horizon H=${sharedH}: cumulative tokens there are Tokens @ H. A line that continues past H is extra-step spend.`
               : 'Cumulative tokens through the recorded agent loop. Lower, flatter curves mean a thriftier architecture on the same task.'}
           </Paragraph>
         </div>
@@ -1005,6 +1015,19 @@ function TokenStepChart({ curves, filterArch, loading, traces }) {
             }}
           />
           <Tooltip content={<TokenStepTooltip traces={visibleTraces} />} />
+          {visible.length > 1 && sharedH > 0 ? (
+            <ReferenceLine
+              x={sharedH}
+              stroke="#94a3b8"
+              strokeDasharray="6 4"
+              label={{
+                value: `H=${sharedH}`,
+                fill: '#64748b',
+                fontSize: 11,
+                position: 'insideTopRight',
+              }}
+            />
+          ) : null}
           <Legend
             verticalAlign="top"
             align="right"
@@ -1486,6 +1509,11 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
           mean_cost: null,
           mean_cost_normalized_success: null,
           mean_horizon_steps: null,
+          mean_tokens_per_step: null,
+          mean_tokens_at_shared_horizon: null,
+          mean_tail_tokens: null,
+          mean_extra_steps: null,
+          mean_shared_horizon_steps: null,
           actions: [],
         };
       }),
@@ -1496,6 +1524,20 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
     () => comparisonRows.filter((r) => r.recorded),
     [comparisonRows]
   );
+
+  const sharedH = useMemo(() => {
+    const ints = [];
+    for (const row of data?.rows || []) {
+      for (const key of ['shared_horizon_steps', 'horizon_steps']) {
+        const value = Number(row[key]);
+        if (Number.isInteger(value) && value > 0) ints.push(value);
+      }
+    }
+    if (ints.length) return Math.min(...ints);
+    const fromSummary = Number(data?.summary?.shared_horizon_steps);
+    if (Number.isInteger(fromSummary) && fromSummary > 0) return fromSummary;
+    return null;
+  }, [data]);
 
   // Delayed recall is only meaningful when it was actually measured (coding runs
   // with success checks). Track which architectures have measured rows.
@@ -1585,6 +1627,39 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
       width: 150,
       sorter: (a, b) => (a.mean_cost || 0) - (b.mean_cost || 0),
       render: (_, r) => (r.recorded && r.mean_cost != null ? num(r.mean_cost) : '—'),
+    },
+    {
+      title: 'Tokens / step',
+      key: 'tokensPerStep',
+      width: 130,
+      sorter: (a, b) => (a.mean_tokens_per_step || 0) - (b.mean_tokens_per_step || 0),
+      render: (_, r) =>
+        r.recorded && r.mean_tokens_per_step != null ? num(r.mean_tokens_per_step) : '—',
+    },
+    {
+      title: (
+        <span
+          title="Prefix tokens through the shortest completed run in this comparison (shared horizon H). Needs per-step traces."
+        >
+          {sharedH ? `Tokens @ H=${sharedH}` : 'Tokens @ H'}
+        </span>
+      ),
+      key: 'tokensAtH',
+      width: 130,
+      sorter: (a, b) =>
+        (a.mean_tokens_at_shared_horizon || 0) - (b.mean_tokens_at_shared_horizon || 0),
+      render: (_, r) =>
+        r.recorded && r.mean_tokens_at_shared_horizon != null
+          ? num(r.mean_tokens_at_shared_horizon)
+          : '—',
+    },
+    {
+      title: 'Extra-step tokens',
+      key: 'tailTokens',
+      width: 150,
+      sorter: (a, b) => (a.mean_tail_tokens || 0) - (b.mean_tail_tokens || 0),
+      render: (_, r) =>
+        r.recorded && r.mean_tail_tokens != null ? num(r.mean_tail_tokens) : '—',
     },
     {
       title: 'CNS',
@@ -1735,6 +1810,12 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                 style: { cursor: 'pointer' },
               })}
             />
+            <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
+              Tokens/step separates cheaper prompts from a shorter loop. Tokens @ H
+              {sharedH ? `=${sharedH}` : ''} is the prefix through the shortest completed
+              run in the matched comparison; extra-step tokens are the tail after that
+              horizon. Both need per-step traces.
+            </Paragraph>
             {!anyMeasured && (
               <Paragraph type="secondary" style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}>
                 Delayed recall shows “—” when no early-step facts could be inferred. Add recall
@@ -1817,6 +1898,27 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
               </Col>
               <Col xs={12} md={6} lg={5}>
                 <Statistic title="Token use (mean)" value={selected.mean_cost} formatter={num} />
+              </Col>
+              <Col xs={12} md={6} lg={5}>
+                <Statistic
+                  title="Tokens / step"
+                  value={selected.mean_tokens_per_step}
+                  formatter={num}
+                />
+              </Col>
+              <Col xs={12} md={6} lg={5}>
+                <Statistic
+                  title={sharedH ? `Tokens @ H=${sharedH}` : 'Tokens @ H'}
+                  value={selected.mean_tokens_at_shared_horizon}
+                  formatter={selected.mean_tokens_at_shared_horizon == null ? () => '—' : num}
+                />
+              </Col>
+              <Col xs={12} md={6} lg={5}>
+                <Statistic
+                  title="Extra-step tokens"
+                  value={selected.mean_tail_tokens}
+                  formatter={selected.mean_tail_tokens == null ? () => '—' : num}
+                />
               </Col>
               <Col xs={12} md={6} lg={5}>
                 <Statistic

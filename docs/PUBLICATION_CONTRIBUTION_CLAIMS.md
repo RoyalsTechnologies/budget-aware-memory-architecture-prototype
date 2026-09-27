@@ -8,9 +8,9 @@
 
 1. **Architecture:** Hierarchical working / episodic / semantic / plan-cache / archive memory that separates procedural reuse from factual delayed recall.
 
-2. **Budget-Aware Control:** Dual controller over the same tiers—(a) formal utility ranking with safety/relevance gates (`baham_utility`), (b) learned discrete route×k×maintenance policy (`baham`) with utility fallback and hard index/archive constraints.
+2. **Budget-Aware Control:** Dual controller over the same tiers—(a) formal utility ranking with safety/relevance gates (`baham_utility`), (b) learned discrete route×k×maintenance policy (`baham`) with utility fallback and hard index/archive constraints. On the held-out delayed-recall store protocol the two match at a quality ceiling (1.00/1.00, 19.4 vs 21.8 tokens); the policy fires on the final recall step and falls back mid-horizon.
 
-3. **Evaluation Framework:** Focused SOTA comparison (HiAgent, APC) plus mechanism ablations, delayed-recall and cost-normalized metrics, and reproducible dashboard/CLI artifacts—including long-horizon coding/forex agent bridges.
+3. **Evaluation Framework:** Focused SOTA comparison (HiAgent, APC) plus mechanism ablations, delayed-recall and cost-normalized metrics, and reproducible dashboard/CLI artifacts—including a completed live forex agent bridge. A coding-agent path is implemented on the same seam; it is not a reported evaluation.
 
 ## Claim Ladder
 

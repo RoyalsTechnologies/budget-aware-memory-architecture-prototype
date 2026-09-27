@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from ..costing import count_tokens
-from ..llm import call_chat, parse_json_action
+from ..costing import resolve_step_tokens, tokenizer_id
+from ..llm import DEFAULT_TEMPERATURE, call_chat, parse_json_action
 from ..memory_controller import MemoryController
 from ..models import Architecture, BudgetRegime, Task, TaskStep
 from ..agent import SimulatedAgent
@@ -322,6 +322,10 @@ class AgentRunResult:
     token_cost: int
     run_id: str = ""
     logs: list[AgentStepLog] = field(default_factory=list)
+    model: str = ""
+    temperature: float = 0.0
+    tokenizer: str = ""
+    token_cost_source: str = ""
 
 
 SYSTEM_PROMPT = """You are a tool-using agent with hierarchical memory retrieval.
@@ -371,6 +375,7 @@ class RealMemoryAgent:
         self.run_id = uuid.uuid4().hex[:12]
         self.memory = MemoryStore(architecture=self.architecture, run_id=self.run_id)
         self.token_cost = 0
+        self._token_sources: set[str] = set()
         self._sim = SimulatedAgent(
             self.architecture,
             self.budget_regime,
@@ -475,7 +480,9 @@ class RealMemoryAgent:
         goal = self.goal.lower()
         pair_count = len(self._baham_goal_pairs())
         if pair_count > 1:
-            per_pair_goal = "one get_rsi call per pair" in goal or "per-pair rsi" in goal
+            per_pair_goal = (
+                "one get_rsi call per pair" in goal or "per-pair rsi" in goal
+            )
             if per_pair_goal and "get_rsi" in counts:
                 counts["get_rsi"] = pair_count
             candle_per_pair = (
@@ -535,9 +542,7 @@ class RealMemoryAgent:
             "open_trades",
             "open_positions",
         }
-        return any(
-            counts.get(tool, 0) > pair_budget for tool in read_tools
-        )
+        return any(counts.get(tool, 0) > pair_budget for tool in read_tools)
 
     def _baham_should_nudge_finish(self) -> bool:
         """True when BA-HAM already has the deliverable and should stop spending.
@@ -555,7 +560,10 @@ class RealMemoryAgent:
             "run_tests",
         }:
             return True
-        if self._baham_required_tool_counts() and not self._baham_has_required_tool_counts():
+        if (
+            self._baham_required_tool_counts()
+            and not self._baham_has_required_tool_counts()
+        ):
             return False
         if "open_trades" in names and "open_positions" in names:
             return True
@@ -585,17 +593,34 @@ class RealMemoryAgent:
             return False
         return bool(self._baham_finish_nudged and self._baham_should_nudge_finish())
 
-    def _baham_transcript_digest(self, facts: list[str] | None = None) -> str:
-        """One cheap stand-in for the dropped middle of a BA-HAM chat."""
-        held = facts if facts is not None else self._fact_index_facts()
+    def _baham_tool_progress(self) -> str:
+        """Cheap mid-horizon line: which tools already ran, without fact text."""
         tools = self._baham_completed_tools()
+        if not tools:
+            return ""
+        return (
+            "Completed tools: "
+            + " -> ".join(tools[:12])
+            + ". Do not repeat completed tools. Pick a missing phase or finish."
+        )
+
+    def _baham_transcript_digest(self, facts: list[str] | None = None) -> str:
+        """One cheap stand-in for the dropped middle of a BA-HAM chat.
+
+        Used once, on the finish-adjacent turn, and only when retrieval did
+        not already place the fact index in that turn.
+        """
+        from ..memory import fact_index_cap
+
+        held = facts if facts is not None else self._fact_index_facts()
+        cap = fact_index_cap(self.budget.max_context_tokens)
         lines = [
             "BA-HAM compact evidence index (durable facts; do not re-fetch):",
-            "; ".join(held[:12]) if held else "(empty)",
+            "; ".join(held[:cap]) if held else "(empty)",
         ]
-        if tools:
-            lines.append("Completed tools: " + " -> ".join(tools[:12]))
-            lines.append("Do not repeat completed tools. Pick a missing phase or finish.")
+        progress = self._baham_tool_progress()
+        if progress:
+            lines.append(progress)
         if self._baham_should_nudge_finish():
             lines.append(
                 "Goal evidence looks complete. Prefer action=finish and restate "
@@ -603,32 +628,40 @@ class RealMemoryAgent:
             )
         return "\n".join(lines)
 
-    def _messages_for_llm(
-        self, messages: list[dict[str, str]]
-    ) -> list[dict[str, str]]:
+    def _turn_already_has_facts(self, text: str) -> bool:
+        return (
+            "compact evidence index" in text
+            or "Retrieved memory:" in text
+            or "evidence-index:" in text
+        )
+
+    def _messages_for_llm(self, messages: list[dict[str, str]]) -> list[dict[str, str]]:
         """BA-HAM-only rolling window. Baselines keep the full transcript.
 
-        Each LLM call otherwise re-bills the growing raw history. BA-HAM
-        replaces the middle with the compact fact index so later steps stay
-        cheap while delayed-recall needles remain in context (and in
-        ``resolve_final_answer``).
+        The window starts as soon as the chat has a middle to drop. Finish
+        turns keep the opening plus the latest turn. A fact digest is inserted
+        only when that turn does not already carry the index.
         """
         if not self.architecture.is_baham_family:
             return messages
-        if len(messages) <= 8:
+        if len(messages) <= 3:
             return messages
         head = list(messages[:2])
+        finish = self._baham_should_nudge_finish()
+        tail_n = 1 if finish else 2
+        if len(messages) <= 2 + tail_n:
+            window = list(messages)
+        else:
+            window = head + list(messages[-tail_n:])
+        last = window[-1].get("content", "") if window else ""
         facts = self._fact_index_facts()
-        if not facts:
-            return head + list(messages[-8:])
-        digest = {
-            "role": "user",
-            "content": self._baham_transcript_digest(facts),
-        }
-        # When the workflow is done, drop the RSI/candle ping-pong tail so the
-        # model is not prompted to continue the loop (APC finish-once).
-        tail = list(messages[-1:]) if self._baham_should_nudge_finish() else list(messages[-4:])
-        return head + [digest] + tail
+        if finish and facts and not self._turn_already_has_facts(last):
+            digest = {
+                "role": "user",
+                "content": self._baham_transcript_digest(facts),
+            }
+            window = head + [digest] + list(messages[-tail_n:])
+        return window
 
     def _memory_query(self, step: int) -> str:
         """Build the retrieve query for an agent loop step.
@@ -650,6 +683,27 @@ class RealMemoryAgent:
             action=action,
         )
 
+    def _stored_tool_observation(
+        self, action: str, args: dict[str, Any], observation: str
+    ) -> str:
+        """Text written into episodic memory.
+
+        BA-HAM stores the same atomic facts the prompt shows. Baselines keep a
+        truncated raw payload so their retrieval still sees the tool dump.
+        """
+        payload = (observation or "")[:1500]
+        if self.architecture.is_baham_family:
+            from ..memory import _compact_facts_from_jsonish, fact_index_cap
+
+            facts = _compact_facts_from_jsonish((observation or "").strip())
+            if facts:
+                cap = fact_index_cap(self.budget.max_context_tokens)
+                payload = "; ".join(facts[:cap])
+            else:
+                limit = min(480, max(160, int(self.budget.max_context_tokens) * 2))
+                payload = (observation or "")[:limit]
+        return f"Tool {action} args={json.dumps(args)} result={payload}"
+
     def _step_user_turn(self, step: int, mem_text: str) -> str:
         """Build the per-step user turn; omit empty memory blocks for thrift."""
         nudge = ""
@@ -670,12 +724,20 @@ class RealMemoryAgent:
                 "granularity='H1', place_orders=true, order_mode='per_pair'. "
                 "Do not finish before this composite tool call."
             )
-        if self.architecture.is_baham_family and (
-            self._baham_completed_tools() or self._baham_should_nudge_finish()
-        ):
-            nudge = "\n" + self._baham_transcript_digest()
-            if self._baham_should_nudge_finish():
-                self._baham_finish_nudged = True
+        if self.architecture.is_baham_family and self._baham_should_nudge_finish():
+            self._baham_finish_nudged = True
+            if mem_text:
+                nudge += (
+                    "\nGoal evidence looks complete. Prefer action=finish and "
+                    "restate the retrieved facts. Do not call get_rsi or "
+                    "get_candles again."
+                )
+            else:
+                nudge += "\n" + self._baham_transcript_digest()
+        elif self.architecture.is_baham_family:
+            progress = self._baham_tool_progress()
+            if progress:
+                nudge += "\n" + progress
         if mem_text:
             return (
                 f"Step {step}/{self.max_steps}\n"
@@ -685,9 +747,7 @@ class RealMemoryAgent:
             )
         if nudge:
             return (
-                f"Step {step}/{self.max_steps}"
-                f"{nudge}\n\n"
-                "Choose the next JSON action."
+                f"Step {step}/{self.max_steps}{nudge}\n\nChoose the next JSON action."
             )
         return f"Step {step}/{self.max_steps}\nChoose the next JSON action."
 
@@ -769,6 +829,33 @@ class RealMemoryAgent:
             "order_mode='best_signal', place_orders=true."
         )
 
+    def _charge_tokens(self, text: str, usage: dict[str, Any] | None) -> int:
+        tokens, source = resolve_step_tokens(text, usage)
+        self.token_cost += tokens
+        self._token_sources.add(source)
+        return tokens
+
+    def _token_cost_source(self) -> str:
+        sources = sorted(self._token_sources)
+        if not sources:
+            return tokenizer_id()
+        if len(sources) == 1:
+            return sources[0]
+        return "mixed:" + "+".join(sources)
+
+    def _with_protocol(self, result: AgentRunResult) -> AgentRunResult:
+        from dataclasses import replace
+
+        from ..config import agent_model
+
+        return replace(
+            result,
+            model=self.model or agent_model(),
+            temperature=DEFAULT_TEMPERATURE,
+            tokenizer=tokenizer_id(),
+            token_cost_source=self._token_cost_source(),
+        )
+
     def _call_llm(self, messages: list[dict[str, str]]) -> dict:
         return call_chat(self._messages_for_llm(messages), model=self.model)
 
@@ -828,7 +915,7 @@ class RealMemoryAgent:
         self._sim.finalize_trajectory(
             success=result.success, token_cost=result.token_cost
         )
-        return result
+        return self._with_protocol(result)
 
     def _run_legacy(self, agent_type: str) -> AgentRunResult:
         logs: list[AgentStepLog] = []
@@ -844,11 +931,10 @@ class RealMemoryAgent:
             user_turn = self._step_user_turn(step, mem_text)
             messages.append({"role": "user", "content": user_turn})
 
-            result = call_chat(messages, model=self.model)
+            result = self._call_llm(messages)
             content = result["content"]
             usage = result.get("usage") or {}
-            step_tokens = usage.get("total_tokens") or count_tokens(user_turn + content)
-            self.token_cost += step_tokens
+            step_tokens = self._charge_tokens(user_turn + content, usage)
             messages.append({"role": "assistant", "content": content})
 
             try:
@@ -939,7 +1025,7 @@ class RealMemoryAgent:
             )
             self._store_observation(
                 step,
-                f"Tool {action} args={json.dumps(args)} result={observation[:1500]}",
+                self._stored_tool_observation(action, args, observation),
                 plan=thought or action,
             )
             prompt_obs = self._prompt_observation(action, observation)

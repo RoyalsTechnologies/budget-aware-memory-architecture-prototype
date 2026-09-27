@@ -21,6 +21,7 @@ from .agents.forex import (
     run_forex_tasks_file,
 )
 from .config import PROJECT_ROOT, agent_model
+from .experiment_protocol import evaluation_manifest, write_manifest
 from .empirical import run_empirical
 from .coding_evaluation import aggregate_by_architecture, run_coding_evaluation
 from .forex_evaluation import run_forex_evaluation
@@ -231,7 +232,9 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         default=Path("data/tasks/long_horizon_apps.jsonl"),
     )
-    publication_eval.add_argument("--out", type=Path, default=Path("outputs/publication_eval"))
+    publication_eval.add_argument(
+        "--out", type=Path, default=Path("outputs/publication_eval")
+    )
     publication_eval.add_argument(
         "--architecture",
         action="append",
@@ -372,6 +375,80 @@ def main(argv: list[str] | None = None) -> None:
         default="8,12,16",
         help="synthetic episode lengths, comma-separated (e.g. 8,12,16,100)",
     )
+    ablation_eval = sub.add_parser(
+        "ablation-eval",
+        help=(
+            "matched RQ2 knockouts: baham_utility versus no-controller, "
+            "no-semantic, no-plan-cache, and no-archive on the delayed-recall store"
+        ),
+    )
+    ablation_eval.add_argument(
+        "--out",
+        type=Path,
+        default=Path("outputs/ablation/rq2_knockout"),
+        help="directory for summary.json, rows.csv, and manifest.json",
+    )
+    ablation_eval.add_argument("--n-tasks", type=int, default=12)
+    ablation_eval.add_argument(
+        "--horizons",
+        default="8,16,32",
+        help="episode lengths, comma-separated",
+    )
+    ablation_eval.add_argument(
+        "--budget-regime",
+        action="append",
+        default=[],
+        dest="budget_regimes",
+        choices=[r.value for r in BudgetRegime],
+        help="budget regime to evaluate (repeatable; default: all three)",
+    )
+    ablation_eval.add_argument("--seed", type=int, default=0)
+    ablation_eval.add_argument(
+        "--held-out-offset",
+        type=int,
+        default=10_000,
+        help="added to --seed; default matches the RQ3 held-out tasks",
+    )
+    eval_rl = sub.add_parser(
+        "eval-rl",
+        help=(
+            "held-out comparison of baham (learned policy) vs baham_utility "
+            "on the delayed-recall store protocol"
+        ),
+    )
+    eval_rl.add_argument(
+        "--out",
+        type=Path,
+        default=Path("outputs/rl/rq3_heldout"),
+        help="directory for summary.json, rows.csv, and manifest.json",
+    )
+    eval_rl.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=None,
+        help="policy checkpoint (default: outputs/rl/baham_policy.json if present)",
+    )
+    eval_rl.add_argument("--n-tasks", type=int, default=12)
+    eval_rl.add_argument(
+        "--horizons",
+        default="8,16,32",
+        help="held-out episode lengths, comma-separated",
+    )
+    eval_rl.add_argument(
+        "--budget-regime",
+        action="append",
+        default=[],
+        dest="budget_regimes",
+        choices=[r.value for r in BudgetRegime],
+        help="budget regime to evaluate (repeatable; default: all three)",
+    )
+    eval_rl.add_argument("--seed", type=int, default=0, help="training-seed base")
+    eval_rl.add_argument(
+        "--held-out-offset",
+        type=int,
+        default=10_000,
+        help="added to --seed so eval tasks are disjoint from training",
+    )
     label_offline = sub.add_parser(
         "label-offline",
         help=(
@@ -440,7 +517,11 @@ def main(argv: list[str] | None = None) -> None:
         rows.sort(key=lambda r: float(r["cost_normalized_success"]), reverse=True)
         for r in rows[:10]:
             print(
-                f"{r['architecture']:14s} {r['budget_regime']:9s} {r['task_id']:20s} success={r['success']} cost={r['token_cost']} cns={r['cost_normalized_success']}"
+                f"{r['architecture']:14s} {r['budget_regime']:9s} {r['task_id']:20s} "
+                f"success={r['success']} cost={r['token_cost']} "
+                f"steps={r.get('horizon_steps', r.get('steps', ''))} "
+                f"tps={r.get('mean_tokens_per_step', '')} "
+                f"cns={r['cost_normalized_success']}"
             )
     elif args.cmd == "mt5-smoke":
         print(mt5_smoke_test_json())
@@ -591,14 +672,22 @@ def main(argv: list[str] | None = None) -> None:
             seeds=seeds or [0],
         )
         summary = {
-            "kind": "cross_domain_publication_eval",
-            "domains": ["forex", "coding"],
-            "seeds": seeds or [0],
-            "budget_regimes": [r.value for r in regimes],
+            **evaluation_manifest(
+                kind="cross_domain_publication_eval",
+                model=args.model or agent_model(),
+                seeds=seeds or [0],
+                extra={
+                    "domains": ["forex", "coding"],
+                    "budget_regimes": [r.value for r in regimes],
+                },
+            ),
             "forex": aggregate_by_architecture(forex_rows),
             "coding": aggregate_by_architecture(coding_rows),
         }
-        (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        (out / "summary.json").write_text(
+            json.dumps(summary, indent=2), encoding="utf-8"
+        )
+        write_manifest(out / "manifest.json", summary)
         print(json.dumps(summary, indent=2))
         print(f"Wrote cross-domain publication evaluation to {out}")
     elif args.cmd == "forex-tasks":
@@ -710,6 +799,55 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(result.__dict__, indent=2))
         print(f"Wrote BA-HAM RL policy to {result.checkpoint}")
         print(f"Wrote RL training manifest to {result.manifest}")
+    elif args.cmd == "ablation-eval":
+        from .ablation import evaluate_ablations, format_knockout_table
+
+        regimes = (
+            [BudgetRegime(r) for r in args.budget_regimes]
+            if args.budget_regimes
+            else None
+        )
+        result = evaluate_ablations(
+            out=args.out,
+            n_tasks=args.n_tasks,
+            horizons=args.horizons,
+            regimes=regimes,
+            seed=args.seed,
+            held_out_offset=args.held_out_offset,
+        )
+        print(format_knockout_table(result.summaries))
+        print(f"Wrote RQ2 knockout comparison to {result.out}")
+    elif args.cmd == "eval-rl":
+        from .rl.eval import evaluate_controllers
+
+        regimes = (
+            [BudgetRegime(r) for r in args.budget_regimes]
+            if args.budget_regimes
+            else None
+        )
+        result = evaluate_controllers(
+            out=args.out,
+            checkpoint=args.checkpoint,
+            n_tasks=args.n_tasks,
+            horizons=args.horizons,
+            regimes=regimes,
+            train_seed=args.seed,
+            held_out_offset=args.held_out_offset,
+        )
+        print(
+            json.dumps(
+                {
+                    "checkpoint": result.checkpoint,
+                    "held_out_seed_offset": result.held_out_seed_offset,
+                    "n_tasks": result.n_tasks,
+                    "horizons": result.horizons,
+                    "regimes": result.regimes,
+                    "summaries": [s.__dict__ for s in result.summaries],
+                },
+                indent=2,
+            )
+        )
+        print(f"Wrote RQ3 held-out comparison to {result.out}")
     elif args.cmd == "label-offline":
         from .rl.offline_label import label_agent_runs
 
