@@ -86,6 +86,14 @@ def main(argv: list[str] | None = None) -> None:
     empirical.add_argument("--model", default="gpt-4o-mini")
     empirical.add_argument("--budget-tokens", type=int, default=1600)
     empirical.add_argument("--limit", type=int, default=None)
+    empirical.add_argument(
+        "--seeds",
+        default="0,1,2",
+        help=(
+            "comma-separated deterministic source-order variants/repeats "
+            "for real-world proof runs (default: 0,1,2)"
+        ),
+    )
     inspect = sub.add_parser("inspect", help="print a compact ranking from summary.csv")
     inspect.add_argument("csv_path", type=Path)
     sub.add_parser("mt5-smoke", help="verify MetaTrader 5 connectivity (or mock mode)")
@@ -409,6 +417,25 @@ def main(argv: list[str] | None = None) -> None:
         default=10_000,
         help="added to --seed; default matches the RQ3 held-out tasks",
     )
+    store_matrix = sub.add_parser(
+        "store-matrix",
+        help=(
+            "deterministic RQ1 quality--cost matrix: all 11 architectures over "
+            "the 18-task stress suite x seeds x 3 budget regimes (Table tab:seed10)"
+        ),
+    )
+    store_matrix.add_argument(
+        "--out",
+        type=Path,
+        default=Path("outputs/publication_hybrid_external_ablations_seed10"),
+        help="directory for summary.json, rows.csv, and manifest.json",
+    )
+    store_matrix.add_argument(
+        "--seeds",
+        type=int,
+        default=10,
+        help="number of deterministic seed variants (default: 10)",
+    )
     eval_rl = sub.add_parser(
         "eval-rl",
         help=(
@@ -503,12 +530,14 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(aggregate_by_architecture(rows), indent=2))
         print(f"Wrote coding evaluation to {args.out}")
     elif args.cmd == "empirical-run":
+        seeds = [int(s.strip()) for s in str(args.seeds).split(",") if s.strip()]
         run_empirical(
             args.tasks,
             args.out,
             args.model,
             budget_tokens=args.budget_tokens,
             limit=args.limit,
+            seeds=seeds or [0],
         )
         print(f"Wrote empirical results to {args.out}")
     elif args.cmd == "inspect":
@@ -817,6 +846,14 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(format_knockout_table(result.summaries))
         print(f"Wrote RQ2 knockout comparison to {result.out}")
+    elif args.cmd == "store-matrix":
+        from .store_matrix import evaluate_store_matrix, format_matrix_table
+
+        result = evaluate_store_matrix(out=args.out, n_seeds=args.seeds)
+        print(format_matrix_table(result.summaries))
+        print(
+            f"Wrote store matrix ({result.n_rows} rows) to {result.out}"
+        )
     elif args.cmd == "eval-rl":
         from .rl.eval import evaluate_controllers
 

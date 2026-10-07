@@ -47,9 +47,9 @@ This thesis makes a sharper CS claim:
 
 **Statistical result** is the ten-seed store matrix (quality and cost both move). `step50_live` is a live protocol check at a quality ceiling.
 
-On the seed-10 matrix, hybrid BA-HAM has mean success **0.82** and delayed recall **0.96** at **743** tokens; full-context keeps success **0.99** at **1,286** tokens. That is a quality–cost trade-off, not raw-success dominance.
+On the seed-10 matrix, hybrid BA-HAM has mean success **0.96** and delayed recall **0.98** at **150** tokens; full-context keeps success **1.00** at **953** tokens. That is a quality–cost trade-off (an 84% token reduction), not raw-success dominance.
 
-`step50_live` (one matched pass): every architecture scores success and delayed recall **1.00**. Token counts on that pass were 10,430 / 20,504 / 27,763 / 27,862 in 7 / 8 / 10 / 10 steps (about 1,490 / 2,563 / 2,776 / 2,786 tokens per step). The 50-step number is a safety cap. The task is one account read plus one EUR_USD analysis. **Do not call this run long-horizon.** The `long_horizon` flag on the task only selects the multi-phase prompt. Long-horizon length in the reported results is the store matrix (up to 32 steps). Designed longer live tasks (`fx001`, `fx002`) are unrun. Total tokens mix fewer calls with cheaper calls; tokens/step still favors BA-HAM, so the gap is not only early finish. Those numbers are a point estimate, not a finding. The completed artifact does not record the model; later runs write `manifest.json` (model, temperature 0, tokenizer, prompt hash, seeds) and a shared-horizon / tail split when per-step traces exist.
+`step50_live` (one matched pass): every architecture scores success and delayed recall **1.00**. Token counts on that pass were 10,430 / 20,504 / 27,763 / 27,862 in 7 / 8 / 10 / 10 steps (about 1,490 / 2,563 / 2,776 / 2,786 tokens per step). The 50-step number is a safety cap. The task is one account read plus one EUR_USD analysis. **Do not call this run long-horizon.** The `long_horizon` flag on the task only selects the multi-phase prompt. Long-horizon length in the reported results is the store matrix (up to 32 steps). Designed longer live catalog is experiment `T1_T18` (eighteen portfolio-manager tasks); a matched table for it is unrun. Total tokens mix fewer calls with cheaper calls; tokens/step still favors BA-HAM, so the gap is not only early finish. Those numbers are a point estimate, not a finding. The completed artifact does not record the model; later runs write `manifest.json` (model, temperature 0, tokenizer, prompt hash, seeds) and a shared-horizon / tail split when per-step traces exist.
 
 **To turn the live token column into a finding**, run the defense forex protocol (two tasks, five architectures including `baham_utility`, two repeat runs, balanced budget):
 
@@ -84,7 +84,7 @@ Requires `.env` LLM credentials and a healthy `siliconmt5` container. Live LLM r
 
 ### Q2. Why is synthetic success ~100%? Ceiling effects?
 
-> The three-way simulator can saturate. The **ten-seed matrix does not**: hybrid BA-HAM success is 0.82 vs full-context 0.99. `step50_live` is a live ceiling (all 1.00). Do not treat those 1.00s as a quality result. The live token column is \(n{=}1\).
+> The three-way simulator can saturate. The **ten-seed matrix does not**: hybrid BA-HAM success is 0.96 vs full-context 1.00, at 150 tokens vs 953. `step50_live` is a live ceiling (all 1.00). Do not treat those 1.00s as a quality result. The live token column is \(n{=}1\).
 
 ### Q3. What is the RL contribution?
 

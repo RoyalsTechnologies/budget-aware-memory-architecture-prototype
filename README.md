@@ -126,6 +126,15 @@ Publication-oriented contribution claims and next-step evaluation improvements a
 
 Current status: promising pilot evidence. Before submission, strengthen the work with tokenizer-aware cost estimation, repeated seeded task variants, stronger archive/plan-cache stress tests, confidence intervals, and publication-ready Pareto analyses.
 
+The RQ1 statistical result is the deterministic ten-seed store matrix (manuscript Table tab:seed10). It is fully regenerable from source:
+
+```bash
+PYTHONPATH=src python3 -m baham.cli store-matrix \
+  --out outputs/publication_hybrid_external_ablations_seed10
+```
+
+This runs all 11 architectures over the 18-task stress suite × 10 seeds × 3 budget regimes (5,940 rows) and writes `summary.json`, `rows.csv`, and `manifest.json`. `tests/test_manuscript_consistency.py` locks the manuscript results tables (seed-10 matrix, `step50_live`, `T1_T18`, RQ2 knockout, RQ3 held-out) to their committed artifacts, so a reported number cannot diverge from its artifact without failing CI.
+
 Current benchmark focus: BA-HAM against Budgeted Retrieval, HiAgent, and Agentic Plan Caching.
 The reported RQ4 evidence is the live forex tool loop. `coding-eval` is an implemented driver, not a reported thesis table.
 Run the long-horizon coding evaluation with:

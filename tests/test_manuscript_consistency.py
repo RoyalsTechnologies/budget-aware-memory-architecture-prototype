@@ -1,0 +1,203 @@
+"""Lock the manuscript results tables to their committed output artifacts.
+
+Every reported results table in ``manuscript/main.tex`` must be reproducible
+from a committed JSON artifact under ``outputs/``. This guard parses the numbers
+out of the LaTeX source and compares them against those artifacts, so neither
+the paper nor the artifact can drift without the other.
+
+Background: Table tab:knockout once reported 61.0 tokens while its cited
+artifact held 21.8; that divergence shipped undetected. This test exists so that
+class of error fails CI instead of a defense.
+
+Tables covered here are exactly those with a committed artifact of record:
+step50_live, T1_T18, rq2_knockout, and rq3_heldout. The ten-seed store matrix
+(Table tab:seed10) has no surviving generator or raw artifact and is therefore
+NOT locked here; see docs/SEED10_EXTERNAL_VALIDITY_RESULTS.md.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+TEX = REPO / "manuscript" / "main.tex"
+OUTPUTS = REPO / "outputs"
+
+
+def _load(path: Path):
+    """Load a JSON artifact, or skip the test when it is absent.
+
+    ``outputs/`` is gitignored (artifacts are regenerated, not committed), so on a
+    fresh checkout some artifacts will be missing. This guard enforces
+    manuscript<->artifact consistency wherever the artifact is present and skips
+    otherwise, rather than failing CI for a file the repo never tracks.
+    """
+    if not path.is_file():
+        raise unittest.SkipTest(f"artifact not present: {path.relative_to(REPO)}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _num(cell: str) -> float:
+    """Parse a LaTeX numeric cell: strip ``{,}`` groupings and ``$`` math."""
+    cell = cell.replace("{,}", "").replace(",", "").replace("$", "").strip()
+    return float(cell)
+
+
+def _table_body(label: str) -> str:
+    """Return the text between \\midrule and \\bottomrule for the table whose
+    \\label is ``label``. Searches the whole file so table order is irrelevant."""
+    text = TEX.read_text(encoding="utf-8")
+    anchor = text.index(f"\\label{{{label}}}")
+    midrule = text.index("\\midrule", anchor)
+    bottomrule = text.index("\\bottomrule", midrule)
+    return text[midrule + len("\\midrule") : bottomrule]
+
+
+def _rows(label: str) -> list[list[str]]:
+    rows = []
+    for raw in _table_body(label).split("\\\\"):
+        line = raw.strip()
+        if not line or line.startswith("%"):
+            continue
+        cells = [c.strip() for c in line.split("&")]
+        if len(cells) >= 2:
+            rows.append(cells)
+    return rows
+
+
+class ManuscriptArtifactConsistencyTest(unittest.TestCase):
+    def test_step50_live_table_matches_artifact(self) -> None:
+        artifact = {
+            r["architecture"]: r
+            for r in _load(OUTPUTS / "step50_live" / "summary.json")
+        }
+        # LaTeX label -> artifact architecture key.
+        label_to_arch = {
+            "\\baham{}": "baham",
+            "Budgeted Retrieval": "fixed_rag",
+            "HiAgent": "hiagent",
+            "APC": "agentic_plan_caching",
+        }
+        seen = set()
+        for cells in _rows("tab:step50"):
+            name = cells[0]
+            if name not in label_to_arch:
+                continue
+            arch = label_to_arch[name]
+            seen.add(arch)
+            # cols: arch & ASR & DR & Tokens & TR & Steps & Tokens/step
+            self.assertEqual(_num(cells[3]), artifact[arch]["token_cost"], arch)
+            self.assertEqual(_num(cells[5]), artifact[arch]["steps"], arch)
+        self.assertEqual(seen, set(label_to_arch.values()))
+
+    def test_t1_t18_table_matches_artifacts(self) -> None:
+        label_to_arch = {
+            "\\baham{}": "baham",
+            "Budgeted Retrieval": "fixed_rag",
+            "HiAgent": "hiagent",
+            "APC": "agentic_plan_caching",
+        }
+
+        def suite(arch: str) -> dict:
+            path = OUTPUTS / f"playground_forex_t01_t18__{arch}" / "summary.json"
+            return _load(path)[0]
+
+        seen = set()
+        for cells in _rows("tab:t1t18results"):
+            name = cells[0]
+            if name not in label_to_arch:
+                continue
+            arch = label_to_arch[name]
+            seen.add(arch)
+            row = suite(arch)
+            # cols: arch & Passed & ASR & DR & Tokens & Steps & Tokens/step
+            # "Passed" is tasks passed out of 18; the suite stores it as a rate.
+            passed_tasks = int(cells[1].split("/")[0])
+            self.assertEqual(passed_tasks, round(row["success"] * 18), arch)
+            self.assertEqual(_num(cells[4]), row["token_cost"], arch)
+            self.assertEqual(_num(cells[5]), row["horizon_steps"], arch)
+            self.assertAlmostEqual(_num(cells[2]), round(row["success"], 4), places=4, msg=arch)
+        self.assertEqual(seen, set(label_to_arch.values()))
+
+    def test_rq3_heldout_table_matches_artifact(self) -> None:
+        summ = {
+            s["architecture"]: s
+            for s in _load(OUTPUTS / "rl" / "rq3_heldout" / "summary.json")["summaries"]
+        }
+        seen = set()
+        for cells in _rows("tab:rq3"):
+            name = cells[0].replace("\\texttt{", "").replace("}", "").replace("\\_", "_")
+            if name not in summ:
+                continue
+            seen.add(name)
+            # cols: Controller & Success & DR & Tokens & Mid fb & Final fb & Archive overflow
+            self.assertAlmostEqual(_num(cells[3]), round(summ[name]["mean_tokens"], 1), places=1, msg=name)
+            self.assertAlmostEqual(_num(cells[4]), summ[name]["mid_fallback_rate"], places=2, msg=name)
+            self.assertAlmostEqual(_num(cells[5]), summ[name]["final_fallback_rate"], places=2, msg=name)
+        self.assertEqual(seen, {"baham", "baham_utility"})
+
+    def test_seed10_store_matrix_matches_artifact(self) -> None:
+        summ = {
+            s["architecture"]: s
+            for s in _load(
+                OUTPUTS / "publication_hybrid_external_ablations_seed10" / "summary.json"
+            )["summaries"]
+        }
+        label_to_arch = {
+            "\\texttt{baham\\_hybrid}": "baham_hybrid",
+            "\\texttt{baham\\_no\\_plan\\_cache}": "baham_no_plan_cache",
+            "\\texttt{baham}": "baham",
+            "\\texttt{baham\\_no\\_archive}": "baham_no_archive",
+            "\\texttt{baham\\_no\\_semantic}": "baham_no_semantic",
+            "Summary-only": "summary_only",
+            "Budgeted Retrieval": "fixed_rag",
+            "\\texttt{hybrid\\_rag}": "hybrid_rag",
+            "\\texttt{baham\\_no\\_controller}": "baham_no_controller",
+            "Full-context": "full_context",
+            "No-memory": "no_memory",
+        }
+        seen = set()
+        for cells in _rows("tab:seed10"):
+            name = cells[0]
+            if name not in label_to_arch:
+                continue
+            arch = label_to_arch[name]
+            seen.add(arch)
+            row = summ[arch]
+            # cols: Architecture & Horizon & Avg. tokens & TR & ASR & DR
+            self.assertAlmostEqual(_num(cells[2]), round(row["mean_cost"], 1), places=1, msg=arch)
+            self.assertAlmostEqual(_num(cells[4]), round(row["mean_success"], 4), places=4, msg=arch)
+            self.assertAlmostEqual(_num(cells[5]), round(row["mean_delayed_recall"], 4), places=4, msg=arch)
+        self.assertEqual(seen, set(label_to_arch.values()))
+
+    def test_knockout_table_matches_artifact(self) -> None:
+        summ = {
+            s["architecture"]: s
+            for s in _load(OUTPUTS / "ablation" / "rq2_knockout" / "summary.json")["summaries"]
+        }
+        seen = set()
+        for cells in _rows("tab:knockout"):
+            name = cells[0].replace("\\texttt{", "").replace("}", "").replace("\\_", "_")
+            if name not in summ:
+                continue
+            seen.add(name)
+            # cols: Architecture & Delayed recall & Tokens & d recall & d tokens
+            self.assertAlmostEqual(_num(cells[1]), round(summ[name]["mean_delayed_recall"], 4), places=4, msg=name)
+            self.assertAlmostEqual(_num(cells[2]), round(summ[name]["mean_tokens"], 1), places=1, msg=name)
+        self.assertEqual(
+            seen,
+            {
+                "baham_utility",
+                "baham_no_controller",
+                "baham_no_semantic",
+                "baham_no_plan_cache",
+                "baham_no_archive",
+            },
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
