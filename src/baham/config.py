@@ -62,6 +62,24 @@ def experiment_seeds() -> list[int]:
     return seeds or [0]
 
 
+def rule_gate() -> bool:
+    """Whether the finish-gate (restate the standing rule before finishing) is on.
+
+    Experiment-wide constant (``BAHAM_RULE_GATE`` in ``.env``), applied to every
+    architecture equally. It refuses an early finish until the final answer
+    restates the goal's standing rule, so a weak model is nudged to surface the
+    rule rather than omitting it. Unlike the old BA-HAM-only assist, it is
+    architecture-neutral, so the comparison stays fair.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_RULE_GATE", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def enforce_horizon() -> bool:
     """Whether memory-probe tasks must run to their designed recall horizon.
 

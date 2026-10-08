@@ -364,7 +364,12 @@ class ForexTasksTest(unittest.TestCase):
             Architecture.BAHAM_NO_SEMANTIC,
             Architecture.BAHAM_UTILITY,
         ):
-            other = RealMemoryAgent(conflict, {}, architecture=architecture)
+            # The BA-HAM-only semantic PIN never happens for the baselines, even
+            # with the gate enabled. (The finish gate itself is now
+            # architecture-neutral; that is covered in test_experiment_constants.)
+            other = RealMemoryAgent(
+                conflict, {}, architecture=architecture, policy_rule_assist=True
+            )
             self.assertFalse(
                 any(
                     item.metadata.get("kind") == "baham_policy_rule"
@@ -372,4 +377,8 @@ class ForexTasksTest(unittest.TestCase):
                 ),
                 architecture.value,
             )
-            self.assertIsNone(other._policy_rule_blocker(draft), architecture.value)
+            # Gate off -> no blocker for anyone.
+            off = RealMemoryAgent(
+                conflict, {}, architecture=architecture, policy_rule_assist=False
+            )
+            self.assertIsNone(off._policy_rule_blocker(draft), architecture.value)

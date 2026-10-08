@@ -71,5 +71,42 @@ class AgentReadsTemperatureTest(unittest.TestCase):
         self.assertAlmostEqual(agent.temperature, 0.1)
 
 
+class RuleGateNeutralityTest(unittest.TestCase):
+    GOAL = "Rule to carry to the end: EUR exposure limit is 30 percent. REJECT if breached."
+
+    def test_rule_gate_env_default(self) -> None:
+        with patch.dict("os.environ", {"BAHAM_RULE_GATE": "true"}, clear=False):
+            agent = RealMemoryAgent(self.GOAL, {}, architecture=Architecture.FIXED_RAG)
+            self.assertTrue(agent.policy_rule_assist)
+        with patch.dict("os.environ", {"BAHAM_RULE_GATE": "false"}, clear=False):
+            agent = RealMemoryAgent(self.GOAL, {}, architecture=Architecture.FIXED_RAG)
+            self.assertFalse(agent.policy_rule_assist)
+
+    def test_gate_fires_for_every_architecture_not_just_baham(self) -> None:
+        # Pre-fix the gate was BA-HAM-only; now it must fire for the baselines too.
+        for arch in (
+            Architecture.BAHAM,
+            Architecture.FIXED_RAG,
+            Architecture.HIAGENT,
+            Architecture.AGENTIC_PLAN_CACHING,
+        ):
+            agent = RealMemoryAgent(
+                self.GOAL, {}, architecture=arch, policy_rule_assist=True
+            )
+            blocker = agent._policy_rule_blocker("EUR_USD looks fine.")
+            self.assertIsNotNone(blocker, f"gate should fire for {arch.value}")
+            self.assertIn("30 percent", blocker)
+            # And it is satisfied once the rule is restated.
+            self.assertIsNone(
+                agent._policy_rule_blocker("Apply the 30 percent limit; REJECT.")
+            )
+
+    def test_gate_off_fires_for_nobody(self) -> None:
+        agent = RealMemoryAgent(
+            self.GOAL, {}, architecture=Architecture.BAHAM, policy_rule_assist=False
+        )
+        self.assertIsNone(agent._policy_rule_blocker("anything"))
+
+
 if __name__ == "__main__":
     unittest.main()

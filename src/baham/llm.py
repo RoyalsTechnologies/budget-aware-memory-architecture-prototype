@@ -130,6 +130,18 @@ def call_chat(
                     f"pulled (`ollama pull {resolved_model}`) and OLLAMA_BASE_URL "
                     "points at the OpenAI-compatible /v1 endpoint."
                 ) from e
+            # Transient upstream errors (502/503/504, and 500 from busy free
+            # endpoints) are retried with exponential backoff. Without this a
+            # single 503 aborts the whole task -- the 0-step failures seen on the
+            # free endpoint under a rapid 18-task suite.
+            if e.code in (500, 502, 503, 504) and attempt < 4:
+                retry_after = e.headers.get("retry-after")
+                try:
+                    wait = float(retry_after) if retry_after else 2.0 * (2**attempt)
+                except (TypeError, ValueError):
+                    wait = 2.0 * (2**attempt)
+                time.sleep(min(wait, 30.0))
+                continue
             raise RuntimeError(f"Model API HTTP {e.code}: {err[:1000]}") from e
         except TimeoutError as e:
             raise RuntimeError(

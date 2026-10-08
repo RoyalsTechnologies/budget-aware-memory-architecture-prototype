@@ -400,7 +400,7 @@ class RealMemoryAgent:
         workspace: Path | None = None,
         system_prompt: str | None = None,
         horizon_floor: int = 0,
-        policy_rule_assist: bool = False,
+        policy_rule_assist: bool | None = None,
         temperature: float | None = None,
     ):
         self.goal = goal
@@ -413,15 +413,18 @@ class RealMemoryAgent:
         # Sampling temperature is an experiment-wide constant from .env
         # (AGENT_TEMPERATURE) unless a caller overrides it, so every architecture
         # samples identically. >0 makes repeated seeds genuine independent draws.
-        from ..config import agent_temperature
+        from ..config import agent_temperature, rule_gate
 
         self.temperature = agent_temperature() if temperature is None else temperature
-        # Legacy BA-HAM-only assist: pin the goal rule outside the fact-index cap
-        # and refuse to finish until it is restated. This helps ONLY BA-HAM, so
-        # it is off by default -- a fair live comparison lets every architecture
-        # carry the rule through its own memory mechanism. It remains opt-in to
-        # reproduce older artifacts generated before the fairness fix.
-        self.policy_rule_assist = bool(policy_rule_assist)
+        # Rule-restatement finish gate: refuse to finish until the final answer
+        # restates the goal's standing rule. It is ARCHITECTURE-NEUTRAL (applied
+        # to every architecture) and defaults to the BAHAM_RULE_GATE .env constant,
+        # so the live comparison stays fair. The rule phrases come from the goal,
+        # not from a BA-HAM-only pin, so a weak model is nudged equally regardless
+        # of architecture.
+        self.policy_rule_assist = (
+            rule_gate() if policy_rule_assist is None else bool(policy_rule_assist)
+        )
         # Delayed-recall horizon enforcement. When > 0, early finish is refused
         # until this step is reached, so a memory probe's designed delay actually
         # elapses instead of collapsing to a 3-5 step loop. 0 (default) is a
@@ -478,12 +481,12 @@ class RealMemoryAgent:
         return "\n".join(lines)
 
     def _uses_policy_rule(self) -> bool:
-        """The goal-rule pin is a BA-HAM-only assist, off unless explicitly enabled.
+        """Whether to also pin the rule into BA-HAM's semantic memory.
 
-        Because it helps only BA-HAM, leaving it on would confound the live
-        comparison (BA-HAM alone would get a guaranteed rule carry plus a
-        finish-time restatement gate). It is therefore gated on an explicit
-        opt-in so the default live comparison stays fair across architectures.
+        The finish GATE itself is architecture-neutral (see
+        ``_policy_rule_phrases``); this guard governs only the extra BA-HAM
+        semantic-memory pin, which is a property of BA-HAM's store and does not
+        apply to the baselines.
         """
         return self.policy_rule_assist and self.architecture is Architecture.BAHAM
 
@@ -513,13 +516,21 @@ class RealMemoryAgent:
         )
 
     def _policy_rule_phrases(self) -> list[str]:
-        if not self._uses_policy_rule():
+        """Rule phrases the finish gate requires, sourced neutrally from the goal.
+
+        The gate applies to every architecture when enabled, and the phrases come
+        from the goal (not from a BA-HAM-only pin), so no architecture is given a
+        private advantage.
+        """
+        if not self.policy_rule_assist:
             return []
-        for item in self.memory.semantic:
-            if item.metadata.get("kind") == "baham_policy_rule" and not item.stale:
-                facts = item.metadata.get("facts") or []
-                return [str(fact).strip() for fact in facts if str(fact).strip()]
-        return []
+        from ..memory import extract_policy_rules
+
+        return [
+            phrase.strip()
+            for phrase in extract_policy_rules(self.goal)
+            if phrase.strip()
+        ]
 
     def _policy_rule_blocker(self, answer: str) -> str | None:
         """Stop finish until the model restates the stored rule.
