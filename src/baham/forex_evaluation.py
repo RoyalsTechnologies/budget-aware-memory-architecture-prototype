@@ -55,17 +55,20 @@ def run_forex_evaluation(
     limit: int | None = None,
     seeds: list[int] | None = None,
     max_steps: int | None = None,
-    enforce_horizon: bool = False,
+    enforce_horizon: bool | None = None,
 ) -> list[CodingEvalRow]:
     """Run multi-phase forex tasks across memory architectures.
 
-    ``enforce_horizon`` turns a designed delayed-recall probe into a realized
-    one: when set, the agent is refused an early finish until each task's
-    ``memory_required_at`` step, so the designed delay actually elapses with
-    genuine intervening monitoring context. It is off by default so the existing
-    committed artifacts stay reproducible; the credible external-validity re-run
-    passes it on.
+    ``seeds`` and ``enforce_horizon`` default to the experiment-wide ``.env``
+    constants (``BAHAM_SEEDS``, ``BAHAM_ENFORCE_HORIZON``) when not passed, so
+    every architecture is evaluated under the same repeat count and horizon
+    policy. ``enforce_horizon`` refuses an early finish until each task's
+    ``memory_required_at`` step, so the designed delayed-recall delay actually
+    elapses with genuine intervening monitoring context.
     """
+    from .config import enforce_horizon as cfg_enforce_horizon
+    from .config import experiment_seeds
+
     tasks = load_forex_tasks(tasks_path)
     if limit:
         tasks = tasks[:limit]
@@ -74,7 +77,9 @@ def run_forex_evaluation(
 
     archs = list(architectures or BENCHMARK_ARCHITECTURES)
     regimes = list(budget_regimes or list(BudgetRegime))
-    seed_list = list(seeds) if seeds else [0]
+    seed_list = list(seeds) if seeds else experiment_seeds()
+    if enforce_horizon is None:
+        enforce_horizon = cfg_enforce_horizon()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     rows: list[CodingEvalRow] = []

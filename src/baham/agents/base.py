@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..costing import resolve_step_tokens, tokenizer_id
-from ..llm import DEFAULT_TEMPERATURE, call_chat, parse_json_action
+from ..llm import call_chat, parse_json_action
 from ..memory_controller import MemoryController
 from ..models import Architecture, BudgetRegime, Task, TaskStep, Tier
 from ..agent import SimulatedAgent
@@ -401,6 +401,7 @@ class RealMemoryAgent:
         system_prompt: str | None = None,
         horizon_floor: int = 0,
         policy_rule_assist: bool = False,
+        temperature: float | None = None,
     ):
         self.goal = goal
         self.tools = tools
@@ -409,6 +410,12 @@ class RealMemoryAgent:
         self.budget = get_budget(self.budget_regime)
         self.model = model
         self.max_steps = max_steps
+        # Sampling temperature is an experiment-wide constant from .env
+        # (AGENT_TEMPERATURE) unless a caller overrides it, so every architecture
+        # samples identically. >0 makes repeated seeds genuine independent draws.
+        from ..config import agent_temperature
+
+        self.temperature = agent_temperature() if temperature is None else temperature
         # Legacy BA-HAM-only assist: pin the goal rule outside the fact-index cap
         # and refuse to finish until it is restated. This helps ONLY BA-HAM, so
         # it is off by default -- a fair live comparison lets every architecture
@@ -1291,13 +1298,17 @@ class RealMemoryAgent:
         return replace(
             result,
             model=self.model or agent_model(),
-            temperature=DEFAULT_TEMPERATURE,
+            temperature=self.temperature,
             tokenizer=tokenizer_id(),
             token_cost_source=self._token_cost_source(),
         )
 
     def _call_llm(self, messages: list[dict[str, str]]) -> dict:
-        return call_chat(self._messages_for_llm(messages), model=self.model)
+        return call_chat(
+            self._messages_for_llm(messages),
+            model=self.model,
+            temperature=self.temperature,
+        )
 
     def _import_langgraph_runner(self):
         from .langgraph_runner import run_langgraph_agent

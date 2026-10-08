@@ -26,6 +26,58 @@ def agent_model() -> str:
     return os.getenv("AGENT_MODEL") or os.getenv("MODEL") or "llama3.2:1b"
 
 
+def agent_temperature() -> float:
+    """Sampling temperature applied to every architecture's agent run.
+
+    Experiment-wide constant (``AGENT_TEMPERATURE`` in ``.env``). Default 0.0 is
+    deterministic; set it above 0 so repeated seeds are genuine independent
+    samples and seeded confidence intervals are meaningful.
+    """
+    load_dotenv()
+    raw = os.getenv("AGENT_TEMPERATURE", "0")
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def experiment_seeds() -> list[int]:
+    """Deterministic repeat seeds applied to every architecture.
+
+    Experiment-wide constant (``BAHAM_SEEDS`` in ``.env``, comma-separated).
+    Default ``[0]`` is a single run; e.g. ``0,1,2`` runs each architecture three
+    times so the evaluation can report means and 95% confidence intervals.
+    """
+    load_dotenv()
+    raw = os.getenv("BAHAM_SEEDS", "0")
+    seeds: list[int] = []
+    for token in raw.split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            seeds.append(int(token))
+        except ValueError:
+            continue
+    return seeds or [0]
+
+
+def enforce_horizon() -> bool:
+    """Whether memory-probe tasks must run to their designed recall horizon.
+
+    Experiment-wide constant (``BAHAM_ENFORCE_HORIZON`` in ``.env``). When true,
+    an early finish is refused until each task's ``memory_required_at`` step, so
+    the designed delayed-recall delay actually elapses for every architecture.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_ENFORCE_HORIZON", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def llm_provider_name() -> str:
     """Name the configured chat provider without requiring credentials to resolve."""
     load_dotenv()

@@ -213,8 +213,11 @@ def main(argv: list[str] | None = None) -> None:
     forex_eval.add_argument("--limit", type=int, default=None)
     forex_eval.add_argument(
         "--seeds",
-        default="0",
-        help="comma-separated repeat-run ids (default: 0). Live LLM runs are not deterministic.",
+        default=None,
+        help=(
+            "comma-separated repeat-run ids; overrides the BAHAM_SEEDS .env "
+            "constant for this run"
+        ),
     )
     forex_eval.add_argument(
         "--max-steps",
@@ -226,8 +229,9 @@ def main(argv: list[str] | None = None) -> None:
         "--enforce-horizon",
         action="store_true",
         help=(
-            "refuse early finish until each task's memory_required_at step so the "
-            "designed delayed-recall horizon actually elapses (external-validity re-run)"
+            "force horizon enforcement on for this run (otherwise the "
+            "BAHAM_ENFORCE_HORIZON .env constant decides); refuses an early "
+            "finish until each task's memory_required_at step"
         ),
     )
     publication_eval = sub.add_parser(
@@ -663,7 +667,11 @@ def main(argv: list[str] | None = None) -> None:
             if args.budget_regimes
             else None
         )
-        seeds = [int(s.strip()) for s in str(args.seeds).split(",") if s.strip()]
+        seeds = (
+            [int(s.strip()) for s in str(args.seeds).split(",") if s.strip()]
+            if args.seeds
+            else None
+        )
         rows = run_forex_evaluation(
             args.tasks,
             args.out,
@@ -671,9 +679,9 @@ def main(argv: list[str] | None = None) -> None:
             budget_regimes=regimes,
             model=args.model,
             limit=args.limit,
-            seeds=seeds or [0],
+            seeds=seeds,
             max_steps=args.max_steps,
-            enforce_horizon=args.enforce_horizon,
+            enforce_horizon=True if args.enforce_horizon else None,
         )
         print(json.dumps(aggregate_by_architecture(rows), indent=2))
         print(f"Wrote forex evaluation to {args.out}")

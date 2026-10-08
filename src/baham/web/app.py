@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -21,7 +21,14 @@ from baham.forex_evaluation import run_forex_evaluation
 from baham.models import Architecture, BudgetRegime
 from baham.agents.base import AgentRunResult
 from baham.agents.coding_agent import run_coding_agent
-from baham.agents.forex import run_forex_agent
+from baham.agents.forex import (
+    SUITE_TASK_ID,
+    forex_suite_eval_row,
+    load_forex_tasks,
+    run_forex_agent,
+    run_forex_task,
+    summarize_forex_suite,
+)
 
 load_dotenv()
 
@@ -181,6 +188,7 @@ def _append_experiment_row(
     base: str | None = None,
     architecture: str | None = None,
     agent_type: str | None = None,
+    replace: bool = False,
 ) -> int:
     """Append one coding run into a dashboard-compatible experiment directory.
 
@@ -194,7 +202,7 @@ def _append_experiment_row(
     out_dir.mkdir(parents=True, exist_ok=True)
     summary_json = out_dir / "summary.json"
     rows: list[dict[str, Any]] = []
-    if summary_json.exists():
+    if summary_json.exists() and not replace:
         try:
             existing = json.loads(summary_json.read_text(encoding="utf-8"))
             if isinstance(existing, list):
@@ -740,6 +748,7 @@ def forex_tasks() -> list[dict[str, Any]]:
             "goal": t.goal,
             "max_steps": t.max_steps,
             "allow_orders": t.allow_orders,
+            "max_units": t.max_units,
             "long_horizon": t.long_horizon,
             "success_checks": t.success_checks,
             "early_checks": t.early_checks,
@@ -753,7 +762,7 @@ def run_forex_eval(
     architectures: str = Query(
         "Budgeted Retrieval,HiAgent,Agentic Plan Caching,BA-HAM"
     ),
-    limit: int = Query(1, ge=1, le=10),
+    limit: int = Query(1, ge=1, le=18),
 ) -> dict[str, Any]:
     requested = [a.strip() for a in architectures.split(",") if a.strip()]
     invalid = [a for a in requested if a not in REPRODUCIBLE_ARCHITECTURES]
@@ -1322,6 +1331,265 @@ def reset_experiment_group(base: str) -> dict[str, Any]:
     for member in members:
         shutil.rmtree(OUTPUTS_DIR / member)
     return {"reset": base, "removed": members}
+
+
+class ForexSuiteRequest(BaseModel):
+    architecture: str = "baham"
+    budget_regime: str = "balanced"
+    model: str | None = None
+    orchestrator: str = "langgraph"
+    experiment: str | None = SUITE_TASK_ID
+    record: bool = True
+
+
+def _failed_suite_result(
+    task: Any,
+    *,
+    architecture: str,
+    budget_regime: str,
+    message: str,
+) -> Any:
+    from baham.agents.forex import ForexAgentResult
+
+    return ForexAgentResult(
+        agent_type="forex",
+        goal=task.goal,
+        architecture=architecture,
+        budget_regime=budget_regime,
+        success=False,
+        final_answer=message,
+        steps=0,
+        token_cost=0,
+        task_id=task.task_id,
+        score=0.0,
+        checks_passed=0,
+        checks_total=len(task.success_checks or []),
+        delayed_recall_success=0.0,
+        early_checks=list(task.early_checks or []),
+        error=message,
+    )
+
+
+def _suite_payload(
+    summary: Any,
+    *,
+    architecture: str,
+    budget_regime: str,
+    model: str | None,
+    orchestrator: str,
+    recording: dict[str, Any],
+) -> dict[str, Any]:
+    from dataclasses import asdict
+
+    protocol = protocol_card(model=model)
+    lines = [
+        (
+            f"{item.tag} {item.task_id}: "
+            f"{'SUCCESS' if item.success else 'FAILED'} "
+            f"(recall {item.delayed_recall_success:.2f}, "
+            f"{item.steps} steps, {item.token_cost} tokens)"
+        )
+        for item in summary.tasks
+    ]
+    return {
+        "agent_type": "forex",
+        "run_id": SUITE_TASK_ID,
+        "goal": "Run T1 through T18 and score the catalog as one run.",
+        "architecture_key": architecture,
+        "architecture": ARCHITECTURE_LABELS.get(architecture, architecture),
+        "budget_regime": budget_regime,
+        "success": summary.success,
+        "final_answer": "\n".join(lines),
+        "steps": summary.steps,
+        "token_cost": summary.token_cost,
+        "model": protocol["model"],
+        "temperature": protocol["temperature"],
+        "tokenizer": protocol["tokenizer"],
+        "token_cost_source": protocol.get("token_cost_rule", ""),
+        "long_horizon": {
+            "horizon_steps": summary.steps,
+            "max_steps": summary.max_steps,
+            "horizon_utilization": summary.horizon_utilization,
+            "completed_via_finish": summary.completed_via_finish,
+            "tool_calls": summary.tool_calls,
+            "parse_errors": 0,
+            "retrieval_calls": summary.retrieval_calls,
+            "unique_memory_items_retrieved": summary.unique_memory_items,
+            "mean_retrieved_per_step": round(
+                summary.retrieval_calls / max(1, summary.steps), 4
+            ),
+            "memory_reuse_ratio": summary.mean_memory_reuse,
+            "mean_tokens_per_step": summary.mean_tokens_per_step,
+            "cost_normalized_success": summary.cost_normalized_success,
+        },
+        "logs": [],
+        "extra": {
+            "orchestrator": orchestrator,
+            "suite": True,
+            "task_id": SUITE_TASK_ID,
+            "task_count": summary.task_count,
+            "tasks_succeeded": summary.tasks_succeeded,
+            "mean_success": summary.mean_success,
+            "mean_score": summary.mean_score,
+            "score": summary.mean_score,
+            "checks_passed": summary.checks_passed,
+            "checks_total": summary.checks_total,
+            "delayed_recall_success": summary.mean_delayed_recall,
+            "mean_delayed_recall": summary.mean_delayed_recall,
+            "suite_tasks": [asdict(item) for item in summary.tasks],
+            "allow_orders": False,
+            "max_units": 1,
+            "long_horizon": True,
+            "forex_broker": "mt5",
+            **protocol,
+            **recording,
+        },
+    }
+
+
+@app.post("/api/forex-suite")
+def run_forex_suite(req: ForexSuiteRequest) -> StreamingResponse:
+    """Run T1–T18 under one architecture and record one metric row."""
+    from pydantic import ValidationError
+
+    try:
+        validated = AgentRunRequest(
+            agent_type="forex",
+            goal="Run T1 through T18 and score the catalog as one run.",
+            architecture=req.architecture,
+            budget_regime=req.budget_regime,
+            model=req.model,
+            orchestrator=req.orchestrator,
+            experiment=req.experiment or SUITE_TASK_ID,
+            record=req.record,
+            task_id=SUITE_TASK_ID,
+            long_horizon=True,
+            allow_orders=False,
+            max_units=1,
+            max_steps=40,
+        )
+    except ValidationError as exc:
+        messages = [str(err.get("msg", err)) for err in exc.errors()]
+        raise HTTPException(status_code=422, detail="; ".join(messages)) from exc
+
+    tasks = load_forex_tasks(LONG_HORIZON_FOREX_TASKS)
+    if len(tasks) != 18:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Expected 18 portfolio tasks, found {len(tasks)}",
+        )
+
+    # Experiment-wide .env constants apply to every architecture: horizon
+    # enforcement (BAHAM_ENFORCE_HORIZON) and sampling temperature
+    # (AGENT_TEMPERATURE, read inside the agent loop).
+    from baham.config import enforce_horizon as cfg_enforce_horizon
+
+    horizon_enforced = cfg_enforce_horizon()
+
+    def generate():
+        import json as _json
+
+        items: list[tuple[Any, Any]] = []
+        yield _json.dumps({"event": "start", "task_count": len(tasks)}) + "\n"
+        for index, task in enumerate(tasks, start=1):
+            yield (
+                _json.dumps(
+                    {
+                        "event": "task",
+                        "status": "running",
+                        "index": index,
+                        "task_count": len(tasks),
+                        "task_id": task.task_id,
+                        "tag": (task.portfolio_task_tags or [task.task_id])[0],
+                    }
+                )
+                + "\n"
+            )
+            try:
+                result = run_forex_task(
+                    task,
+                    architecture=validated.architecture,
+                    budget_regime=validated.budget_regime,
+                    model=validated.model or agent_model(),
+                    orchestrator=validated.orchestrator,
+                    horizon_floor=(
+                        int(task.memory_required_at or 0) if horizon_enforced else 0
+                    ),
+                )
+            except Exception as exc:  # noqa: BLE001 - keep the suite as one run
+                result = _failed_suite_result(
+                    task,
+                    architecture=validated.architecture,
+                    budget_regime=validated.budget_regime,
+                    message=str(exc),
+                )
+            items.append((task, result))
+            yield (
+                _json.dumps(
+                    {
+                        "event": "task",
+                        "status": "done",
+                        "index": index,
+                        "task_count": len(tasks),
+                        "task_id": task.task_id,
+                        "tag": (task.portfolio_task_tags or [task.task_id])[0],
+                        "success": bool(result.success),
+                        "steps": int(result.steps or 0),
+                        "token_cost": int(result.token_cost or 0),
+                    }
+                )
+                + "\n"
+            )
+        summary = summarize_forex_suite(items)
+        recording: dict[str, Any] = {"recorded": False}
+        if validated.record:
+            try:
+                row = forex_suite_eval_row(
+                    summary,
+                    architecture=validated.architecture,
+                    budget_regime=validated.budget_regime,
+                )
+                base = _experiment_run_name(validated.experiment, "forex")
+                run_name = _experiment_arch_run_name(base, validated.architecture)
+                row_count = _append_experiment_row(
+                    run_name,
+                    row,
+                    base=base,
+                    architecture=validated.architecture,
+                    agent_type="forex",
+                    replace=True,
+                )
+                recording = {
+                    "recorded": True,
+                    "experiment": run_name,
+                    "experiment_base": base,
+                    "experiment_name": _experiment_short_name(base),
+                    "architecture": validated.architecture,
+                    "architecture_label": ARCHITECTURE_LABELS.get(
+                        validated.architecture, validated.architecture
+                    ),
+                    "agent_type": "forex",
+                    "agent_label": AGENT_LABELS.get("forex", "forex"),
+                    "experiment_rows": row_count,
+                }
+            except Exception as exc:  # noqa: BLE001 - still return the suite metrics
+                recording = {"recorded": False, "recording_error": str(exc)}
+        payload = _suite_payload(
+            summary,
+            architecture=validated.architecture,
+            budget_regime=validated.budget_regime,
+            model=validated.model,
+            orchestrator=validated.orchestrator,
+            recording=recording,
+        )
+        _persist_agent_run(payload)
+        yield _json.dumps({"event": "result", "result": payload}) + "\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/agent/run")
