@@ -53,11 +53,13 @@ def _route_after_llm(state: AgentGraphState) -> str:
         if state.get("parse_retries", 0) >= 2:
             return "advance"
         return "retry"
-    if action == "blocked_finish":
-        return "retry"
-    if action == "horizon_tick":
-        # A horizon-floor refusal advances the step (monitoring continues)
-        # rather than retrying the same step, so the designed delay elapses.
+    if action in ("blocked_finish", "horizon_tick"):
+        # A refused finish ADVANCES the step (re-prompting at the next step with
+        # the blocker message in history), mirroring the legacy loop's `continue`.
+        # Routing it back to "retry" (same step, no increment) could spin
+        # llm->llm until the graph recursion limit when a weak model never
+        # satisfies the blocker -- the "stuck on a task" hang. Advancing bounds
+        # the work to max_steps.
         return "advance"
     if action == "finish":
         return "finish"

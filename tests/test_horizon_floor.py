@@ -95,5 +95,46 @@ class HorizonFloorTest(unittest.TestCase):
         self.assertGreaterEqual(agent._horizon_ticks, 7)
 
 
+class UnsatisfiableGateTerminatesTest(unittest.TestCase):
+    """A rule gate the model never satisfies must still terminate (no hang).
+
+    Regression for the langgraph "stuck on a task" bug: a refused finish used to
+    route to "retry" (same step, no increment), so a weak model that never
+    restated the rule spun llm->llm until the graph recursion limit. It must now
+    advance and stop at max_steps.
+    """
+
+    def _run(self, orchestrator: str) -> None:
+        tools = {"noop": ToolSpec("noop", "noop", {}, lambda _a: "ok")}
+        # Rule gate on; model NEVER restates "30 percent", so the gate always
+        # refuses the finish.
+        agent = RealMemoryAgent(
+            "Standing rule: EUR exposure limit is 30 percent. REJECT if breached.",
+            tools,
+            architecture=Architecture.BAHAM,
+            max_steps=6,
+            policy_rule_assist=True,
+        )
+
+        def never_restates(messages, model=None, temperature=0, timeout=120):
+            return {
+                "content": '{"thought":"x","action":"finish","args":{},"final_answer":"EUR_USD looks fine."}',
+                "usage": {"total_tokens": 5},
+                "latency_ms": 1,
+            }
+
+        with patch("baham.agents.base.call_chat", side_effect=never_restates):
+            result = agent.run("forex", orchestrator=orchestrator)
+        # Terminates (did not raise / hang) and is bounded by max_steps.
+        self.assertLessEqual(result.steps, 6)
+        self.assertGreaterEqual(result.steps, 1)
+
+    def test_legacy_terminates(self) -> None:
+        self._run("legacy")
+
+    def test_langgraph_terminates(self) -> None:
+        self._run("langgraph")
+
+
 if __name__ == "__main__":
     unittest.main()
