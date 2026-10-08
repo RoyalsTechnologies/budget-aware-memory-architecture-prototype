@@ -33,6 +33,7 @@ class ForexTask:
     allow_orders: bool = False
     max_units: int = 1000
     long_horizon: bool = True
+    portfolio_task_tags: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -43,6 +44,7 @@ class ForexAgentResult(AgentRunResult):
     checks_total: int = 0
     delayed_recall_success: float = 1.0
     early_checks: list[str] = field(default_factory=list)
+    error: str = ""
 
 
 def load_forex_tasks(path: Path) -> list[ForexTask]:
@@ -639,6 +641,7 @@ def run_forex_agent(
     long_horizon: bool = False,
     orchestrator: str = "langgraph",
     out_dir: Path | None = None,
+    horizon_floor: int = 0,
 ) -> ForexAgentResult:
     """Run the Forex Portfolio Manager environment agent.
 
@@ -663,6 +666,7 @@ def run_forex_agent(
                 allow_orders=allow_orders,
                 long_horizon=long_horizon,
             ),
+            horizon_floor=horizon_floor,
         )
         base = agent.run("forex", orchestrator=orchestrator)
         score, passed, total = _score_forex_answer(
@@ -729,6 +733,224 @@ def run_forex_agent(
             json.dumps(payload, indent=2), encoding="utf-8"
         )
     return result
+
+
+SUITE_TASK_ID = "T1_T18"
+
+
+@dataclass
+class ForexSuiteTaskMetric:
+    task_id: str
+    tag: str
+    success: bool
+    score: float
+    checks_passed: int
+    checks_total: int
+    delayed_recall_success: float
+    steps: int
+    max_steps: int
+    token_cost: int
+    latency_ms: float
+    retrieval_calls: int
+    unique_memory_items: int
+    memory_reuse_ratio: float
+    tool_calls: int
+    tokens_per_step: float
+    completed_via_finish: bool
+    error: str = ""
+
+
+@dataclass
+class ForexSuiteSummary:
+    """T1–T18 scored and costed as one run."""
+
+    task_id: str
+    task_count: int
+    tasks_succeeded: int
+    success: bool
+    mean_success: float
+    mean_score: float
+    mean_delayed_recall: float
+    checks_passed: int
+    checks_total: int
+    steps: int
+    max_steps: int
+    token_cost: int
+    latency_ms: float
+    retrieval_calls: int
+    unique_memory_items: int
+    mean_memory_reuse: float
+    tool_calls: int
+    mean_tokens_per_step: float
+    horizon_utilization: float
+    cost_normalized_success: float
+    completed_via_finish: bool
+    delayed_recall_measured: int
+    step_token_costs: list[int]
+    tasks: list[ForexSuiteTaskMetric]
+
+
+def _suite_log_stats(
+    logs: list[Any],
+) -> tuple[int, int, float, int, bool, list[int], float]:
+    retrieved = 0
+    unique: set[str] = set()
+    tool_calls = 0
+    finished = False
+    step_costs: list[int] = []
+    latency = 0.0
+    for log in logs or []:
+        ids = list(getattr(log, "retrieved_ids", None) or [])
+        retrieved += len(ids)
+        unique.update(str(item) for item in ids)
+        action = str(getattr(log, "action", "") or "")
+        if action == "finish":
+            finished = True
+        if action not in {"finish", "parse_error"}:
+            tool_calls += 1
+        try:
+            step_costs.append(max(0, int(getattr(log, "token_cost", 0) or 0)))
+        except (TypeError, ValueError):
+            step_costs.append(0)
+        latency += float(getattr(log, "latency_ms", 0) or 0)
+    reuse = round(1 - (len(unique) / retrieved), 4) if retrieved else 0.0
+    return retrieved, len(unique), reuse, tool_calls, finished, step_costs, round(latency, 4)
+
+
+def summarize_forex_suite(
+    items: list[tuple[ForexTask, ForexAgentResult]],
+) -> ForexSuiteSummary:
+    """Collapse T1–T18 into one metric row.
+
+    Each task keeps its own memory store, so reuse is the mean of the per-task
+    ratios. Tokens, steps, checks, and retrieval calls are summed. Success and
+    delayed recall are means, so one suite row is the run the dashboard compares.
+    """
+    if not items:
+        raise ValueError("A forex suite needs at least one task")
+    task_metrics: list[ForexSuiteTaskMetric] = []
+    step_costs: list[int] = []
+    for task, result in items:
+        retrieved, unique_items, reuse, tool_calls, finished, costs, latency = (
+            _suite_log_stats(result.logs)
+        )
+        step_costs.extend(costs)
+        steps = int(result.steps or 0)
+        tokens = int(result.token_cost or 0)
+        tag = (task.portfolio_task_tags or [task.task_id])[0]
+        task_metrics.append(
+            ForexSuiteTaskMetric(
+                task_id=task.task_id,
+                tag=tag,
+                success=bool(result.success),
+                score=round(float(result.score or 0.0), 4),
+                checks_passed=int(result.checks_passed or 0),
+                checks_total=int(result.checks_total or 0),
+                delayed_recall_success=round(
+                    float(result.delayed_recall_success or 0.0), 4
+                ),
+                steps=steps,
+                max_steps=int(task.max_steps or 0),
+                token_cost=tokens,
+                latency_ms=latency,
+                retrieval_calls=retrieved,
+                unique_memory_items=unique_items,
+                memory_reuse_ratio=reuse,
+                tool_calls=tool_calls,
+                tokens_per_step=round(tokens / steps, 2) if steps else 0.0,
+                completed_via_finish=finished,
+                error=str(getattr(result, "error", "") or ""),
+            )
+        )
+    count = len(task_metrics)
+    succeeded = sum(1 for item in task_metrics if item.success)
+    steps = sum(item.steps for item in task_metrics)
+    max_steps = sum(item.max_steps for item in task_metrics)
+    tokens = sum(item.token_cost for item in task_metrics)
+    mean_success = round(succeeded / count, 4)
+    measured = [
+        metric.delayed_recall_success
+        for (task, _result), metric in zip(items, task_metrics, strict=True)
+        if task.early_checks
+    ]
+    mean_recall = round(sum(measured) / len(measured), 4) if measured else 0.0
+    mean_score = round(sum(item.score for item in task_metrics) / count, 4)
+    mean_reuse = round(
+        sum(item.memory_reuse_ratio for item in task_metrics) / count, 4
+    )
+    return ForexSuiteSummary(
+        task_id=SUITE_TASK_ID,
+        task_count=count,
+        tasks_succeeded=succeeded,
+        success=succeeded == count,
+        mean_success=mean_success,
+        mean_score=mean_score,
+        mean_delayed_recall=mean_recall,
+        checks_passed=sum(item.checks_passed for item in task_metrics),
+        checks_total=sum(item.checks_total for item in task_metrics),
+        steps=steps,
+        max_steps=max_steps,
+        token_cost=tokens,
+        latency_ms=round(sum(item.latency_ms for item in task_metrics), 4),
+        retrieval_calls=sum(item.retrieval_calls for item in task_metrics),
+        unique_memory_items=sum(item.unique_memory_items for item in task_metrics),
+        mean_memory_reuse=mean_reuse,
+        tool_calls=sum(item.tool_calls for item in task_metrics),
+        mean_tokens_per_step=round(tokens / steps, 2) if steps else 0.0,
+        horizon_utilization=round(steps / max_steps, 4) if max_steps else 0.0,
+        cost_normalized_success=round(mean_success / max(1, tokens), 8),
+        completed_via_finish=all(item.completed_via_finish for item in task_metrics),
+        delayed_recall_measured=1 if measured else 0,
+        step_token_costs=step_costs,
+        tasks=task_metrics,
+    )
+
+
+def forex_suite_eval_row(
+    summary: ForexSuiteSummary,
+    *,
+    architecture: str,
+    budget_regime: str,
+) -> dict[str, Any]:
+    """One dashboard row for the whole T1–T18 suite."""
+    from dataclasses import asdict
+
+    from baham.coding_evaluation import CodingEvalRow
+
+    row = CodingEvalRow(
+        task_id=summary.task_id,
+        architecture=architecture,
+        budget_regime=budget_regime,
+        stress="clean",
+        seed=0,
+        variant_id="suite",
+        horizon_steps=summary.steps,
+        delayed_recall_gap=max(0, summary.max_steps - 1),
+        delayed_recall_success=summary.mean_delayed_recall,
+        success=summary.mean_success,
+        token_cost=summary.token_cost,
+        retrieval_calls=summary.retrieval_calls,
+        latency_ms=summary.latency_ms,
+        retrieval_precision=summary.mean_memory_reuse,
+        useful_memory_ratio=summary.mean_memory_reuse,
+        redundant_context_ratio=round(1 - summary.mean_memory_reuse, 4),
+        plan_consistency=1.0,
+        robustness=summary.mean_success,
+        cost_normalized_success=summary.cost_normalized_success,
+        score=summary.mean_score,
+        checks_passed=summary.checks_passed,
+        checks_total=summary.checks_total,
+        tests_passed=None,
+        horizon_utilization=summary.horizon_utilization,
+        delayed_recall_measured=summary.delayed_recall_measured,
+        step_token_costs=summary.step_token_costs or None,
+        mean_tokens_per_step=summary.mean_tokens_per_step,
+    )
+    recorded = asdict(row)
+    recorded["suite_task_count"] = summary.task_count
+    recorded["suite_tasks_succeeded"] = summary.tasks_succeeded
+    recorded["suite_tasks"] = [asdict(item) for item in summary.tasks]
+    return recorded
 
 
 def run_forex_task(task: ForexTask, **kwargs: object) -> ForexAgentResult:

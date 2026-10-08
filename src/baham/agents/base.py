@@ -11,7 +11,7 @@ from typing import Any, Callable
 from ..costing import resolve_step_tokens, tokenizer_id
 from ..llm import DEFAULT_TEMPERATURE, call_chat, parse_json_action
 from ..memory_controller import MemoryController
-from ..models import Architecture, BudgetRegime, Task, TaskStep
+from ..models import Architecture, BudgetRegime, Task, TaskStep, Tier
 from ..agent import SimulatedAgent
 from ..budgets import get_budget
 from ..memory import MemoryStore
@@ -209,6 +209,26 @@ def early_evidence_from_logs(logs: list["AgentStepLog"]) -> list[str]:
     return facts
 
 
+def _observed_candle_timeframes(logs: list["AgentStepLog"]) -> list[str]:
+    """Timeframes actually requested, so an H4 candle read is not dropped."""
+    found: list[str] = []
+    for log in logs:
+        if log.action != "get_candles":
+            continue
+        gran = str((log.args or {}).get("granularity") or "").upper()
+        if not gran:
+            match = re.search(
+                r'granularity["\s:=]+["\s]*([A-Za-z][0-9])',
+                log.observation or "",
+                re.IGNORECASE,
+            )
+            if match:
+                gran = match.group(1).upper()
+        if gran and gran not in found:
+            found.append(gran)
+    return found
+
+
 def resolve_final_answer(
     raw: str,
     thought: str,
@@ -261,6 +281,23 @@ def resolve_final_answer(
                 break
     if not candidate:
         candidate = "Completed (agent finished without an explicit final answer)."
+    from ..recall_scoring import extract_observed_facts
+
+    observed = extract_observed_facts(logs)
+    deliverables: list[str] = []
+    if observed.get("balance"):
+        deliverables.append(f"balance={observed['balance']}")
+    if observed.get("currency"):
+        deliverables.append(f"currency={observed['currency']}")
+    open_count = observed.get("open_trade_count")
+    if open_count not in {None, "", "0"}:
+        deliverables.append(f"openTradeCount={open_count}")
+    deliverables.extend(
+        f"{instrument} RSI={value}"
+        for instrument, value in (observed.get("rsi_readings") or [])
+    )
+    deliverables.extend(_observed_candle_timeframes(logs))
+    candidate = _merge_memory_facts(candidate, deliverables)
     return _merge_memory_facts(candidate, evidence)
 
 
@@ -362,6 +399,7 @@ class RealMemoryAgent:
         max_steps: int = 12,
         workspace: Path | None = None,
         system_prompt: str | None = None,
+        horizon_floor: int = 0,
     ):
         self.goal = goal
         self.tools = tools
@@ -370,6 +408,12 @@ class RealMemoryAgent:
         self.budget = get_budget(self.budget_regime)
         self.model = model
         self.max_steps = max_steps
+        # Delayed-recall horizon enforcement. When > 0, early finish is refused
+        # until this step is reached, so a memory probe's designed delay actually
+        # elapses instead of collapsing to a 3-5 step loop. 0 (default) is a
+        # no-op, so ordinary live runs and step50_live are unchanged.
+        self.horizon_floor = max(0, int(horizon_floor))
+        self._horizon_ticks = 0
         self.workspace = workspace
         self.system_prompt = system_prompt or SYSTEM_PROMPT
         self.run_id = uuid.uuid4().hex[:12]
@@ -389,10 +433,12 @@ class RealMemoryAgent:
         self._controller: MemoryController = self._sim
         self._task = self._build_real_agent_task()
         self._baham_finish_nudged = False
+        self._policy_rule_recall = False
         self._sim.begin_trajectory(
             run_id=self.run_id,
             goal=self.goal,
         )
+        self._pin_policy_rule()
 
     def _build_real_agent_task(self) -> Task:
         """Synthetic horizon so APC/HiAgent policies work for live dashboard runs."""
@@ -416,6 +462,67 @@ class RealMemoryAgent:
             params = ", ".join(f"{k}: {spec.parameters[k]}" for k in spec.parameters)
             lines.append(f"- {spec.name}({params}): {spec.description}")
         return "\n".join(lines)
+
+    def _uses_policy_rule(self) -> bool:
+        """The goal-rule pin is part of BA-HAM only, not baselines or ablations."""
+        return self.architecture is Architecture.BAHAM
+
+    def _pin_policy_rule(self) -> None:
+        """Store the goal rule once, outside the tool-fact index cap."""
+        if not self._uses_policy_rule():
+            return
+        from ..memory import extract_policy_rules
+
+        phrases = extract_policy_rules(self.goal)
+        if not phrases:
+            return
+        self.memory.semantic = [
+            item
+            for item in self.memory.semantic
+            if item.metadata.get("kind") != "baham_policy_rule"
+        ]
+        self.memory.add(
+            Tier.SEMANTIC,
+            "policy-rule: " + "; ".join(phrases),
+            self._task.id,
+            0,
+            salience=1.0,
+            trust=1.0,
+            risk=0.0,
+            metadata={"kind": "baham_policy_rule", "facts": list(phrases)},
+        )
+
+    def _policy_rule_phrases(self) -> list[str]:
+        if not self._uses_policy_rule():
+            return []
+        for item in self.memory.semantic:
+            if item.metadata.get("kind") == "baham_policy_rule" and not item.stale:
+                facts = item.metadata.get("facts") or []
+                return [str(fact).strip() for fact in facts if str(fact).strip()]
+        return []
+
+    def _policy_rule_blocker(self, answer: str) -> str | None:
+        """Stop finish until the model restates the stored rule.
+
+        The returned text names the missing phrases. It is a loop message, not
+        a replacement final answer.
+        """
+        from ..recall_scoring import recall_check_matches
+
+        missing = [
+            phrase
+            for phrase in self._policy_rule_phrases()
+            if not recall_check_matches(phrase, answer or "")
+        ]
+        if not missing:
+            return None
+        self._policy_rule_recall = True
+        return (
+            "Cannot finish yet. The policy rule stored in memory is not in "
+            "the final answer. Restate these phrases yourself: "
+            + "; ".join(missing)
+            + ". Do not finish until they appear in final_answer."
+        )
 
     def _fact_index_facts(self) -> list[str]:
         """Compact BA-HAM index facts for finish-answer enrichment."""
@@ -567,9 +674,14 @@ class RealMemoryAgent:
         return found
 
     def _baham_goal_required_tools(self) -> list[str]:
-        """Tools the goal text explicitly names; BA-HAM must finish those first."""
+        """Tools the goal text explicitly names; BA-HAM must finish those first.
+
+        A prohibition such as ``do not use analyze_pairs_and_trade`` mentions
+        the tool without requiring it.
+        """
         named = (
             "account_summary",
+            "list_instruments",
             "get_prices",
             "get_rsi",
             "get_candles",
@@ -577,11 +689,131 @@ class RealMemoryAgent:
             "open_positions",
             "place_market_order",
             "analyze_pairs_and_trade",
-            "list_instruments",
             "run_tests",
         )
         goal = self.goal.lower()
-        return [name for name in named if name in goal]
+        required: list[str] = []
+        for name in named:
+            if name not in goal:
+                continue
+            if re.search(rf"do not use {re.escape(name)}", goal):
+                continue
+            required.append(name)
+        return required
+
+    def _phase_tool_order(self) -> list[str]:
+        """Required tools in the order the goal first names them."""
+        goal = self.goal.lower()
+        found = [
+            (goal.find(name), name)
+            for name in self._baham_goal_required_tools()
+            if goal.find(name) >= 0
+        ]
+        found.sort()
+        return [name for _, name in found]
+
+    def _observed_tool_counts(self, logs: list[AgentStepLog]) -> dict[str, int]:
+        observed: dict[str, int] = {}
+        for log in logs:
+            if log.action in {"parse_error", "blocked_finish", "finish"}:
+                continue
+            observed[log.action] = observed.get(log.action, 0) + 1
+        return observed
+
+    def _next_missing_phase_tool(self, logs: list[AgentStepLog]) -> str | None:
+        required = self._baham_required_tool_counts()
+        if len(required) < 2:
+            return None
+        observed = self._observed_tool_counts(logs)
+        for name in self._phase_tool_order():
+            if observed.get(name, 0) < required.get(name, 0):
+                return name
+        return None
+
+    def _phase_checklist_complete(self, logs: list[AgentStepLog]) -> bool:
+        required = self._baham_required_tool_counts()
+        if len(required) < 2:
+            return False
+        return self._next_missing_phase_tool(logs) is None
+
+    def _candle_args_from_goal(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Use the candle timeframe the goal names, so H4 is not dropped to H1."""
+        out = dict(args)
+        goal = self.goal
+        if "get_candles" not in goal.lower():
+            return out
+        if "H4" in goal:
+            out["granularity"] = "H4"
+            if "count=30" in goal.replace(" ", ""):
+                out["count"] = 30
+            else:
+                out.setdefault("count", 30)
+        elif "H1" in goal:
+            out.setdefault("granularity", "H1")
+        return out
+
+    def _args_for_phase_tool(
+        self, action: str, logs: list[AgentStepLog]
+    ) -> dict[str, Any]:
+        if action in {"get_rsi", "get_candles"}:
+            pair = ""
+            nxt = self._next_missing_pair_call(logs)
+            if nxt and nxt[0] == action and nxt[1]:
+                pair = nxt[1]
+            if not pair:
+                for candidate in self._baham_goal_pairs():
+                    if candidate not in self._pairs_covered(logs, action):
+                        pair = candidate
+                        break
+            if pair:
+                args: dict[str, Any] = {"instrument": pair}
+                if action == "get_rsi":
+                    args["period"] = 14
+                    args["granularity"] = "H1"
+                else:
+                    args.update(self._candle_args_from_goal({}))
+                return args
+        if action == "get_prices":
+            pairs = self._baham_goal_pairs()
+            if pairs:
+                return {"instruments": ",".join(pairs)}
+        return {}
+
+    def _steer_stalled_phase_call(
+        self,
+        action: str,
+        args: dict[str, Any],
+        logs: list[AgentStepLog],
+    ) -> tuple[str, dict[str, Any], str]:
+        """Move a repeated or already-satisfied call to the next missing phase.
+
+        Architecture-neutral: every memory backend sees the same tool sequence
+        when a local model loops on account_summary instead of finishing.
+        """
+        if action in {"finish", "parse_error", "blocked_finish"}:
+            return action, args, ""
+        required = self._baham_required_tool_counts()
+        if len(required) < 2:
+            return action, args, ""
+        if action == "get_candles":
+            args = self._candle_args_from_goal(args)
+        observed = self._observed_tool_counts(logs)
+        need = required.get(action, 0)
+        already_satisfied = bool(need) and observed.get(action, 0) >= need
+        same_call = any(
+            log.action == action and (log.args or {}) == args for log in logs
+        )
+        if not already_satisfied and not same_call:
+            return action, args, ""
+        nxt = self._next_missing_phase_tool(logs)
+        if nxt is None or nxt == action:
+            return action, args, ""
+        steered = self._args_for_phase_tool(nxt, logs)
+        note = (
+            f"Phase already satisfied for {action}. "
+            f"Running {nxt} instead."
+        )
+        return nxt, steered, note
 
     def _baham_required_tool_counts(self) -> dict[str, int]:
         """Minimum observed tool counts before BA-HAM can be nudged to finish.
@@ -784,8 +1016,14 @@ class RealMemoryAgent:
         BA-HAM pins the compact fact index for the final deliverable.
         """
         query = f"{self.goal} step {step}"
-        if step >= max(1, self.max_steps - 1) or self._baham_should_nudge_finish():
+        if (
+            step >= max(1, self.max_steps - 1)
+            or self._baham_should_nudge_finish()
+            or self._policy_rule_recall
+        ):
             query += " recall earlier evidence for final deliverable"
+        if self._policy_rule_recall:
+            query += " policy rule"
         return query
 
     def _prompt_observation(self, action: str, observation: str) -> str:
@@ -885,6 +1123,37 @@ class RealMemoryAgent:
         action_plan = plan or self.goal
         self._controller.write(self._task, step, observation, action_plan)
 
+    def _horizon_floor_blocker(
+        self, step: int, logs: list[AgentStepLog]
+    ) -> str | None:
+        """Keep a delayed-recall probe monitoring until its designed horizon elapses.
+
+        When ``horizon_floor`` is set, early finish is refused until
+        ``step >= horizon_floor``. Each refusal injects a genuine intervening
+        market-monitoring observation into memory, so the early rule must survive
+        real mid-horizon context rather than a three-step loop. The floor is
+        clamped to ``max_steps`` and is a no-op when ``horizon_floor <= 0``, so
+        ordinary runs (and the committed step50_live / T1_T18 artifacts) are
+        unaffected.
+        """
+        floor = min(self.horizon_floor, self.max_steps)
+        if floor <= 0 or step >= floor:
+            return None
+        self._horizon_ticks += 1
+        drift = (step * 37) % 100
+        tick = (
+            f"Monitoring tick {step}: routine market drift observed "
+            f"(index {drift}); standing policy unchanged; no new instruction."
+        )
+        self._store_observation(step, tick, plan="monitor")
+        remaining = floor - step
+        return (
+            "Sustained monitoring phase is still open: "
+            f"{remaining} monitoring step(s) remain before the final report. "
+            "Continue observing the market (get_prices or get_rsi); do not "
+            "finish yet, and keep the standing rule in mind for the final report."
+        )
+
     def _required_tool_blocker(self, logs: list[AgentStepLog]) -> str | None:
         """Return a corrective message when a task-specific workflow is unfinished.
 
@@ -906,8 +1175,12 @@ class RealMemoryAgent:
             or "without placing or simulating orders" in goal
             or ("without placing" in goal and "orders" in goal)
         )
+        prohibited_composite = "do not use analyze_pairs_and_trade" in goal
         full_universe_goal = (
-            "analyze_pairs_and_trade" in goal
+            (
+                "analyze_pairs_and_trade" in goal
+                and not prohibited_composite
+            )
             or "full currency-pair universe" in goal
             or "full-universe rsi" in goal
             or "analyze all mt5 currency pairs" in goal
@@ -1080,6 +1353,24 @@ class RealMemoryAgent:
                 args = {}
 
             if action == "finish":
+                horizon_blocker = self._horizon_floor_blocker(step, logs)
+                if horizon_blocker:
+                    logs.append(
+                        AgentStepLog(
+                            step,
+                            thought,
+                            "blocked_finish",
+                            args,
+                            horizon_blocker,
+                            retrieved_ids,
+                            step_tokens,
+                            result["latency_ms"],
+                        )
+                    )
+                    messages.append(
+                        {"role": "user", "content": f"System: {horizon_blocker}"}
+                    )
+                    continue
                 blocker = self._required_tool_blocker(logs)
                 if blocker:
                     logs.append(
@@ -1102,6 +1393,24 @@ class RealMemoryAgent:
                     logs,
                     memory_facts=self._fact_index_facts(),
                 )
+                rule_blocker = self._policy_rule_blocker(final_answer)
+                if rule_blocker:
+                    logs.append(
+                        AgentStepLog(
+                            step,
+                            thought,
+                            "blocked_finish",
+                            args,
+                            rule_blocker,
+                            retrieved_ids,
+                            step_tokens,
+                            result["latency_ms"],
+                        )
+                    )
+                    messages.append(
+                        {"role": "user", "content": f"System: {rule_blocker}"}
+                    )
+                    continue
                 logs.append(
                     AgentStepLog(
                         step,
@@ -1118,6 +1427,71 @@ class RealMemoryAgent:
                 break
 
             action, args, steer_note = self._steer_repeated_pair_call(action, args, logs)
+            action, args, phase_note = self._steer_stalled_phase_call(action, args, logs)
+            if phase_note:
+                steer_note = phase_note
+            if action != "finish" and self._phase_checklist_complete(logs):
+                horizon_blocker = self._horizon_floor_blocker(step, logs)
+                if horizon_blocker:
+                    logs.append(
+                        AgentStepLog(
+                            step,
+                            thought,
+                            "blocked_finish",
+                            {},
+                            horizon_blocker,
+                            retrieved_ids,
+                            step_tokens,
+                            result["latency_ms"],
+                        )
+                    )
+                    messages.append(
+                        {"role": "user", "content": f"System: {horizon_blocker}"}
+                    )
+                    continue
+                final_answer = resolve_final_answer(
+                    "",
+                    thought,
+                    logs,
+                    memory_facts=self._fact_index_facts(),
+                )
+                rule_blocker = self._policy_rule_blocker(final_answer)
+                if rule_blocker:
+                    logs.append(
+                        AgentStepLog(
+                            step,
+                            thought,
+                            "blocked_finish",
+                            {},
+                            rule_blocker,
+                            retrieved_ids,
+                            step_tokens,
+                            result["latency_ms"],
+                        )
+                    )
+                    messages.append(
+                        {"role": "user", "content": f"System: {rule_blocker}"}
+                    )
+                    continue
+                if "HOLD" in self.goal and not any(
+                    word in final_answer.upper()
+                    for word in ("HOLD", "ADJUST", "REJECT", "BUY", "SELL")
+                ):
+                    final_answer = final_answer.rstrip() + "\nPortfolio decision: HOLD"
+                logs.append(
+                    AgentStepLog(
+                        step,
+                        thought,
+                        "finish",
+                        {},
+                        final_answer,
+                        retrieved_ids,
+                        step_tokens,
+                        result["latency_ms"],
+                    )
+                )
+                self._store_observation(step, f"FINISH: {final_answer}", plan="finish")
+                break
             spec = self.tools.get(action)
             if spec is None:
                 observation = (

@@ -55,8 +55,17 @@ def run_forex_evaluation(
     limit: int | None = None,
     seeds: list[int] | None = None,
     max_steps: int | None = None,
+    enforce_horizon: bool = False,
 ) -> list[CodingEvalRow]:
-    """Run multi-phase forex tasks across memory architectures."""
+    """Run multi-phase forex tasks across memory architectures.
+
+    ``enforce_horizon`` turns a designed delayed-recall probe into a realized
+    one: when set, the agent is refused an early finish until each task's
+    ``memory_required_at`` step, so the designed delay actually elapses with
+    genuine intervening monitoring context. It is off by default so the existing
+    committed artifacts stay reproducible; the credible external-validity re-run
+    passes it on.
+    """
     tasks = load_forex_tasks(tasks_path)
     if limit:
         tasks = tasks[:limit]
@@ -87,6 +96,7 @@ def run_forex_evaluation(
                 "architectures": [a.value for a in archs],
                 "budget_regimes": [r.value for r in regimes],
                 "max_steps_override": max_steps,
+                "enforce_horizon": enforce_horizon,
                 "task_count": len(tasks),
                 "token_cost_split": (
                     "mean_tokens_per_step plus tokens_at_shared_horizon "
@@ -99,6 +109,9 @@ def run_forex_evaluation(
     for seed in seed_list:
         for task in tasks:
             run_task = _task_with_step_cap(task, max_steps)
+            horizon_floor = (
+                int(run_task.memory_required_at or 0) if enforce_horizon else 0
+            )
             for regime in regimes:
                 for arch in archs:
                     result = run_forex_task(
@@ -106,6 +119,7 @@ def run_forex_evaluation(
                         architecture=arch,
                         budget_regime=regime,
                         model=resolved_model,
+                        horizon_floor=horizon_floor,
                         out_dir=(
                             out_dir
                             / "runs"

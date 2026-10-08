@@ -223,6 +223,14 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="override each task's max_steps (use for a shorter defense run)",
     )
+    forex_eval.add_argument(
+        "--enforce-horizon",
+        action="store_true",
+        help=(
+            "refuse early finish until each task's memory_required_at step so the "
+            "designed delayed-recall horizon actually elapses (external-validity re-run)"
+        ),
+    )
     publication_eval = sub.add_parser(
         "publication-eval",
         help=(
@@ -666,6 +674,7 @@ def main(argv: list[str] | None = None) -> None:
             limit=args.limit,
             seeds=seeds or [0],
             max_steps=args.max_steps,
+            enforce_horizon=args.enforce_horizon,
         )
         print(json.dumps(aggregate_by_architecture(rows), indent=2))
         print(f"Wrote forex evaluation to {args.out}")

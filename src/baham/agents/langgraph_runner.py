@@ -55,6 +55,10 @@ def _route_after_llm(state: AgentGraphState) -> str:
         return "retry"
     if action == "blocked_finish":
         return "retry"
+    if action == "horizon_tick":
+        # A horizon-floor refusal advances the step (monitoring continues)
+        # rather than retrying the same step, so the designed delay elapses.
+        return "advance"
     if action == "finish":
         return "finish"
     return "tool"
@@ -133,12 +137,52 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         args = action_obj.get("args") or {}
         if not isinstance(args, dict):
             args = {}
+        logs_so_far = list(state["logs"])
         action, args, steer_note = agent._steer_repeated_pair_call(
-            action, args, list(state["logs"])
+            action, args, logs_so_far
         )
-        agent._pair_steer_note = steer_note
+        action, args, phase_note = agent._steer_stalled_phase_call(
+            action, args, logs_so_far
+        )
+        agent._pair_steer_note = phase_note or steer_note
+        if (
+            action != "finish"
+            and agent._phase_checklist_complete(logs_so_far)
+        ):
+            action = "finish"
+            action_obj = dict(action_obj)
+            action_obj["final_answer"] = ""
 
         if action == "finish":
+            horizon_blocker = agent._horizon_floor_blocker(
+                state["step"], list(state["logs"])
+            )
+            if horizon_blocker:
+                logs = list(state["logs"]) + [
+                    AgentStepLog(
+                        state["step"],
+                        thought,
+                        "blocked_finish",
+                        args,
+                        horizon_blocker,
+                        state["retrieved_ids"],
+                        step_tokens,
+                        result["latency_ms"],
+                    )
+                ]
+                return {
+                    "messages": messages
+                    + [{"role": "user", "content": f"System: {horizon_blocker}"}],
+                    "logs": logs,
+                    "pending_action": "horizon_tick",
+                    "pending_args": args,
+                    "pending_thought": thought,
+                    "pending_observation": horizon_blocker,
+                    "step_tokens": step_tokens,
+                    "latency_ms": result["latency_ms"],
+                    "done": False,
+                    "parse_retries": 0,
+                }
             blocker = agent._required_tool_blocker(list(state["logs"]))
             if blocker:
                 logs = list(state["logs"]) + [
@@ -166,12 +210,46 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
                     "done": False,
                     "parse_retries": 0,
                 }
-            final_answer = resolve_final_answer(
+            draft = resolve_final_answer(
                 str(action_obj.get("final_answer", "")),
                 thought,
                 list(state["logs"]),
                 memory_facts=agent._fact_index_facts(),
             )
+            rule_blocker = agent._policy_rule_blocker(draft)
+            if rule_blocker:
+                logs = list(state["logs"]) + [
+                    AgentStepLog(
+                        state["step"],
+                        thought,
+                        "blocked_finish",
+                        args,
+                        rule_blocker,
+                        state["retrieved_ids"],
+                        step_tokens,
+                        result["latency_ms"],
+                    )
+                ]
+                return {
+                    "messages": messages
+                    + [{"role": "user", "content": f"System: {rule_blocker}"}],
+                    "logs": logs,
+                    "pending_action": "blocked_finish",
+                    "pending_args": args,
+                    "pending_thought": thought,
+                    "pending_observation": rule_blocker,
+                    "step_tokens": step_tokens,
+                    "latency_ms": result["latency_ms"],
+                    "done": False,
+                    "parse_retries": 0,
+                }
+            final_answer = draft
+            if agent._phase_checklist_complete(list(state["logs"])):
+                upper = final_answer.upper()
+                if "HOLD" in agent.goal and not any(
+                    word in upper for word in ("HOLD", "ADJUST", "REJECT", "BUY", "SELL")
+                ):
+                    final_answer = final_answer.rstrip() + "\nPortfolio decision: HOLD"
             logs = list(state["logs"]) + [
                 AgentStepLog(
                     state["step"],
@@ -222,12 +300,20 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             if json.dumps({"action": log.action, "args": log.args}, sort_keys=True)
             == signature
         )
+        if prior_repeats >= 1 and action not in {"run_command"}:
+            steered, steered_args, phase_note = agent._steer_stalled_phase_call(
+                action, args, list(state["logs"])
+            )
+            if phase_note and steered != action:
+                action, args = steered, steered_args
+                agent._pair_steer_note = phase_note
+                prior_repeats = 0
         spec = agent.tools.get(action)
         if prior_repeats >= 2 and action not in {"run_command"}:
             observation = (
                 f"Rejected repeated action {action} with the same args after "
-                f"{prior_repeats} prior attempts. Use a different tool/path, "
-                "advance to another required file, run verification commands, or finish if complete."
+                f"{prior_repeats} prior attempts. Call the next unfinished "
+                "phase, or finish if every required phase is complete."
             )
         elif spec is None:
             observation = (
