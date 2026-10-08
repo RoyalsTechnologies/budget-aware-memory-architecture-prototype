@@ -400,6 +400,7 @@ class RealMemoryAgent:
         workspace: Path | None = None,
         system_prompt: str | None = None,
         horizon_floor: int = 0,
+        policy_rule_assist: bool = False,
     ):
         self.goal = goal
         self.tools = tools
@@ -408,6 +409,12 @@ class RealMemoryAgent:
         self.budget = get_budget(self.budget_regime)
         self.model = model
         self.max_steps = max_steps
+        # Legacy BA-HAM-only assist: pin the goal rule outside the fact-index cap
+        # and refuse to finish until it is restated. This helps ONLY BA-HAM, so
+        # it is off by default -- a fair live comparison lets every architecture
+        # carry the rule through its own memory mechanism. It remains opt-in to
+        # reproduce older artifacts generated before the fairness fix.
+        self.policy_rule_assist = bool(policy_rule_assist)
         # Delayed-recall horizon enforcement. When > 0, early finish is refused
         # until this step is reached, so a memory probe's designed delay actually
         # elapses instead of collapsing to a 3-5 step loop. 0 (default) is a
@@ -464,8 +471,14 @@ class RealMemoryAgent:
         return "\n".join(lines)
 
     def _uses_policy_rule(self) -> bool:
-        """The goal-rule pin is part of BA-HAM only, not baselines or ablations."""
-        return self.architecture is Architecture.BAHAM
+        """The goal-rule pin is a BA-HAM-only assist, off unless explicitly enabled.
+
+        Because it helps only BA-HAM, leaving it on would confound the live
+        comparison (BA-HAM alone would get a guaranteed rule carry plus a
+        finish-time restatement gate). It is therefore gated on an explicit
+        opt-in so the default live comparison stays fair across architectures.
+        """
+        return self.policy_rule_assist and self.architecture is Architecture.BAHAM
 
     def _pin_policy_rule(self) -> None:
         """Store the goal rule once, outside the tool-fact index cap."""

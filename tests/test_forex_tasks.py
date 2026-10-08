@@ -297,7 +297,11 @@ class ForexTasksTest(unittest.TestCase):
         )
         self.assertIn("REJECT", exposure_rules)
 
-        agent = RealMemoryAgent(conflict, {}, architecture=Architecture.BAHAM)
+        # The policy-rule pin/gate is an opt-in BA-HAM assist (off by default so
+        # the live comparison stays fair); enable it here to test the capability.
+        agent = RealMemoryAgent(
+            conflict, {}, architecture=Architecture.BAHAM, policy_rule_assist=True
+        )
         stored = [
             item
             for item in agent.memory.semantic

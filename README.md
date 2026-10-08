@@ -146,13 +146,13 @@ PYTHONPATH=src python3 -m baham.cli inspect outputs/coding_eval/summary.csv
 
 The thesis benchmark architecture set includes **Budgeted Retrieval**, HiAgent,
 Agentic Plan Caching, and BA-HAM by default. The legacy internal key `fixed_rag`
-is reported externally as **Budgeted Retrieval**: an AB-RAG-style budgeted RAG baseline. It starts with a
+is reported externally as **Budgeted Retrieval**: an adaptive/budgeted RAG baseline. It starts with a
 small relevance-ranked pack, estimates whether that evidence is sufficient from
 query coverage and relevance, and retrieves more only while the active top-k and
-context-token budget allow. This reflects adaptive/budgeted retrieval work such
-as AB-RAG (Adaptive Budgeted Retrieval-Augmented Generation, 2026), while staying
-a mechanism-level comparator rather than a full reproduction of AB-RAG's
-confidence-estimation loop. It has no BA-HAM hierarchy maintenance, fact index,
+context-token budget allow. This reflects adaptive-retrieval work that pulls only
+as much evidence as a query needs (e.g. Self-RAG, Asai et al. 2024; Adaptive-RAG,
+Jeong et al. 2024), while staying a mechanism-level comparator whose sufficiency
+signal is a deterministic lexical-coverage heuristic, not a learned estimator. It has no BA-HAM hierarchy maintenance, fact index,
 archive, plan cache, utility controller, or learned RL policy. The `hiagent`
 baseline is the deterministic proxy for hierarchical working-memory management
 in long-horizon agent tasks. The `agentic_plan_caching` baseline is the

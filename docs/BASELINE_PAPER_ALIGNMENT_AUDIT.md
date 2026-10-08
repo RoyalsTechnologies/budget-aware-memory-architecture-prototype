@@ -6,14 +6,13 @@ This audit records whether each comparator used in the BA-HAM thesis benchmark i
 
 | Architecture | Role in thesis | Paper / reference family | Alignment verdict |
 |---|---|---|---|
-| Budgeted Retrieval | Primary budget-aware retrieval baseline | Adaptive / budgeted RAG, AB-RAG-style evidence budgeting | **Aligned as a mechanism-level budgeted retrieval proxy** |
+| Budgeted Retrieval | Primary budget-aware retrieval baseline | Adaptive retrieval that pulls only as much evidence as a query needs (Self-RAG; Adaptive-RAG) | **Aligned as a mechanism-level budgeted retrieval proxy** |
 | HiAgent | Primary structured-memory comparator | Hu et al., *HiAgent: Hierarchical Working Memory Management...* | **Aligned as a deterministic HiAgent-style working-memory implementation** |
 | Agentic Plan Caching | Primary procedural-memory comparator | Agentic Plan Caching / test-time procedural memory | **Aligned as a deterministic APC-style plan-cache implementation** |
 | `no_memory` | Negative control | Not a paper baseline | **Control only** |
 | `full_context` | Upper-bound / expensive context control | Flat full-transcript context | **Control only** |
 | `summary_only` | Compression control | Rolling-summary memory family | **Control only; not claimed as a named-paper reproduction** |
 | `hybrid_rag` | Optional retrieval ablation | Hybrid lexical/semantic retrieval family | **Ablation only; not in primary thesis comparator set** |
-| `magma` | Optional graph-memory ablation | Multi-view graph-memory family | **Prototype approximation only; not in primary thesis comparator set** |
 
 Primary thesis comparisons should therefore name **Budgeted Retrieval, HiAgent, Agentic Plan Caching, and BA-HAM**. The other architectures are controls or ablations unless a separate paper-specific implementation is added.
 
@@ -21,7 +20,7 @@ Primary thesis comparisons should therefore name **Budgeted Retrieval, HiAgent, 
 
 ## 1. Budgeted Retrieval
 
-**Intended paper family:** budget-aware / adaptive RAG, including AB-RAG-style retrieval under an evidence budget.
+**Intended paper family:** adaptive / budget-aware RAG that decides how much evidence to retrieve per query (e.g., Self-RAG, Asai et al. 2024; Adaptive-RAG, Jeong et al. 2024). (An earlier draft anchored this to an unverifiable "AB-RAG 2026" preprint; the citation has been re-anchored to these established works.)
 
 **Paper-level mechanism expected**
 
@@ -41,7 +40,7 @@ Primary thesis comparisons should therefore name **Budgeted Retrieval, HiAgent, 
 
 **Boundary / wording**
 
-Call this **Budgeted Retrieval**, not a full AB-RAG reproduction. It is a controlled mechanism-level proxy that answers: “Is BA-HAM better than a simple adaptive budgeted retriever under the same budgets?”
+Call this **Budgeted Retrieval**, a controlled mechanism-level proxy for adaptive/budgeted RAG, not a reproduction of any one system. Its sufficiency signal is a deterministic lexical-coverage heuristic, not a learned confidence estimator. It answers: "Is BA-HAM better than a simple adaptive budgeted retriever under the same budgets?"
 
 **Verdict:** aligned for thesis comparison.
 
@@ -124,9 +123,13 @@ Compression control: rolling summary under the same budget. It represents a comm
 
 Optional ablation: relevance uses deterministic hashed semantic proxy plus lexical score. Not part of the primary paper-aligned baseline trio.
 
-### `magma`
+(The earlier `magma` graph-memory approximation has been removed from the codebase; it was never a reported comparator.)
 
-Optional graph-memory approximation. Current implementation scores semantic, temporal, entity, and causal/procedural views. Treat as exploratory unless the thesis adds a separate paper-by-paper MAGMA alignment section and tests.
+---
+
+## Live-comparison fairness fix
+
+An earlier version of the live agent gave **BA-HAM alone** a policy-rule assist: the goal rule was pinned in semantic memory outside the fact-index cap, and the agent was refused an early finish until it restated that rule. HiAgent, APC, and Budgeted Retrieval received neither, so the assist confounded the live comparison (and plausibly contributed to BA-HAM's 18/18 on experiment `T1_T18`). The assist is now **off by default** (`RealMemoryAgent(..., policy_rule_assist=False)`), so the shared live loop carries the rule through each architecture's own memory mechanism. It remains an explicit opt-in only for reproducing the older artifacts. The deterministic store matrix is unaffected (the assist lives only in the live loop). This is disclosed in the manuscript's Baseline Validity subsection; the seeded fair re-run is future work.
 
 ---
 

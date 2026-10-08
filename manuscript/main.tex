@@ -48,7 +48,7 @@ hierarchical memory, budget-aware retrieval, delayed recall, language-model agen
 The comparison set in this work isolates three established alternatives.
 
 \begin{enumerate}
-  \item \textbf{Budgeted Retrieval.} Relevant items are packed under a top-\(k\) and context-token cap, in the spirit of adaptive budgeted retrieval \cite{kamthan2026abrag}. The mechanism is budget-aware. It has no hierarchical maintenance, archive, plan cache, or learned controller.
+  \item \textbf{Budgeted Retrieval.} Relevant items are packed under a top-\(k\) and context-token cap, in the spirit of adaptive retrieval that retrieves only as much evidence as a query needs \cite{asai2024selfrag,jeong2024adaptiverag}. The mechanism is budget-aware. It has no hierarchical maintenance, archive, plan cache, or learned controller.
   \item \textbf{Hierarchical working memory.} HiAgent organizes in-trial memory around subgoals so the model does not reread a flat transcript \cite{hu2025hiagent}. The structure improves working-memory use. It does not treat token budget as a first-class control signal, and it does not separate cross-trial factual memory from procedural reuse.
   \item \textbf{Agentic Plan Caching.} APC stores successful plan templates at test time and adapts them for similar requests, cutting planning cost and latency \cite{zhang2025apc}. A plan cache is factually blind: it does not index the instance-specific evidence that delayed-recall tasks require.
 \end{enumerate}
@@ -430,7 +430,7 @@ The environment agent receives a goal and a step index, retrieves a pack, append
 The baselines are paper-aligned mechanisms in the same codebase.
 
 \begin{itemize}
-  \item \textbf{Budgeted Retrieval} (\texttt{fixed\_rag}) packs a relevance-ranked set under the same retrieval and context-token budget. It has no semantic tier, plan cache, archive, utility objective, or learned policy. It tests whether a cap alone explains any token reduction. It is in the family of adaptive budgeted RAG \cite{kamthan2026abrag} and does not reproduce that paper's confidence-estimation loop.
+  \item \textbf{Budgeted Retrieval} (\texttt{fixed\_rag}) packs a relevance-ranked set under the same retrieval and context-token budget. It has no semantic tier, plan cache, archive, utility objective, or learned policy. It tests whether a cap alone explains any token reduction. It is in the family of adaptive retrieval that decides how much evidence to pull \cite{asai2024selfrag,jeong2024adaptiverag}; its sufficiency signal is a deterministic lexical-coverage heuristic, not a learned confidence estimator.
   \item \textbf{HiAgent} represents subgoal-centered hierarchical working memory and trajectory expansion \cite{hu2025hiagent}.
   \item \textbf{APC} represents test-time procedural memory: cached plan templates and deterministic adaptation \cite{zhang2025apc}.
 \end{itemize}
@@ -887,6 +887,8 @@ The live result is one completed matched forex task, and that task is short: a o
 
 \subsection{Baseline Validity}
 The HiAgent and APC conditions are mechanism-level implementations aligned with the cited papers \cite{hu2025hiagent,zhang2025apc}. They are not exact reproductions of the authors' systems. The manuscript claims a comparison against these structured memory mechanisms under a shared harness.
+
+One fairness asymmetry is disclosed explicitly. The completed live forex artifacts (\texttt{step50\_live}, experiment \texttt{T1\_T18}, and the live \texttt{baham} versus \texttt{baham\_utility} table) were produced with a BA-HAM-only assist: the goal rule was pinned in semantic memory outside the fact-index cap, and the agent was refused an early finish until it restated that rule. HiAgent, APC, and Budgeted Retrieval received neither. That assist helps BA-HAM alone on rule-carrying tasks, so it is a confound in the completed live comparison and plausibly contributes to BA-HAM's \(18/18\) on experiment \texttt{T1\_T18}. The assist is now disabled by default, so the shared live loop carries the rule through each architecture's own memory mechanism; the seeded fair re-run reported as future work uses that default. The deterministic store matrix is unaffected, because the assist exists only in the live agent loop.
 
 \subsection{Learned-Controller Validity}
 The learned controller is a compact discrete policy. It is not a novel deep-RL algorithm. Table~\ref{tab:rq3} measures it against the utility twin on the training family's held-out seeds. Quality saturates, so the table cannot show a recall gain. Mid-horizon fallback is \(1.00\), so most retrieve steps are still the teacher. The supported claim is match-at-ceiling plus a legal final-recall action, not dominance. Table~\ref{tab:rq3live} extends that match to live MetaTrader~5 on two defense tasks. Quality still does not separate the controllers. A protocol where live quality can move, and a mid-horizon fallback rate below \(1\), would be required before claiming that the policy outperforms the teacher.
