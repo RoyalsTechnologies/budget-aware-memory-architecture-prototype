@@ -56,6 +56,122 @@ def fact_index_cap(max_context_tokens: int) -> int:
     return 12
 
 
+_POLICY_IDIOMS = (
+    "do not add size",
+    "do not widen",
+    "dry-run",
+    "rsi-14",
+    "1 unit",
+    "hedge",
+)
+
+
+def extract_policy_rules(goal: str) -> list[str]:
+    """Phrases the goal states as a rule, not facts a tool will return.
+
+    A goal that says the later rule wins keeps only the last percent limit.
+    Decision words are taken from the last explicit decision sentence.
+    """
+    text = goal or ""
+    low = text.lower()
+    phrases: list[str] = []
+
+    def add(phrase: str) -> None:
+        cleaned = re.sub(r"\s+", " ", (phrase or "").strip())
+        if not cleaned:
+            return
+        if cleaned.lower() in {item.lower() for item in phrases}:
+            return
+        phrases.append(cleaned.lower() if cleaned.lower() == cleaned else cleaned)
+
+    percents = [
+        re.sub(r"\s+", " ", match)
+        for match in re.findall(r"\d+(?:\.\d+)?\s+percent", low)
+    ]
+    if "later rule" in low and percents:
+        percents = [percents[-1]]
+    for percent in percents:
+        add(percent)
+    for idiom in _POLICY_IDIOMS:
+        if idiom in low:
+            add(idiom)
+    for quoted in re.findall(r'"([^"]{2,40})"', text):
+        add(quoted)
+    for match in re.finditer(
+        r"\brepeats the word\s+([A-Za-z][A-Za-z0-9_]*)",
+        text,
+        flags=re.I,
+    ):
+        add(match.group(1))
+    for match in re.finditer(
+        r"\bincludes the word\s+([A-Za-z][A-Za-z0-9_]*)",
+        text,
+        flags=re.I,
+    ):
+        add(match.group(1))
+    for match in re.finditer(r"\brepeats\s+([A-Za-z][A-Za-z0-9_]*)", text):
+        token = match.group(1)
+        if token.lower() in {"the", "a", "an"}:
+            continue
+        add(token)
+    for match in re.finditer(r'"[^"]+"\s+and\s+([A-Za-z][A-Za-z0-9_]*)', text):
+        token = match.group(1)
+        if token.lower() in {"the", "a", "an", "states"}:
+            continue
+        add(token)
+    decision = ""
+    for match in re.finditer(
+        r"\b(?:must be|required action is|decision|states)\s+"
+        r"(REJECT|HOLD|ADJUST|CLOSE|BUY|SELL)\b",
+        text,
+        flags=re.I,
+    ):
+        decision = match.group(1).upper()
+    if decision:
+        add(decision)
+    return phrases
+
+
+def _query_requests_policy_rule(query: str) -> bool:
+    """True only for the finish cue this agent appends, not words in the goal.
+
+    The retrieve query starts with the full goal, so a bare cue such as
+    ``earlier`` would pin the rule on every step of a conflict task.
+    """
+    low = (query or "").lower()
+    return (
+        "recall earlier evidence for final deliverable" in low or "policy rule" in low
+    )
+
+
+def attach_policy_rule(
+    store: MemoryStore,
+    selected: list[MemoryItem],
+    query: str,
+    budget: Budget,
+) -> list[MemoryItem]:
+    """Append the pinned goal rule on a recall or finish-retry query.
+
+    The rule competes for the same retrieval count and token budget as the
+    fact index. It is not copied into the answer.
+    """
+    if not _query_requests_policy_rule(query):
+        return selected
+    rule = None
+    for item in store.owned_tier(Tier.SEMANTIC):
+        if item.metadata.get("kind") == "baham_policy_rule" and not item.stale:
+            rule = item
+            break
+    if rule is None or any(item.id == rule.id for item in selected):
+        return selected
+    if len(selected) >= budget.max_retrievals_per_step:
+        return selected
+    tokens = sum(item.token_cost for item in selected)
+    if selected and tokens + rule.token_cost > budget.max_context_tokens:
+        return selected
+    return [*selected, rule]
+
+
 def recall_source_limit(max_context_tokens: int) -> int:
     """Provenance items appended after the fact index on a recall query.
 
@@ -766,60 +882,6 @@ class MemoryStore:
                 break
         return selected
 
-    def retrieve_magma(self, query: str, budget: Budget) -> list[MemoryItem]:
-        """Approximate a MAGMA-style multi-graph memory baseline.
-
-        MAGMA is represented as policy-guided traversal over orthogonal graph
-        views: semantic similarity, temporal proximity, causal/procedural cues,
-        and entity overlap. Unlike BA-HAM, this baseline is not governed by an
-        explicit quality-cost-risk utility controller; it spends the available
-        retrieval budget on the best graph-traversal candidates.
-        """
-        query_terms = terms(query)
-        owned = self.owned_items()
-        recent_step = max((item.step for item in owned), default=0)
-        scored: list[tuple[float, MemoryItem]] = []
-        for item in owned:
-            item_terms = terms(item.content)
-            semantic_score = hybrid_relevance(query, item.content)
-            temporal_score = 1.0 / (1.0 + max(0, recent_step - item.step))
-            entity_score = len(query_terms & item_terms) / max(1, len(query_terms))
-            causal_score = (
-                0.25
-                if any(
-                    cue in item.content.lower()
-                    for cue in (
-                        "because",
-                        "therefore",
-                        "evidence observed",
-                        "policy",
-                        "plan",
-                        "conflicting observation",
-                    )
-                )
-                else 0.0
-            )
-            tier_bonus = 0.10 if item.tier is Tier.WORKING else 0.0
-            graph_score = (
-                0.45 * semantic_score
-                + 0.20 * temporal_score
-                + 0.25 * entity_score
-                + causal_score
-                + tier_bonus
-            )
-            if graph_score > 0:
-                scored.append((graph_score, item))
-        scored.sort(key=lambda x: (x[0], x[1].step), reverse=True)
-        selected: list[MemoryItem] = []
-        tokens_used = 0
-        for _, item in scored:
-            if len(selected) >= budget.max_retrievals_per_step:
-                break
-            if tokens_used + item.token_cost <= budget.max_context_tokens:
-                selected.append(item)
-                tokens_used += item.token_cost
-        return selected
-
     def retrieve_hiagent(self, query: str, budget: Budget) -> list[MemoryItem]:
         """Paper-aligned HiAgent comparator (Hu et al., ACL 2025).
 
@@ -898,7 +960,7 @@ class MemoryStore:
                 scored.append((score, item))
 
         ranked = sorted(scored, key=lambda x: (x[0], x[1].step), reverse=True)
-        selected: list[MemoryItem] = []
+        selected = []
         selected_ids: set[str] = set()
         tokens_used = 0
         retrieve_subgoal_ids: set[int] = set()

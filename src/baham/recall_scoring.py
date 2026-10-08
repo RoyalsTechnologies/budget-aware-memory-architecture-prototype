@@ -57,8 +57,18 @@ def _check_aliases(check: str) -> list[str]:
     return seen
 
 
+_AUDIT_DECISIONS = ("hold", "adjust", "reject")
+
+
 def recall_check_matches(check: str, haystack: str) -> bool:
     hay = haystack.lower()
+    needle = (check or "").strip().lower()
+    # fx001 asks for a HOLD/ADJUST/REJECT decision. ADJUST or REJECT is a
+    # completed audit, not a missing HOLD label.
+    if needle in _AUDIT_DECISIONS and any(
+        re.search(rf"\b{word}\b", hay) for word in _AUDIT_DECISIONS
+    ):
+        return True
     norm_haystack = normalize_recall_text(haystack)
     for alias in _check_aliases(check):
         if alias in hay:
@@ -81,6 +91,26 @@ def _log_observation(log: Any) -> str:
     return ""
 
 
+def _log_action(log: Any) -> str:
+    if hasattr(log, "action"):
+        return str(getattr(log, "action", "") or "")
+    if isinstance(log, dict):
+        return str(log.get("action") or "")
+    return ""
+
+
+def _observation_payload(obs: str) -> dict[str, Any] | None:
+    """Parse a tool payload, including one prefixed by a steering note."""
+    start = obs.find("{")
+    if start < 0:
+        return None
+    try:
+        loaded, _ = json.JSONDecoder().raw_decode(obs[start:])
+    except json.JSONDecodeError:
+        return None
+    return loaded if isinstance(loaded, dict) else None
+
+
 def extract_observed_facts(logs: list[Any] | None) -> dict[str, Any]:
     """Pull numeric account and RSI facts from tool observations.
 
@@ -93,19 +123,16 @@ def extract_observed_facts(logs: list[Any] | None) -> dict[str, Any]:
     currency: str | None = None
     open_trade_count: str | None = None
     rsi_values: list[str] = []
-    seen_rsi: set[str] = set()
+    rsi_readings: list[tuple[str, str]] = []
+    seen_rsi_instruments: set[str] = set()
+    seen_bare_rsi: set[str] = set()
 
     for log in logs or []:
         obs = _log_observation(log)
         if not obs.strip():
             continue
-        parsed: dict[str, Any] | None = None
-        try:
-            loaded = json.loads(obs.strip())
-            if isinstance(loaded, dict):
-                parsed = loaded
-        except json.JSONDecodeError:
-            parsed = None
+        action = _log_action(log)
+        parsed = _observation_payload(obs)
         account = parsed.get("account") if parsed else None
         if isinstance(account, dict):
             raw_balance = account.get("balance")
@@ -117,11 +144,6 @@ def extract_observed_facts(logs: list[Any] | None) -> dict[str, Any]:
                 currency = raw_currency.strip() or None
             if raw_count is not None and open_trade_count is None:
                 open_trade_count = str(raw_count)
-        if parsed and parsed.get("rsi") is not None:
-            rsi = normalize_recall_text(str(parsed.get("rsi"))).strip()
-            if rsi and rsi not in seen_rsi:
-                seen_rsi.add(rsi)
-                rsi_values.append(rsi)
         if balance is None:
             match = _BALANCE_RE.search(obs)
             if match:
@@ -134,17 +156,41 @@ def extract_observed_facts(logs: list[Any] | None) -> dict[str, Any]:
             match = _OPEN_TRADE_RE.search(obs)
             if match:
                 open_trade_count = match.group(1)
-        for match in _RSI_VALUE_RE.finditer(obs):
-            rsi = normalize_recall_text(match.group(1)).strip()
-            if rsi and rsi not in seen_rsi:
-                seen_rsi.add(rsi)
-                rsi_values.append(rsi)
+        # One reading per pair. Repeats and composite scans are not extra
+        # deliverables; the Phase D check is the first get_rsi for that pair.
+        if action not in {"", "get_rsi"} or obs.strip().startswith("Rejected"):
+            continue
+        instrument = ""
+        rsi = ""
+        if parsed and parsed.get("rsi") is not None:
+            rsi = normalize_recall_text(str(parsed.get("rsi"))).strip()
+            raw_instrument = parsed.get("instrument")
+            if isinstance(raw_instrument, str):
+                instrument = (
+                    raw_instrument.strip().upper().replace("/", "_").replace("-", "_")
+                )
+        elif action in {"", "get_rsi"}:
+            match = _RSI_VALUE_RE.search(obs)
+            if match:
+                rsi = normalize_recall_text(match.group(1)).strip()
+        if not rsi:
+            continue
+        if instrument:
+            if instrument in seen_rsi_instruments:
+                continue
+            seen_rsi_instruments.add(instrument)
+            rsi_readings.append((instrument, rsi))
+            rsi_values.append(rsi)
+        elif rsi not in seen_bare_rsi:
+            seen_bare_rsi.add(rsi)
+            rsi_values.append(rsi)
 
     return {
         "balance": balance,
         "currency": currency,
         "open_trade_count": open_trade_count,
         "rsi": rsi_values,
+        "rsi_readings": rsi_readings,
     }
 
 

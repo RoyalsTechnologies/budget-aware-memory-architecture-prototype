@@ -107,8 +107,7 @@ def _recall_final_query(task: Task) -> str:
     """
     facts = ", ".join(task.final_required)
     return (
-        "recall and synthesize the earlier evidence for the final deliverable: "
-        f"{facts}"
+        f"recall and synthesize the earlier evidence for the final deliverable: {facts}"
     )
 
 
@@ -175,9 +174,10 @@ def _summarize(
         by_arch[row.architecture].append(row)
 
     full_cost = None
-    if Architecture.FULL_CONTEXT.value in by_arch and by_arch[
-        Architecture.FULL_CONTEXT.value
-    ]:
+    if (
+        Architecture.FULL_CONTEXT.value in by_arch
+        and by_arch[Architecture.FULL_CONTEXT.value]
+    ):
         full_cost = _mean(
             [float(r.token_cost) for r in by_arch[Architecture.FULL_CONTEXT.value]]
         )
@@ -186,13 +186,9 @@ def _summarize(
     for architecture in architectures:
         subset = by_arch[architecture.value]
         mean_cost = _mean([float(r.token_cost) for r in subset])
-        cns = _mean(
-            [r.success / max(1.0, float(r.token_cost)) for r in subset]
-        )
+        cns = _mean([r.success / max(1.0, float(r.token_cost)) for r in subset])
         reduction = (
-            round(100.0 * (full_cost - mean_cost) / full_cost, 4)
-            if full_cost
-            else 0.0
+            round(100.0 * (full_cost - mean_cost) / full_cost, 4) if full_cost else 0.0
         )
         summaries.append(
             MatrixSummary(

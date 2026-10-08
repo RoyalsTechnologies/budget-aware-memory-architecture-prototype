@@ -814,7 +814,15 @@ def _suite_log_stats(
             step_costs.append(0)
         latency += float(getattr(log, "latency_ms", 0) or 0)
     reuse = round(1 - (len(unique) / retrieved), 4) if retrieved else 0.0
-    return retrieved, len(unique), reuse, tool_calls, finished, step_costs, round(latency, 4)
+    return (
+        retrieved,
+        len(unique),
+        reuse,
+        tool_calls,
+        finished,
+        step_costs,
+        round(latency, 4),
+    )
 
 
 def summarize_forex_suite(
@@ -875,9 +883,7 @@ def summarize_forex_suite(
     ]
     mean_recall = round(sum(measured) / len(measured), 4) if measured else 0.0
     mean_score = round(sum(item.score for item in task_metrics) / count, 4)
-    mean_reuse = round(
-        sum(item.memory_reuse_ratio for item in task_metrics) / count, 4
-    )
+    mean_reuse = round(sum(item.memory_reuse_ratio for item in task_metrics) / count, 4)
     return ForexSuiteSummary(
         task_id=SUITE_TASK_ID,
         task_count=count,

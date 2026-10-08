@@ -21,7 +21,6 @@ class Architecture(str, Enum):
     FIXED_RAG = "fixed_rag"
     HYBRID_RAG = "hybrid_rag"
     SUMMARY_ONLY = "summary_only"
-    MAGMA = "magma"
     HIAGENT = "hiagent"
     AGENTIC_PLAN_CACHING = "agentic_plan_caching"
     BAHAM = "baham"
@@ -49,7 +48,6 @@ class Architecture(str, Enum):
         # without changing the lexical-vs-hybrid experimental factor.
         return self in {
             Architecture.HYBRID_RAG,
-            Architecture.MAGMA,
             Architecture.HIAGENT,
             Architecture.BAHAM_HYBRID,
         }

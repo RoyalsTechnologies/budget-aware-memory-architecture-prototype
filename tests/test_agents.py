@@ -244,7 +244,9 @@ class RealMemoryAgentTest(unittest.TestCase):
                 "analyze_pairs_and_trade",
                 "analyze all pairs",
                 {},
-                lambda args: '{"mode":"analysis_only","pairs_analyzed":122,"results":[{"instrument":"EUR_USD","rsi":55,"order_status":"not_requested"}]}',
+                lambda args: (
+                    '{"mode":"analysis_only","pairs_analyzed":122,"results":[{"instrument":"EUR_USD","rsi":55,"order_status":"not_requested"}]}'
+                ),
             ),
             "open_trades": ToolSpec(
                 "open_trades", "open trades", {}, lambda args: "[]"
@@ -290,8 +292,10 @@ class RealMemoryAgentTest(unittest.TestCase):
                 "analyze_pairs_and_trade",
                 "analyze requested pairs",
                 {},
-                lambda args: calls.append(args)
-                or '{"pairs_analyzed":3,"results":[{"instrument":"EUR_USD","rsi":50,"order_status":"dry_run"},{"instrument":"GBP_USD","rsi":51,"order_status":"dry_run"},{"instrument":"USD_JPY","rsi":52,"order_status":"dry_run"}]}',
+                lambda args: (
+                    calls.append(args)
+                    or '{"pairs_analyzed":3,"results":[{"instrument":"EUR_USD","rsi":50,"order_status":"dry_run"},{"instrument":"GBP_USD","rsi":51,"order_status":"dry_run"},{"instrument":"USD_JPY","rsi":52,"order_status":"dry_run"}]}'
+                ),
             )
         }
         responses = iter(
@@ -351,8 +355,10 @@ class RealMemoryAgentTest(unittest.TestCase):
                 "analyze_pairs_and_trade",
                 "analyze all pairs",
                 {},
-                lambda args: calls.append("analyze_pairs_and_trade")
-                or '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}',
+                lambda args: (
+                    calls.append("analyze_pairs_and_trade")
+                    or '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}'
+                ),
             ),
             "open_trades": ToolSpec(
                 "open_trades",
@@ -404,7 +410,9 @@ class RealMemoryAgentTest(unittest.TestCase):
                 "analyze_pairs_and_trade",
                 "analyze all pairs",
                 {},
-                lambda args: '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}',
+                lambda args: (
+                    '{"pairs_analyzed":126,"selected_trade":{"instrument":"EUR_USD","rsi":25,"order_status":"dry_run"}}'
+                ),
             ),
             "open_trades": ToolSpec(
                 "open_trades", "open trades", {}, lambda args: "[]"
@@ -1119,6 +1127,86 @@ class ResolveFinalAnswerTest(unittest.TestCase):
         self.assertNotIn("deal=", out)
         self.assertNotIn("order=0", out)
 
+    def test_finish_report_gains_omitted_pair_rsi_values(self):
+        from baham.agents.base import resolve_final_answer
+        from baham.recall_scoring import score_checks
+
+        logs = [
+            self._log(
+                "get_rsi",
+                'note {"instrument": "EUR_USD", "rsi": 44.72, "granularity": "H1"}',
+            ),
+            self._log(
+                "get_rsi",
+                '{"instrument": "GBP_USD", "rsi": 51.34}',
+            ),
+            self._log(
+                "get_rsi",
+                '{"instrument": "EUR_USD", "rsi": 91.62}',
+            ),
+        ]
+        prose = (
+            "EUR_USD and GBP_USD were reviewed on H4. "
+            "RSI value computed. Open trade count 11. Portfolio decision: HOLD"
+        )
+        out = resolve_final_answer(prose, "", logs)
+        score, passed, total = score_checks(
+            out,
+            ["EUR_USD", "GBP_USD", "RSI", "open trade", "H4", "HOLD"],
+            logs=logs,
+        )
+        self.assertIn("44.72", out)
+        self.assertIn("51.34", out)
+        self.assertNotIn("91.62", out)
+        self.assertEqual((passed, total), (7, 7))
+        self.assertEqual(score, 1.0)
+
+    def test_finish_report_gains_omitted_account_balance(self):
+        from baham.agents.base import resolve_final_answer
+        from baham.recall_scoring import early_recall_score
+
+        logs = [
+            self._log(
+                "account_summary",
+                '{"account":{"balance":"99999.82","currency":"USD","openTradeCount":11}}',
+            )
+        ]
+        prose = (
+            "Balance: [stored in memory, not shown in index]. "
+            "Currency: [stored in memory]. Open trade count: 11. HOLD"
+        )
+        out = resolve_final_answer(prose, "", logs)
+        self.assertIn("99999.82", out)
+        self.assertEqual(
+            early_recall_score(out, "", ["balance", "currency"], logs=logs),
+            1.0,
+        )
+
+    def test_finish_report_gains_omitted_h4_timeframe(self):
+        from baham.agents.base import AgentStepLog, resolve_final_answer
+        from baham.recall_scoring import score_checks
+
+        logs = [
+            AgentStepLog(
+                1,
+                "",
+                "get_candles",
+                {"instrument": "EUR_USD", "count": 30, "granularity": "H4"},
+                '{"instrument":"EUR_USD","count":30,"granularity":"H4"}',
+                [],
+                0,
+                0.0,
+            )
+        ]
+        out = resolve_final_answer(
+            "Portfolio decision: ADJUST. EUR_USD candles were retrieved.",
+            "",
+            logs,
+        )
+        score, passed, total = score_checks(out, ["H4", "HOLD"], logs=logs)
+        self.assertIn("H4", out)
+        self.assertEqual((passed, total, score), (2, 2, 1.0))
+
 
 class StepTokenCostsTest(unittest.TestCase):
     def test_step_token_costs_from_logs(self):
@@ -1564,6 +1652,14 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
         self.assertEqual(fresh, "get_candles")
         self.assertEqual(fresh_args["instrument"], "EUR_USD")
         self.assertEqual(fresh_note, "")
+        kept, kept_args, kept_note = agent._steer_stalled_phase_call(
+            "get_candles", {"instrument": "EUR_USD", "count": 20}, logs
+        )
+        self.assertEqual(kept, "get_candles")
+        self.assertEqual(kept_args["instrument"], "EUR_USD")
+        self.assertEqual(kept_args["count"], 20)
+        self.assertNotEqual(kept_args.get("granularity"), "H4")
+        self.assertEqual(kept_note, "")
         done_eur = logs + [log("get_candles", "EUR_USD")]
         nxt, nxt_args, _note = agent._steer_repeated_pair_call(
             "get_rsi", {"instrument": "EUR_USD"}, done_eur
@@ -1575,6 +1671,70 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
             "Next required call: get_candles instrument=EUR_USD",
             agent._step_user_turn(4, ""),
         )
+
+    def test_repeated_account_summary_advances_to_the_next_phase(self):
+        from baham.agents.base import AgentStepLog
+
+        agent = RealMemoryAgent(
+            "Phase A — Portfolio baseline: account_summary. "
+            "Phase B — Market catalog: list_instruments. "
+            "Phase C — Price snapshot: get_prices for EUR_USD, GBP_USD. "
+            "Phase D — Per-pair RSI (one tool call per pair; "
+            "do NOT use analyze_pairs_and_trade): get_rsi EUR_USD; get_rsi GBP_USD. "
+            "Phase E — Per-pair H4 candles (one call per pair): "
+            "get_candles for EUR_USD, GBP_USD (count=30, H4). "
+            "Phase F — open_trades; open_positions. Finish with HOLD.",
+            {},
+            architecture=Architecture.FIXED_RAG,
+            max_steps=40,
+        )
+        self.assertNotIn("analyze_pairs_and_trade", agent._baham_goal_required_tools())
+
+        def done(action: str, args: dict | None = None) -> AgentStepLog:
+            return AgentStepLog(1, "", action, args or {}, "ok", [], 0, 0.0)
+
+        logs = [done("account_summary")]
+        action, args, note = agent._steer_stalled_phase_call(
+            "account_summary", {}, logs
+        )
+        self.assertEqual(action, "list_instruments")
+        self.assertIn("list_instruments", note)
+
+        logs.append(done("list_instruments"))
+        action, args, note = agent._steer_stalled_phase_call(
+            "account_summary", {}, logs
+        )
+        self.assertEqual(action, "get_prices")
+        self.assertIn("EUR_USD", args["instruments"])
+
+        candle, candle_args, candle_note = agent._steer_stalled_phase_call(
+            "get_candles",
+            {"instrument": "EUR_USD", "granularity": "H1", "count": 10},
+            logs,
+        )
+        self.assertEqual(candle, "get_candles")
+        self.assertEqual(candle_args["granularity"], "H4")
+        self.assertEqual(candle_args["count"], 30)
+        self.assertEqual(candle_note, "")
+
+        for pair in ("EUR_USD", "GBP_USD"):
+            logs.append(done("get_rsi", {"instrument": pair}))
+            logs.append(
+                done(
+                    "get_candles",
+                    {"instrument": pair, "granularity": "H4", "count": 30},
+                )
+            )
+        logs.append(done("get_prices", {"instruments": "EUR_USD,GBP_USD"}))
+        logs.append(done("open_trades"))
+        logs.append(done("open_positions"))
+        self.assertTrue(agent._phase_checklist_complete(logs))
+        same, same_args, same_note = agent._steer_stalled_phase_call(
+            "account_summary", {}, logs
+        )
+        self.assertEqual(same, "account_summary")
+        self.assertEqual(same_note, "")
+        self.assertIsNone(agent._required_tool_blocker(logs))
 
 
 if __name__ == "__main__":

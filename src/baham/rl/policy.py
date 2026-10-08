@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import math
-import random
 from dataclasses import dataclass
+from random import Random
 from pathlib import Path
 from typing import Sequence
 
@@ -37,7 +37,7 @@ class LinearSoftmaxPolicy:
 
     @classmethod
     def random(cls, seed: int = 0, scale: float = 0.05) -> LinearSoftmaxPolicy:
-        rng = random.Random(seed)
+        rng = Random(seed)
         weights = [
             [rng.uniform(-scale, scale) for _ in range(STATE_DIM)]
             for _ in range(N_ACTIONS)
@@ -68,9 +68,9 @@ class LinearSoftmaxPolicy:
         self,
         state: Sequence[float],
         mask: Sequence[bool] | None = None,
-        rng: random.Random | None = None,
+        rng: Random | None = None,
     ) -> int:
-        rng = rng or random.Random()
+        rng = rng or Random()
         probs = self.probs(state, mask)
         r = rng.random()
         cum = 0.0

@@ -18,7 +18,6 @@ NOT locked here; see docs/SEED10_EXTERNAL_VALIDITY_RESULTS.md.
 from __future__ import annotations
 
 import json
-import re
 import unittest
 from pathlib import Path
 
@@ -119,7 +118,9 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
             self.assertEqual(passed_tasks, round(row["success"] * 18), arch)
             self.assertEqual(_num(cells[4]), row["token_cost"], arch)
             self.assertEqual(_num(cells[5]), row["horizon_steps"], arch)
-            self.assertAlmostEqual(_num(cells[2]), round(row["success"], 4), places=4, msg=arch)
+            self.assertAlmostEqual(
+                _num(cells[2]), round(row["success"], 4), places=4, msg=arch
+            )
         self.assertEqual(seen, set(label_to_arch.values()))
 
     def test_rq3_heldout_table_matches_artifact(self) -> None:
@@ -129,21 +130,31 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
         }
         seen = set()
         for cells in _rows("tab:rq3"):
-            name = cells[0].replace("\\texttt{", "").replace("}", "").replace("\\_", "_")
+            name = (
+                cells[0].replace("\\texttt{", "").replace("}", "").replace("\\_", "_")
+            )
             if name not in summ:
                 continue
             seen.add(name)
             # cols: Controller & Success & DR & Tokens & Mid fb & Final fb & Archive overflow
-            self.assertAlmostEqual(_num(cells[3]), round(summ[name]["mean_tokens"], 1), places=1, msg=name)
-            self.assertAlmostEqual(_num(cells[4]), summ[name]["mid_fallback_rate"], places=2, msg=name)
-            self.assertAlmostEqual(_num(cells[5]), summ[name]["final_fallback_rate"], places=2, msg=name)
+            self.assertAlmostEqual(
+                _num(cells[3]), round(summ[name]["mean_tokens"], 1), places=1, msg=name
+            )
+            self.assertAlmostEqual(
+                _num(cells[4]), summ[name]["mid_fallback_rate"], places=2, msg=name
+            )
+            self.assertAlmostEqual(
+                _num(cells[5]), summ[name]["final_fallback_rate"], places=2, msg=name
+            )
         self.assertEqual(seen, {"baham", "baham_utility"})
 
     def test_seed10_store_matrix_matches_artifact(self) -> None:
         summ = {
             s["architecture"]: s
             for s in _load(
-                OUTPUTS / "publication_hybrid_external_ablations_seed10" / "summary.json"
+                OUTPUTS
+                / "publication_hybrid_external_ablations_seed10"
+                / "summary.json"
             )["summaries"]
         }
         label_to_arch = {
@@ -168,25 +179,42 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
             seen.add(arch)
             row = summ[arch]
             # cols: Architecture & Horizon & Avg. tokens & TR & ASR & DR
-            self.assertAlmostEqual(_num(cells[2]), round(row["mean_cost"], 1), places=1, msg=arch)
-            self.assertAlmostEqual(_num(cells[4]), round(row["mean_success"], 4), places=4, msg=arch)
-            self.assertAlmostEqual(_num(cells[5]), round(row["mean_delayed_recall"], 4), places=4, msg=arch)
+            self.assertAlmostEqual(
+                _num(cells[2]), round(row["mean_cost"], 1), places=1, msg=arch
+            )
+            self.assertAlmostEqual(
+                _num(cells[4]), round(row["mean_success"], 4), places=4, msg=arch
+            )
+            self.assertAlmostEqual(
+                _num(cells[5]), round(row["mean_delayed_recall"], 4), places=4, msg=arch
+            )
         self.assertEqual(seen, set(label_to_arch.values()))
 
     def test_knockout_table_matches_artifact(self) -> None:
         summ = {
             s["architecture"]: s
-            for s in _load(OUTPUTS / "ablation" / "rq2_knockout" / "summary.json")["summaries"]
+            for s in _load(OUTPUTS / "ablation" / "rq2_knockout" / "summary.json")[
+                "summaries"
+            ]
         }
         seen = set()
         for cells in _rows("tab:knockout"):
-            name = cells[0].replace("\\texttt{", "").replace("}", "").replace("\\_", "_")
+            name = (
+                cells[0].replace("\\texttt{", "").replace("}", "").replace("\\_", "_")
+            )
             if name not in summ:
                 continue
             seen.add(name)
             # cols: Architecture & Delayed recall & Tokens & d recall & d tokens
-            self.assertAlmostEqual(_num(cells[1]), round(summ[name]["mean_delayed_recall"], 4), places=4, msg=name)
-            self.assertAlmostEqual(_num(cells[2]), round(summ[name]["mean_tokens"], 1), places=1, msg=name)
+            self.assertAlmostEqual(
+                _num(cells[1]),
+                round(summ[name]["mean_delayed_recall"], 4),
+                places=4,
+                msg=name,
+            )
+            self.assertAlmostEqual(
+                _num(cells[2]), round(summ[name]["mean_tokens"], 1), places=1, msg=name
+            )
         self.assertEqual(
             seen,
             {

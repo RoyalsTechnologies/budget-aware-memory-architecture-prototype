@@ -139,7 +139,6 @@ def main(argv: list[str] | None = None) -> None:
                 "no_memory",
                 "hiagent",
                 "agentic_plan_caching",
-                "magma",
             }
         ],
     )
@@ -860,9 +859,7 @@ def main(argv: list[str] | None = None) -> None:
 
         result = evaluate_store_matrix(out=args.out, n_seeds=args.seeds)
         print(format_matrix_table(result.summaries))
-        print(
-            f"Wrote store matrix ({result.n_rows} rows) to {result.out}"
-        )
+        print(f"Wrote store matrix ({result.n_rows} rows) to {result.out}")
     elif args.cmd == "eval-rl":
         from .rl.eval import evaluate_controllers
 

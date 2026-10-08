@@ -97,7 +97,8 @@ def _ci95(values: list[float]) -> float:
 
 def _fact_index_present(agent: SimulatedAgent) -> bool:
     return any(
-        item.metadata.get("kind") == "baham_fact_index" for item in agent.memory.semantic
+        item.metadata.get("kind") == "baham_fact_index"
+        for item in agent.memory.semantic
     )
 
 
@@ -185,9 +186,7 @@ def _summaries_for(rows: list[KnockoutRow]) -> list[KnockoutSummary]:
     intact = summarize_knockout(rows, INTACT.value)
     ordered = [intact]
     for architecture in KNOCKOUTS:
-        ordered.append(
-            summarize_knockout(rows, architecture.value, reference=intact)
-        )
+        ordered.append(summarize_knockout(rows, architecture.value, reference=intact))
     return ordered
 
 

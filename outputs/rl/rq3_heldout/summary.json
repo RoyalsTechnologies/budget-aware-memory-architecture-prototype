@@ -1,0 +1,54 @@
+{
+  "kind": "baham_rq3_heldout_eval_v1",
+  "created_at": "2026-09-27T07:30:34.437212+00:00",
+  "checkpoint": "outputs/rl/baham_policy.json",
+  "held_out_seed_offset": 10000,
+  "n_tasks": 12,
+  "horizons": [
+    8,
+    16,
+    32
+  ],
+  "regimes": [
+    "strict",
+    "balanced",
+    "generous"
+  ],
+  "train_seed": 0,
+  "summaries": [
+    {
+      "architecture": "baham",
+      "n": 36,
+      "mean_success": 1.0,
+      "mean_delayed_recall": 1.0,
+      "mean_tokens": 19.444444,
+      "mean_cns": 0.053844,
+      "mean_fallback_rate": 0.933254,
+      "final_fallback_rate": 0.0,
+      "mid_fallback_rate": 1.0,
+      "fact_index_rate": 1.0,
+      "archive_overflow_rate": 0.0
+    },
+    {
+      "architecture": "baham_utility",
+      "n": 36,
+      "mean_success": 1.0,
+      "mean_delayed_recall": 1.0,
+      "mean_tokens": 21.777778,
+      "mean_cns": 0.050528,
+      "mean_fallback_rate": 0.0,
+      "final_fallback_rate": 0.0,
+      "mid_fallback_rate": 0.0,
+      "fact_index_rate": 1.0,
+      "archive_overflow_rate": 0.0
+    }
+  ],
+  "comparison": {
+    "success_delta": 0.0,
+    "delayed_recall_delta": 0.0,
+    "token_delta": -2.333334,
+    "learned_matches_or_beats_teacher_quality": true,
+    "final_recall_used_learned_policy": true,
+    "hard_constraints_held": true
+  }
+}

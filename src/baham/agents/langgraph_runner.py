@@ -145,86 +145,28 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             action, args, logs_so_far
         )
         agent._pair_steer_note = phase_note or steer_note
-        if (
-            action != "finish"
-            and agent._phase_checklist_complete(logs_so_far)
-        ):
+        if action != "finish" and agent._phase_checklist_complete(logs_so_far):
             action = "finish"
             action_obj = dict(action_obj)
             action_obj["final_answer"] = ""
 
         if action == "finish":
-            horizon_blocker = agent._horizon_floor_blocker(
-                state["step"], list(state["logs"])
-            )
-            if horizon_blocker:
-                logs = list(state["logs"]) + [
-                    AgentStepLog(
-                        state["step"],
-                        thought,
-                        "blocked_finish",
-                        args,
-                        horizon_blocker,
-                        state["retrieved_ids"],
-                        step_tokens,
-                        result["latency_ms"],
-                    )
-                ]
-                return {
-                    "messages": messages
-                    + [{"role": "user", "content": f"System: {horizon_blocker}"}],
-                    "logs": logs,
-                    "pending_action": "horizon_tick",
-                    "pending_args": args,
-                    "pending_thought": thought,
-                    "pending_observation": horizon_blocker,
-                    "step_tokens": step_tokens,
-                    "latency_ms": result["latency_ms"],
-                    "done": False,
-                    "parse_retries": 0,
-                }
-            blocker = agent._required_tool_blocker(list(state["logs"]))
-            if blocker:
-                logs = list(state["logs"]) + [
-                    AgentStepLog(
-                        state["step"],
-                        thought,
-                        "blocked_finish",
-                        args,
-                        blocker,
-                        state["retrieved_ids"],
-                        step_tokens,
-                        result["latency_ms"],
-                    )
-                ]
-                return {
-                    "messages": messages
-                    + [{"role": "user", "content": f"System: {blocker}"}],
-                    "logs": logs,
-                    "pending_action": "blocked_finish",
-                    "pending_args": args,
-                    "pending_thought": thought,
-                    "pending_observation": blocker,
-                    "step_tokens": step_tokens,
-                    "latency_ms": result["latency_ms"],
-                    "done": False,
-                    "parse_retries": 0,
-                }
             draft = resolve_final_answer(
                 str(action_obj.get("final_answer", "")),
                 thought,
                 list(state["logs"]),
                 memory_facts=agent._fact_index_facts(),
             )
-            rule_blocker = agent._policy_rule_blocker(draft)
-            if rule_blocker:
+            decision = agent._finish_blocker(state["step"], list(state["logs"]), draft)
+            if decision:
+                kind, message = decision
                 logs = list(state["logs"]) + [
                     AgentStepLog(
                         state["step"],
                         thought,
                         "blocked_finish",
                         args,
-                        rule_blocker,
+                        message,
                         state["retrieved_ids"],
                         step_tokens,
                         result["latency_ms"],
@@ -232,12 +174,12 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
                 ]
                 return {
                     "messages": messages
-                    + [{"role": "user", "content": f"System: {rule_blocker}"}],
+                    + [{"role": "user", "content": f"System: {message}"}],
                     "logs": logs,
-                    "pending_action": "blocked_finish",
+                    "pending_action": kind,
                     "pending_args": args,
                     "pending_thought": thought,
-                    "pending_observation": rule_blocker,
+                    "pending_observation": message,
                     "step_tokens": step_tokens,
                     "latency_ms": result["latency_ms"],
                     "done": False,
@@ -247,7 +189,8 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             if agent._phase_checklist_complete(list(state["logs"])):
                 upper = final_answer.upper()
                 if "HOLD" in agent.goal and not any(
-                    word in upper for word in ("HOLD", "ADJUST", "REJECT", "BUY", "SELL")
+                    word in upper
+                    for word in ("HOLD", "ADJUST", "REJECT", "BUY", "SELL")
                 ):
                     final_answer = final_answer.rstrip() + "\nPortfolio decision: HOLD"
             logs = list(state["logs"]) + [

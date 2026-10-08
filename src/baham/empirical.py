@@ -3,7 +3,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import math
 import os
+import random
 import re
 import time
 import urllib.error
@@ -41,6 +43,26 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def source_checksums(task: EmpiricalTask) -> dict[str, str]:
+    checksums: dict[str, str] = {}
+    for rel in task.source_files:
+        path = PROJECT_ROOT / rel
+        if path.exists():
+            checksums[rel] = sha256_file(path)
+    return checksums
+
+
+def variant_sources(docs: list[dict[str, str]], seed: int) -> list[dict[str, str]]:
+    """Deterministic source-order variant for repeated real-world runs."""
+    docs = list(docs)
+    random.Random(seed).shuffle(docs)
+    return docs
 
 
 def load_tasks(path: Path) -> list[EmpiricalTask]:
@@ -161,7 +183,7 @@ def _salience(text: str) -> float:
         score += 0.15
     if re.search(
         r"\b(docker|fastapi|python|cli|api|budget|memory|token|recall|"
-        r"pilot|empirical|manifest|strict|balanced|generous|hybrid|magma)\b",
+        r"pilot|empirical|manifest|strict|balanced|generous|hybrid)\b",
         text,
         re.IGNORECASE,
     ):
@@ -472,26 +494,150 @@ def score_answer(
     return {"success": round(success, 4), "delayed_recall_success": delayed}
 
 
+def _mean(values: list[float]) -> float:
+    return round(sum(values) / max(1, len(values)), 6)
+
+
+def bootstrap_ci(
+    values: list[float], samples: int = 1000, confidence: float = 0.95, seed: int = 0
+) -> tuple[float, float]:
+    """Deterministic percentile bootstrap confidence interval for a mean."""
+    if not values:
+        return (0.0, 0.0)
+    if len(values) == 1:
+        value = round(float(values[0]), 6)
+        return (value, value)
+    rng = random.Random(seed)
+    means = []
+    for _ in range(samples):
+        draw = [values[rng.randrange(len(values))] for _ in values]
+        means.append(sum(draw) / len(draw))
+    means.sort()
+    alpha = (1.0 - confidence) / 2.0
+    lo = means[max(0, math.floor(alpha * (len(means) - 1)))]
+    hi = means[min(len(means) - 1, math.ceil((1.0 - alpha) * (len(means) - 1)))]
+    return (round(lo, 6), round(hi, 6))
+
+
+def aggregate_empirical_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        grouped.setdefault(str(row["architecture"]), []).append(row)
+    aggregates: list[dict[str, Any]] = []
+    for architecture, arch_rows in sorted(grouped.items()):
+        success = [float(r["success"]) for r in arch_rows]
+        recall = [float(r["delayed_recall_success"]) for r in arch_rows]
+        cost = [float(r["token_cost"]) for r in arch_rows]
+        cns = [float(r["cost_normalized_success"]) for r in arch_rows]
+        latency = [float(r["latency_ms"]) for r in arch_rows]
+        aggregates.append(
+            {
+                "architecture": architecture,
+                "n": len(arch_rows),
+                "mean_success": _mean(success),
+                "success_ci95": list(bootstrap_ci(success)),
+                "mean_delayed_recall": _mean(recall),
+                "delayed_recall_ci95": list(bootstrap_ci(recall, seed=1)),
+                "mean_token_cost": _mean(cost),
+                "token_cost_ci95": list(bootstrap_ci(cost, seed=2)),
+                "mean_latency_ms": _mean(latency),
+                "mean_cost_normalized_success": _mean(cns),
+                "cost_normalized_success_ci95": list(bootstrap_ci(cns, seed=3)),
+            }
+        )
+    aggregates.sort(key=lambda r: r["mean_cost_normalized_success"], reverse=True)
+    return aggregates
+
+
+def write_empirical_report(
+    out_dir: Path, manifest: dict[str, Any], rows: list[dict[str, Any]]
+) -> None:
+    aggregates = aggregate_empirical_rows(rows)
+    lines = [
+        "# Real-World Empirical Proof Report",
+        "",
+        f"Task file: `{manifest['tasks_path']}`",
+        f"Task SHA-256: `{manifest['tasks_sha256']}`",
+        f"Model: `{manifest['model']}` at temperature `{manifest['temperature']}`",
+        f"Budget tokens per condition: `{manifest['budget_tokens']}`",
+        f"Seeds/source-order variants: `{manifest['seeds']}`",
+        "",
+        "## Aggregate results",
+        "",
+        "| Architecture | n | Mean success | 95% CI | Mean delayed recall | 95% CI | Mean tokens | Mean CNS |",
+        "|---|---:|---:|---|---:|---|---:|---:|",
+    ]
+    for row in aggregates:
+        lines.append(
+            "| {architecture} | {n} | {mean_success:.4f} | [{slo:.4f}, {shi:.4f}] | "
+            "{mean_delayed_recall:.4f} | [{rlo:.4f}, {rhi:.4f}] | {mean_token_cost:.1f} | "
+            "{mean_cost_normalized_success:.8f} |".format(
+                architecture=row["architecture"],
+                n=row["n"],
+                mean_success=row["mean_success"],
+                slo=row["success_ci95"][0],
+                shi=row["success_ci95"][1],
+                mean_delayed_recall=row["mean_delayed_recall"],
+                rlo=row["delayed_recall_ci95"][0],
+                rhi=row["delayed_recall_ci95"][1],
+                mean_token_cost=row["mean_token_cost"],
+                mean_cost_normalized_success=row["mean_cost_normalized_success"],
+            )
+        )
+    lines.extend(
+        [
+            "",
+            "## Proof standard",
+            "",
+            "These rows qualify as real-world empirical evidence only when the output folder contains `manifest.json`, `summary.csv`, `summary.json`, `aggregate.json`, this report, and one raw log per task/architecture/seed. Each raw log stores the exact prompt, answer, usage, latency, source checksums, and prompt hash.",
+            "",
+            "Interpretation rule: claim quality-cost trade-offs only over this fixed task file, model, budget, and seed/source-order variants unless the study is rerun on a broader public benchmark.",
+        ]
+    )
+    (out_dir / "aggregate.json").write_text(
+        json.dumps(aggregates, indent=2), encoding="utf-8"
+    )
+    (out_dir / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def run_empirical(
     tasks_path: Path,
     out_dir: Path,
     model: str,
     budget_tokens: int = 1600,
     limit: int | None = None,
+    seeds: list[int] | None = None,
 ) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     tasks = load_tasks(tasks_path)
     if limit:
         tasks = tasks[:limit]
+    seeds = seeds or [0]
     rows = []
     manifest = {
         "kind": "real_world_empirical",
+        "proof_standard": "real_model_fixed_tasks_repeated_source_order_variants",
         "model": model,
         "temperature": 0,
         "tasks_path": str(tasks_path),
         "tasks_sha256": sha256_file(tasks_path),
         "budget_tokens": budget_tokens,
         "architectures": ARCHITECTURES,
+        "seeds": seeds,
+        "raw_log_schema": {
+            "required": [
+                "task",
+                "architecture_key",
+                "seed",
+                "source_checksums",
+                "prompt_sha256",
+                "prompt",
+                "answer",
+                "usage",
+                "score",
+                "latency_ms",
+            ]
+        },
         "created_at_unix": int(time.time()),
     }
     (out_dir / "manifest.json").write_text(
@@ -499,49 +645,54 @@ def run_empirical(
     )
 
     for task in tasks:
-        for arch_key, arch_label in ARCHITECTURES.items():
-            log_path = out_dir / f"{task.task_id}_{arch_key}.json"
-            if log_path.exists():
-                log = json.loads(log_path.read_text(encoding="utf-8"))
-                scored = log.get("score") or score_answer(
-                    log.get("answer", ""), task.expected_facts, task.delayed_fact
-                )
-                usage = log.get("usage", {}) or {}
-                token_cost = usage.get("total_tokens") or 0
-                if not token_cost:
-                    token_cost = count_tokens(log.get("prompt", "")) + count_tokens(
-                        log.get("answer", "")
+        original_docs = read_sources(task)
+        checksums = source_checksums(task)
+        for seed in seeds:
+            docs_variant = variant_sources(original_docs, seed)
+            for arch_key, arch_label in ARCHITECTURES.items():
+                log_path = out_dir / f"{task.task_id}_{arch_key}_seed{seed}.json"
+                if log_path.exists():
+                    log = json.loads(log_path.read_text(encoding="utf-8"))
+                    scored = log.get("score") or score_answer(
+                        log.get("answer", ""), task.expected_facts, task.delayed_fact
                     )
-                rows.append(
-                    {
-                        "task_id": task.task_id,
-                        "architecture": arch_label,
-                        "budget_regime": "empirical_fixed",
-                        "stress": "real_document",
-                        "horizon_steps": len(task.source_files),
-                        "delayed_recall_gap": max(0, len(task.source_files) - 1),
-                        "delayed_recall_success": scored["delayed_recall_success"],
-                        "success": scored["success"],
-                        "token_cost": token_cost,
-                        "retrieval_calls": 0
-                        if arch_key == "summarization_based_compression"
-                        else 1,
-                        "latency_ms": round(float(log.get("latency_ms") or 0), 4),
-                        "retrieval_precision": "",
-                        "useful_memory_ratio": "",
-                        "redundant_context_ratio": "",
-                        "plan_consistency": "",
-                        "robustness": scored["success"],
-                        "cost_normalized_success": round(
-                            scored["success"] / max(1, float(token_cost)), 8
-                        ),
-                    }
-                )
-                continue
+                    usage = log.get("usage", {}) or {}
+                    token_cost = usage.get("total_tokens") or 0
+                    if not token_cost:
+                        token_cost = count_tokens(log.get("prompt", "")) + count_tokens(
+                            log.get("answer", "")
+                        )
+                    rows.append(
+                        {
+                            "task_id": task.task_id,
+                            "seed": seed,
+                            "architecture": arch_label,
+                            "budget_regime": "empirical_fixed",
+                            "stress": "real_document_source_order_variant",
+                            "horizon_steps": len(task.source_files),
+                            "delayed_recall_gap": max(0, len(task.source_files) - 1),
+                            "delayed_recall_success": scored["delayed_recall_success"],
+                            "success": scored["success"],
+                            "token_cost": token_cost,
+                            "retrieval_calls": 0
+                            if arch_key == "summarization_based_compression"
+                            else 1,
+                            "latency_ms": round(float(log.get("latency_ms") or 0), 4),
+                            "prompt_sha256": log.get("prompt_sha256", ""),
+                            "retrieval_precision": "",
+                            "useful_memory_ratio": "",
+                            "redundant_context_ratio": "",
+                            "plan_consistency": "",
+                            "robustness": scored["success"],
+                            "cost_normalized_success": round(
+                                scored["success"] / max(1, float(token_cost)), 8
+                            ),
+                        }
+                    )
+                    continue
 
-            docs = read_sources(task)
-            context = build_context(arch_key, task, docs, budget_tokens)
-            prompt = f"""Task ID: {task.task_id}
+                context = build_context(arch_key, task, docs_variant, budget_tokens)
+                prompt = f"""Task ID: {task.task_id}
 
 Question:
 {task.question}
@@ -550,51 +701,62 @@ Sources/context:
 {context}
 
 Return a concise answer with the key evidence facts."""
-            result = call_openai_compatible(prompt, model)
-            scored = score_answer(
-                result["answer"], task.expected_facts, task.delayed_fact
-            )
-            usage = result.get("usage", {}) or {}
-            token_cost = usage.get("total_tokens") or (
-                count_tokens(prompt) + count_tokens(result["answer"])
-            )
-            row = {
-                "task_id": task.task_id,
-                "architecture": arch_label,
-                "budget_regime": "empirical_fixed",
-                "stress": "real_document",
-                "horizon_steps": len(task.source_files),
-                "delayed_recall_gap": max(0, len(task.source_files) - 1),
-                "delayed_recall_success": scored["delayed_recall_success"],
-                "success": scored["success"],
-                "token_cost": token_cost,
-                "retrieval_calls": 0
-                if arch_key == "summarization_based_compression"
-                else 1,
-                "latency_ms": round(result["latency_ms"], 4),
-                "retrieval_precision": "",
-                "useful_memory_ratio": "",
-                "redundant_context_ratio": "",
-                "plan_consistency": "",
-                "robustness": scored["success"],
-                "cost_normalized_success": round(
-                    scored["success"] / max(1, float(token_cost)), 8
-                ),
-            }
-            rows.append(row)
-            log = {
-                "task": task.__dict__,
-                "architecture_key": arch_key,
-                "prompt": prompt,
-                "answer": result["answer"],
-                "usage": usage,
-                "score": scored,
-                "latency_ms": result["latency_ms"],
-            }
-            log_path.write_text(json.dumps(log, indent=2), encoding="utf-8")
+                prompt_hash = sha256_text(prompt)
+                result = call_openai_compatible(prompt, model)
+                scored = score_answer(
+                    result["answer"], task.expected_facts, task.delayed_fact
+                )
+                usage = result.get("usage", {}) or {}
+                token_cost = usage.get("total_tokens") or (
+                    count_tokens(prompt) + count_tokens(result["answer"])
+                )
+                row = {
+                    "task_id": task.task_id,
+                    "seed": seed,
+                    "architecture": arch_label,
+                    "budget_regime": "empirical_fixed",
+                    "stress": "real_document_source_order_variant",
+                    "horizon_steps": len(task.source_files),
+                    "delayed_recall_gap": max(0, len(task.source_files) - 1),
+                    "delayed_recall_success": scored["delayed_recall_success"],
+                    "success": scored["success"],
+                    "token_cost": token_cost,
+                    "retrieval_calls": 0
+                    if arch_key == "summarization_based_compression"
+                    else 1,
+                    "latency_ms": round(result["latency_ms"], 4),
+                    "prompt_sha256": prompt_hash,
+                    "retrieval_precision": "",
+                    "useful_memory_ratio": "",
+                    "redundant_context_ratio": "",
+                    "plan_consistency": "",
+                    "robustness": scored["success"],
+                    "cost_normalized_success": round(
+                        scored["success"] / max(1, float(token_cost)), 8
+                    ),
+                }
+                rows.append(row)
+                log = {
+                    "task": task.__dict__,
+                    "architecture_key": arch_key,
+                    "architecture_label": arch_label,
+                    "seed": seed,
+                    "source_order": [d["path"] for d in docs_variant],
+                    "source_checksums": checksums,
+                    "prompt_sha256": prompt_hash,
+                    "prompt": prompt,
+                    "answer": result["answer"],
+                    "usage": usage,
+                    "score": scored,
+                    "latency_ms": result["latency_ms"],
+                }
+                log_path.write_text(json.dumps(log, indent=2), encoding="utf-8")
 
+    if not rows:
+        raise ValueError("No empirical rows produced; check the task file and limit")
     with (out_dir / "summary.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         writer.writeheader()
         writer.writerows(rows)
     (out_dir / "summary.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    write_empirical_report(out_dir, manifest, rows)

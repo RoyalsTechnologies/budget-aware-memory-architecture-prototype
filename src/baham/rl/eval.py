@@ -82,7 +82,8 @@ def _mean(values: list[float]) -> float:
 
 def _fact_index_present(agent: SimulatedAgent) -> bool:
     return any(
-        item.metadata.get("kind") == "baham_fact_index" for item in agent.memory.semantic
+        item.metadata.get("kind") == "baham_fact_index"
+        for item in agent.memory.semantic
     )
 
 
@@ -163,7 +164,9 @@ def summarize(rows: list[EpisodeRow], architecture: str) -> ControllerSummary:
             [1.0 if row.final_used_fallback else 0.0 for row in subset]
         ),
         mid_fallback_rate=_mean([row.mid_fallback_rate for row in subset]),
-        fact_index_rate=_mean([1.0 if row.fact_index_present else 0.0 for row in subset]),
+        fact_index_rate=_mean(
+            [1.0 if row.fact_index_present else 0.0 for row in subset]
+        ),
         archive_overflow_rate=_mean(
             [1.0 if row.archive_overflow else 0.0 for row in subset]
         ),
@@ -264,7 +267,10 @@ def _write_eval_artifacts(out: Path, result: EvalResult, *, train_seed: int) -> 
             kind="baham_rq3_heldout_eval",
             model="store_simulator",
             temperature=0.0,
-            seeds=[train_seed + result.held_out_seed_offset + i for i in range(result.n_tasks)],
+            seeds=[
+                train_seed + result.held_out_seed_offset + i
+                for i in range(result.n_tasks)
+            ],
             extra={
                 "controller_comparison": ["baham", "baham_utility"],
                 "held_out_seed_offset": result.held_out_seed_offset,

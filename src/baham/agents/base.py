@@ -569,7 +569,9 @@ class RealMemoryAgent:
         for log in logs:
             if log.action != action:
                 continue
-            instrument = self._normalize_instrument((log.args or {}).get("instrument", ""))
+            instrument = self._normalize_instrument(
+                (log.args or {}).get("instrument", "")
+            )
             if instrument:
                 covered.add(instrument)
         return covered
@@ -661,7 +663,16 @@ class RealMemoryAgent:
     def _baham_goal_pairs(self) -> list[str]:
         """Currency pairs named in the goal; used to allow a real per-pair sweep."""
         currencies = {
-            "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "XAU", "XAG",
+            "USD",
+            "EUR",
+            "GBP",
+            "JPY",
+            "AUD",
+            "CAD",
+            "CHF",
+            "NZD",
+            "XAU",
+            "XAG",
         }
         found: list[str] = []
         for match in re.findall(r"\b([A-Za-z]{3})[_/\-]?([A-Za-z]{3})\b", self.goal):
@@ -809,10 +820,7 @@ class RealMemoryAgent:
         if nxt is None or nxt == action:
             return action, args, ""
         steered = self._args_for_phase_tool(nxt, logs)
-        note = (
-            f"Phase already satisfied for {action}. "
-            f"Running {nxt} instead."
-        )
+        note = f"Phase already satisfied for {action}. Running {nxt} instead."
         return nxt, steered, note
 
     def _baham_required_tool_counts(self) -> dict[str, int]:
@@ -1090,7 +1098,9 @@ class RealMemoryAgent:
             progress = self._baham_tool_progress()
             if progress:
                 nudge += "\n" + progress
-        pair_line = self._pair_progress_line(list(getattr(self, "_current_logs", []) or []))
+        pair_line = self._pair_progress_line(
+            list(getattr(self, "_current_logs", []) or [])
+        )
         if pair_line:
             nudge += "\n" + pair_line
         if mem_text:
@@ -1123,9 +1133,7 @@ class RealMemoryAgent:
         action_plan = plan or self.goal
         self._controller.write(self._task, step, observation, action_plan)
 
-    def _horizon_floor_blocker(
-        self, step: int, logs: list[AgentStepLog]
-    ) -> str | None:
+    def _horizon_floor_blocker(self, step: int, logs: list[AgentStepLog]) -> str | None:
         """Keep a delayed-recall probe monitoring until its designed horizon elapses.
 
         When ``horizon_floor`` is set, early finish is refused until
@@ -1177,10 +1185,7 @@ class RealMemoryAgent:
         )
         prohibited_composite = "do not use analyze_pairs_and_trade" in goal
         full_universe_goal = (
-            (
-                "analyze_pairs_and_trade" in goal
-                and not prohibited_composite
-            )
+            ("analyze_pairs_and_trade" in goal and not prohibited_composite)
             or "full currency-pair universe" in goal
             or "full-universe rsi" in goal
             or "analyze all mt5 currency pairs" in goal
@@ -1218,6 +1223,38 @@ class RealMemoryAgent:
             "analyze_pairs_and_trade with instruments='all', max_pairs=126, "
             "order_mode='best_signal', place_orders=true."
         )
+
+    def _finish_blocker(
+        self,
+        step: int,
+        logs: list[AgentStepLog],
+        final_answer: str,
+        *,
+        require_tools: bool = True,
+    ) -> tuple[str, str] | None:
+        """Single source of truth for the pre-finish blocker sequence.
+
+        Both orchestrators consult this before accepting a finish, so the order
+        (horizon -> required tools -> policy rule) lives in one place instead of
+        being re-implemented per loop. Returns ``(kind, message)`` for the first
+        blocker that fires, or ``None`` to allow the finish. ``kind`` is
+        ``"horizon_tick"`` (monitoring continues; the step should advance) or
+        ``"blocked_finish"`` (re-prompt the model to fix the finish). Each
+        orchestrator maps the kind onto its own control flow. ``require_tools``
+        is ``False`` on the auto-finish path, where a completed phase checklist
+        already implies the required tools ran.
+        """
+        horizon = self._horizon_floor_blocker(step, logs)
+        if horizon:
+            return ("horizon_tick", horizon)
+        if require_tools:
+            required = self._required_tool_blocker(logs)
+            if required:
+                return ("blocked_finish", required)
+        rule = self._policy_rule_blocker(final_answer)
+        if rule:
+            return ("blocked_finish", rule)
+        return None
 
     def _charge_tokens(self, text: str, usage: dict[str, Any] | None) -> int:
         tokens, source = resolve_step_tokens(text, usage)
@@ -1353,63 +1390,28 @@ class RealMemoryAgent:
                 args = {}
 
             if action == "finish":
-                horizon_blocker = self._horizon_floor_blocker(step, logs)
-                if horizon_blocker:
-                    logs.append(
-                        AgentStepLog(
-                            step,
-                            thought,
-                            "blocked_finish",
-                            args,
-                            horizon_blocker,
-                            retrieved_ids,
-                            step_tokens,
-                            result["latency_ms"],
-                        )
-                    )
-                    messages.append(
-                        {"role": "user", "content": f"System: {horizon_blocker}"}
-                    )
-                    continue
-                blocker = self._required_tool_blocker(logs)
-                if blocker:
-                    logs.append(
-                        AgentStepLog(
-                            step,
-                            thought,
-                            "blocked_finish",
-                            args,
-                            blocker,
-                            retrieved_ids,
-                            step_tokens,
-                            result["latency_ms"],
-                        )
-                    )
-                    messages.append({"role": "user", "content": f"System: {blocker}"})
-                    continue
                 final_answer = resolve_final_answer(
                     str(action_obj.get("final_answer", "")),
                     thought,
                     logs,
                     memory_facts=self._fact_index_facts(),
                 )
-                rule_blocker = self._policy_rule_blocker(final_answer)
-                if rule_blocker:
+                decision = self._finish_blocker(step, logs, final_answer)
+                if decision:
+                    _kind, message = decision
                     logs.append(
                         AgentStepLog(
                             step,
                             thought,
                             "blocked_finish",
                             args,
-                            rule_blocker,
+                            message,
                             retrieved_ids,
                             step_tokens,
                             result["latency_ms"],
                         )
                     )
-                    messages.append(
-                        {"role": "user", "content": f"System: {rule_blocker}"}
-                    )
+                    messages.append({"role": "user", "content": f"System: {message}"})
                     continue
                 logs.append(
                     AgentStepLog(
@@ -1426,52 +1428,39 @@ class RealMemoryAgent:
                 self._store_observation(step, f"FINISH: {final_answer}", plan="finish")
                 break
 
-            action, args, steer_note = self._steer_repeated_pair_call(action, args, logs)
-            action, args, phase_note = self._steer_stalled_phase_call(action, args, logs)
+            action, args, steer_note = self._steer_repeated_pair_call(
+                action, args, logs
+            )
+            action, args, phase_note = self._steer_stalled_phase_call(
+                action, args, logs
+            )
             if phase_note:
                 steer_note = phase_note
             if action != "finish" and self._phase_checklist_complete(logs):
-                horizon_blocker = self._horizon_floor_blocker(step, logs)
-                if horizon_blocker:
-                    logs.append(
-                        AgentStepLog(
-                            step,
-                            thought,
-                            "blocked_finish",
-                            {},
-                            horizon_blocker,
-                            retrieved_ids,
-                            step_tokens,
-                            result["latency_ms"],
-                        )
-                    )
-                    messages.append(
-                        {"role": "user", "content": f"System: {horizon_blocker}"}
-                    )
-                    continue
                 final_answer = resolve_final_answer(
                     "",
                     thought,
                     logs,
                     memory_facts=self._fact_index_facts(),
                 )
-                rule_blocker = self._policy_rule_blocker(final_answer)
-                if rule_blocker:
+                decision = self._finish_blocker(
+                    step, logs, final_answer, require_tools=False
+                )
+                if decision:
+                    _kind, message = decision
                     logs.append(
                         AgentStepLog(
                             step,
                             thought,
                             "blocked_finish",
                             {},
-                            rule_blocker,
+                            message,
                             retrieved_ids,
                             step_tokens,
                             result["latency_ms"],
                         )
                     )
-                    messages.append(
-                        {"role": "user", "content": f"System: {rule_blocker}"}
-                    )
+                    messages.append({"role": "user", "content": f"System: {message}"})
                     continue
                 if "HOLD" in self.goal and not any(
                     word in final_answer.upper()

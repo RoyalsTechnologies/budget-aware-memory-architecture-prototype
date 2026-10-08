@@ -51,7 +51,9 @@ class KnockoutMechanismTest(unittest.TestCase):
             intact.token_cost,
         )
 
-    def test_semantic_knockout_drops_delayed_recall_when_the_index_is_the_pack(self) -> None:
+    def test_semantic_knockout_drops_delayed_recall_when_the_index_is_the_pack(
+        self,
+    ) -> None:
         # The fact index is the recall lever at short horizons: at horizon 8 the
         # retained episodic items do not yet cover the early facts, so removing
         # the index drops delayed recall. (At horizon 32 the episodic tier alone
@@ -88,7 +90,9 @@ class KnockoutSummaryTest(unittest.TestCase):
             self.assertEqual(intact.delta_tokens, 0.0)
             self.assertEqual(intact.n, 2)
             names = {item.architecture for item in result.summaries}
-            self.assertTrue(all(architecture.value in names for architecture in KNOCKOUTS))
+            self.assertTrue(
+                all(architecture.value in names for architecture in KNOCKOUTS)
+            )
 
             payload = json.loads((out / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(payload["kind"], "baham_rq2_knockout_eval_v1")
@@ -128,9 +132,7 @@ class KnockoutSummaryTest(unittest.TestCase):
                 self.assertAlmostEqual(row.mean_delayed_recall, recall, places=5)
                 self.assertAlmostEqual(row.mean_tokens, tokens, places=5)
                 self.assertEqual(row.n, 36)
-            horizon32 = {
-                item.architecture: item for item in result.by_horizon["32"]
-            }
+            horizon32 = {item.architecture: item for item in result.by_horizon["32"]}
             # The fact-index knockout drops recall at horizons 8 and 16, but by
             # horizon 32 the retained episodic items still cover the early facts,
             # so delayed recall returns to 1.0 at the longest horizon tested.

@@ -7,7 +7,7 @@ name = "budget-aware-memory-architectures-prototype"
 version = "0.1.0"
 description = "Research prototype for Budget-Aware Memory Architectures for Long-Horizon Agentic Systems."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.125,<0.139",
   "pydantic>=2.9,<3",
@@ -18,6 +18,10 @@ dependencies = [
 [project.optional-dependencies]
 agents = [
   "langgraph>=0.2",
+]
+dev = [
+  "ruff>=0.9",
+  "mypy>=1.11",
 ]
 forex = [
   # Native terminal on Windows.
@@ -43,3 +47,32 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+files = ["src/baham"]
+# The scientific core (store engine, memory tiers, controllers, metrics, RL,
+# evaluation drivers) is type-checked and gated in CI. The framework glue below
+# -- argparse CLI, FastAPI dashboard, and the LLM agent-loop orchestration -- is
+# exempt for now; tightening it is tracked as follow-up, not a merge gate.
+[[tool.mypy.overrides]]
+module = [
+  "baham.cli",
+  "baham.web.*",
+  "baham.agents.base",
+  "baham.agents.forex",
+  "baham.agents.coding",
+  "baham.agents.coding_agent",
+  "baham.agents.coding_runner",
+  "baham.agents.coding_prompt",
+  "baham.agents.build_workspace",
+  "baham.agents.langgraph_runner",
+  "baham.agents.forex_broker",
+  "baham.empirical",
+  "baham.llm",
+  "baham.coding_evaluation",
+  "baham.forex_evaluation",
+  "baham.integrations.*",
+]
+ignore_errors = true

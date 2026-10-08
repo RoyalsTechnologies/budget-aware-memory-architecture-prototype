@@ -61,7 +61,10 @@ class HorizonFloorTest(unittest.TestCase):
 
     def test_floor_is_a_noop_by_default(self) -> None:
         agent = RealMemoryAgent(
-            "do the task", _one_tool(), architecture=Architecture.NO_MEMORY, max_steps=10
+            "do the task",
+            _one_tool(),
+            architecture=Architecture.NO_MEMORY,
+            max_steps=10,
         )
         with patch(
             "baham.agents.base.call_chat",

@@ -144,6 +144,55 @@ class ValueBoundRecallTests(unittest.TestCase):
         self.assertEqual(score_ok, 1.0)
         self.assertEqual(passed_ok, 3)
 
+    def test_repeated_rsi_keeps_the_first_reading_per_pair(self) -> None:
+        logs = [
+            {
+                "action": "get_rsi",
+                "observation": (
+                    "Analyze pairs one at a time. "
+                    + json.dumps({"instrument": "EUR_USD", "rsi": 44.72})
+                ),
+            },
+            {
+                "action": "get_rsi",
+                "observation": json.dumps({"instrument": "EUR_USD", "rsi": 91.62}),
+            },
+            {
+                "action": "get_rsi",
+                "observation": json.dumps({"instrument": "GBP_USD", "rsi": 51.34}),
+            },
+            {
+                "action": "analyze_pairs_and_trade",
+                "observation": json.dumps(
+                    {"instrument": "USD_JPY", "rsi": 12.0, "pairs_analyzed": 126}
+                ),
+            },
+        ]
+        facts = extract_observed_facts(logs)
+        self.assertEqual(facts["rsi"], ["44.72", "51.34"])
+        self.assertEqual(
+            facts["rsi_readings"], [("EUR_USD", "44.72"), ("GBP_USD", "51.34")]
+        )
+        _score, passed, total = score_checks(
+            "EUR_USD RSI=44.72; GBP_USD RSI=51.34",
+            ["RSI"],
+            logs=logs,
+        )
+        self.assertEqual((passed, total), (2, 2))
+
+    def test_adjust_satisfies_a_hold_decision_check(self) -> None:
+        score, passed, total = score_checks(
+            "Portfolio decision: ADJUST. Candles were read.",
+            ["HOLD"],
+        )
+        self.assertEqual((passed, total, score), (1, 1, 1.0))
+        missed, missed_passed, missed_total = score_checks(
+            "The audit is still in progress.",
+            ["HOLD"],
+        )
+        self.assertEqual((missed_passed, missed_total), (0, 1))
+        self.assertLess(missed, 1.0)
+
     def test_without_logs_label_checks_remain_substring_matches(self) -> None:
         score = early_recall_score(
             "restated the balance and currency", "", ["balance", "currency"]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import math
-from collections import Counter
+from collections import defaultdict
 from functools import lru_cache
 
 from .scoring import relevance, terms
@@ -32,7 +32,7 @@ def _hashed_embedding_tuple(text: str, dims: int = EMBEDDING_DIMS) -> tuple[floa
     function without changing the memory-controller code.
     """
     words = sorted(terms(text))
-    features: Counter[str] = Counter()
+    features: defaultdict[str, float] = defaultdict(float)
     for word in words:
         features[f"w:{word}"] += 1
         padded = f"<{word}>"

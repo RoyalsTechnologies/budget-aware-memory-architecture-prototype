@@ -26,6 +26,7 @@ from .memory import MemoryStore, extract_keywords, fact_index_cap
 
 if TYPE_CHECKING:
     from .rl.controller import BahamRlController
+    from .rl.trajectories import TrajectoryBuffer
 
 
 class SimulatedAgent:
@@ -56,11 +57,12 @@ class SimulatedAgent:
         self.final_notes: list[str] = []
         self._step_counter = 0
         self._rl_horizon = rl_horizon or 32
-        self._trajectory = None  # optional TrajectoryBuffer for offline RL
+        self._trajectory: TrajectoryBuffer | None = None
         # Default BA-HAM uses RL with utility fallback; baham_utility forces heuristic.
         if prefer_rl is None:
             prefer_rl = self.architecture.uses_rl_controller
         self.prefer_rl = prefer_rl
+        self._rl: BahamRlController | None
         if rl_controller is not None:
             self._rl = rl_controller
         elif self.prefer_rl:
@@ -200,8 +202,6 @@ class SimulatedAgent:
                 self.budget.max_retrievals_per_step,
                 max_tokens=self.budget.max_context_tokens,
             )
-        if self.architecture is Architecture.MAGMA:
-            return self.memory.retrieve_magma(query, self.budget)
         if self.architecture is Architecture.HIAGENT:
             return self.memory.retrieve_hiagent(query, self.budget)
         if self.architecture is Architecture.AGENTIC_PLAN_CACHING:
@@ -236,6 +236,10 @@ class SimulatedAgent:
             )
         if labels is not None:
             self._log_retrieve_decision(query, step=step, labels=labels)
+        if self.architecture is Architecture.BAHAM:
+            from .memory import attach_policy_rule
+
+            items = attach_policy_rule(self.memory, items, query, self.budget)
         return items
 
     # -- MemoryController seam -------------------------------------------------
@@ -302,9 +306,6 @@ class SimulatedAgent:
             return
         if self.architecture is Architecture.AGENTIC_PLAN_CACHING:
             self._write_apc_memory(task, step_idx, observation, plan)
-            return
-        if self.architecture is Architecture.MAGMA:
-            self._write_magma_memory(task, step_idx, observation)
             return
         self._write_baham_family_memory(task, step_idx, observation, plan)
 
@@ -484,24 +485,6 @@ class SimulatedAgent:
             self.memory.plan_cache = [
                 item for item in self.memory.plan_cache if item.id not in evict_ids
             ]
-
-    def _write_magma_memory(self, task: Task, step_idx: int, observation: str) -> None:
-        self.memory.working = []
-        self.memory.add(
-            Tier.WORKING,
-            f"Current state: {observation}",
-            task.id,
-            step_idx,
-            salience=0.85,
-        )
-        self._add_episode(task, step_idx, observation)
-        # Multi-graph memory materializes structured semantic/entity views,
-        # but deliberately does not use BA-HAM's budget-aware archive/cache
-        # controller. This keeps it a representation-oriented comparator.
-        if step_idx % 2 == 1 or any(
-            term in observation for term in ("policy", "metric", "required facts")
-        ):
-            self.memory.summarize_to_semantic(task.id, step_idx)
 
     def _write_baham_family_memory(
         self, task: Task, step_idx: int, observation: str, plan: str

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          # langgraph extra so both agent orchestrators are exercised by tests.
+          pip install -e ".[dev,agents]"
+
+      - name: Lint (ruff)
+        run: |
+          ruff check src tests
+          ruff format --check src tests
+
+      - name: Types (mypy)
+        run: mypy
+
+      - name: Regenerate deterministic artifacts
+        # The RQ1 store matrix and the RQ2 knockout are pure, model-free, and
+        # fast. Regenerating them here means the manuscript-consistency guard
+        # checks FRESH numbers from the current code, not just committed JSON --
+        # so a results table cannot silently drift from the engine that
+        # produces it. Live artifacts (step50_live, T1_T18) need API keys and
+        # are left to their committed copies; the guard skips any that are absent.
+        run: |
+          python -m baham.cli store-matrix \
+            --out outputs/publication_hybrid_external_ablations_seed10
+          python -m baham.cli ablation-eval \
+            --out outputs/ablation/rq2_knockout
+
+      - name: Tests
+        run: python -m unittest discover -s tests -v
