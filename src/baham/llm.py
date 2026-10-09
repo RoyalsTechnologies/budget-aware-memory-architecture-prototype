@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -19,6 +20,14 @@ DEFAULT_TEMPERATURE = 0.0
 # throws away a 40-step episode, so back off for about three minutes in total.
 MAX_ATTEMPTS = 8
 MAX_BACKOFF_S = 60.0
+# Mid-response drops from a hosted endpoint. ConnectionRefusedError is left out
+# on purpose: a refused connection means the server is down, so fail fast.
+_TRANSIENT_NETWORK_ERRORS = (
+    ConnectionResetError,
+    ConnectionAbortedError,
+    BrokenPipeError,
+    http.client.HTTPException,
+)
 
 
 def _resolve_timeout(timeout: int | None) -> int:
@@ -151,6 +160,13 @@ def call_chat(
                 time.sleep(min(wait, MAX_BACKOFF_S))
                 continue
             raise RuntimeError(f"Model API HTTP {e.code}: {err[:1000]}") from e
+        except _TRANSIENT_NETWORK_ERRORS as e:
+            if attempt < MAX_ATTEMPTS - 1:
+                time.sleep(min(2.0 * (2**attempt), MAX_BACKOFF_S))
+                continue
+            raise RuntimeError(
+                f"Model API connection dropped ({base_url}): {e!r}"
+            ) from e
         except TimeoutError as e:
             raise RuntimeError(
                 f"Model API timed out after {timeout}s ({base_url}, model "
@@ -158,6 +174,12 @@ def call_chat(
                 "prompts; raise LLM_TIMEOUT or use a smaller/faster model."
             ) from e
         except urllib.error.URLError as e:
+            if (
+                isinstance(e.reason, _TRANSIENT_NETWORK_ERRORS)
+                and attempt < MAX_ATTEMPTS - 1
+            ):
+                time.sleep(min(2.0 * (2**attempt), MAX_BACKOFF_S))
+                continue
             reason = str(getattr(e, "reason", e))
             if "timed out" in reason.lower() or isinstance(e.reason, TimeoutError):
                 raise RuntimeError(

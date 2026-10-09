@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import unittest
@@ -75,6 +76,40 @@ class CallChatRetryTest(unittest.TestCase):
         self.assertEqual(out["content"], "ok")
         self.assertGreaterEqual(sum(sleeps), 120.0)
         self.assertLessEqual(max(sleeps), llm.MAX_BACKOFF_S)
+
+    def _run_with(self, failures: list[BaseException]) -> tuple[int, dict]:
+        calls = {"n": 0}
+
+        def fake_urlopen(req, timeout=None):
+            calls["n"] += 1
+            if calls["n"] <= len(failures):
+                raise failures[calls["n"] - 1]
+            return _OkResponse()
+
+        with (
+            patch.object(llm, "llm_credentials", return_value=("k", "http://x")),
+            patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            patch("time.sleep", return_value=None),
+        ):
+            out = llm.call_chat([{"role": "user", "content": "hi"}], model="m")
+        return calls["n"], out
+
+    def test_mid_response_connection_drops_are_retried(self) -> None:
+        n, out = self._run_with(
+            [
+                ConnectionResetError(54, "Connection reset by peer"),
+                http.client.RemoteDisconnected("closed"),
+                urllib.error.URLError(ConnectionResetError(54, "reset")),
+            ]
+        )
+        self.assertEqual(n, 4)
+        self.assertEqual(out["content"], "ok")
+
+    def test_connection_refused_fails_fast(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "connection failed"):
+            self._run_with(
+                [urllib.error.URLError(ConnectionRefusedError(61, "refused"))]
+            )
 
     def test_404_is_not_retried(self) -> None:
         calls = {"n": 0}

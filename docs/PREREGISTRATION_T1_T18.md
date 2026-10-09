@@ -183,3 +183,8 @@ confirmatory analysis is read.
   floor step, giving BA-HAM the same finish turn. An end-to-end test under both
   orchestrators asserts BA-HAM's last action is `finish` at the floor step. The
   affected pilot episode is archived in `pilot_invalid_offbyone_D5` and re-run.
+- **D6 (2026-10-09, pilot; no confirmatory data).** A `Connection reset by
+  peer` mid-response escaped the client's retry loop (only HTTP 429/5xx were
+  retried), discarding a partly run episode. Mid-response connection drops
+  (reset, aborted, broken pipe, dropped HTTP response) now use the same
+  backoff; a refused connection still fails immediately. Section 6 unchanged.
