@@ -1522,10 +1522,13 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
         self.assertTrue(agent._baham_should_hard_stop(step=5))
         # An open horizon floor overrides finish-once: BA-HAM must run the same
         # designed horizon as every baseline.
-        agent.horizon_floor = 40
+        saved_max_steps = agent.max_steps
+        agent.horizon_floor, agent.max_steps = 40, 50
         self.assertFalse(agent._baham_should_hard_stop(step=5))
-        self.assertTrue(agent._baham_should_hard_stop(step=40))
-        agent.horizon_floor = 0
+        # The floor step itself is the finish turn; BA-HAM must get it too.
+        self.assertFalse(agent._baham_should_hard_stop(step=40))
+        self.assertTrue(agent._baham_should_hard_stop(step=41))
+        agent.horizon_floor, agent.max_steps = 0, saved_max_steps
 
         for architecture in (
             Architecture.HIAGENT,

@@ -95,6 +95,45 @@ class HorizonFloorTest(unittest.TestCase):
         self.assertGreaterEqual(agent._horizon_ticks, 7)
 
 
+class BahamFinishOnceRespectsHorizonTest(unittest.TestCase):
+    """BA-HAM's finish-once hard stop must not pre-empt the horizon or its finish turn.
+
+    Regression for the pilot where BA-HAM, with a finish nudge already shown,
+    stopped at the floor step without ever writing its final report while every
+    baseline finished at that step.
+    """
+
+    def _run(self, orchestrator: str):
+        agent = RealMemoryAgent(
+            "Monitor the portfolio. Standing rule: EUR exposure limit is 30 percent.",
+            _one_tool(),
+            architecture=Architecture.BAHAM,
+            max_steps=10,
+            horizon_floor=8,
+        )
+        agent._baham_finish_nudged = True
+        with (
+            patch.object(agent, "_baham_should_nudge_finish", return_value=True),
+            patch(
+                "baham.agents.base.call_chat",
+                side_effect=_finish_always_model("EUR exposure limit is 30 percent"),
+            ),
+        ):
+            return agent.run("forex", orchestrator=orchestrator)
+
+    def _check(self, orchestrator: str) -> None:
+        result = self._run(orchestrator)
+        self.assertEqual(result.logs[-1].action, "finish")
+        self.assertEqual(result.logs[-1].step, 8)
+        self.assertIn("30 percent", result.final_answer)
+
+    def test_legacy(self) -> None:
+        self._check("legacy")
+
+    def test_langgraph(self) -> None:
+        self._check("langgraph")
+
+
 class UnsatisfiableGateTerminatesTest(unittest.TestCase):
     """A rule gate the model never satisfies must still terminate (no hang).
 

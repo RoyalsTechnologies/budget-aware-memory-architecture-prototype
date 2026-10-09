@@ -176,3 +176,10 @@ confirmatory analysis is read.
   ~30 s retry budget, discarding a partly run episode. The client now retries
   429/5xx up to 8 attempts with exponential backoff capped at 60 s (~3 min).
   Section 6's error, resume and exclusion rules are unchanged.
+- **D5 (2026-10-09, pilot; no confirmatory data).** The D3 fix was off by one:
+  BA-HAM's hard stop fired at the floor step itself, so BA-HAM ran 39 steps and
+  never wrote its final report (auto-assembled answer, 4/6 checks) while the
+  baselines finished at step 40 (6/6). The hard stop now waits until after the
+  floor step, giving BA-HAM the same finish turn. An end-to-end test under both
+  orchestrators asserts BA-HAM's last action is `finish` at the floor step. The
+  affected pilot episode is archived in `pilot_invalid_offbyone_D5` and re-run.
