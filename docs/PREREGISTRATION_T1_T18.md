@@ -142,4 +142,16 @@ Any change after registration (task file, prompts, code paths exercised by the
 run, parameters above) is logged here with date and reason before the
 confirmatory analysis is read.
 
-- *(none yet)*
+- **D1 (2026-10-09, pilot only; no confirmatory data exists).** The pilot ran
+  `qwen2:1.5b` on local Ollama (CPU, no GPU on this machine) and was stopped
+  after 26 minutes, before it finished one episode. The Ollama server log shows
+  every long-horizon prompt pinned at 4,089-4,094 tokens with `truncated = 1`:
+  Ollama's default 4,096-token window was silently dropping the front of each
+  prompt. No pilot data is used. The client now raises an error when an Ollama
+  reply reports a prompt at the context cap (`baham.llm`), so a clipped call
+  becomes a recorded `error` row instead of a silent bad step. Separately, at
+  about 45 s per call the CPU rate puts the full design at about nine days.
+  The model and hardware for the confirmatory run will be fixed in D2, before
+  any confirmatory data is collected. The earlier `T1_T18` table was produced
+  with `nvidia/nemotron-3-ultra-550b-a55b:free` via OpenRouter, not with the
+  local model.

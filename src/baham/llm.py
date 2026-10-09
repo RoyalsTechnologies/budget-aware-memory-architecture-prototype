@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .config import agent_model, llm_credentials
+from .config import agent_model, llm_credentials, llm_provider_name
 
 # Locally served models (e.g. Ollama) are far slower than cloud APIs and have no
 # per-token cost, so long-horizon steps with a growing context can take minutes
@@ -167,7 +167,46 @@ def call_chat(
     latency_ms = (time.perf_counter() - started) * 1000
     content = extract_completion_content(data, model=resolved_model)
     usage = data.get("usage", {})
+    _raise_if_ollama_truncated(usage, base_url, resolved_model)
     return {"content": content, "usage": usage, "latency_ms": latency_ms, "raw": data}
+
+
+# Ollama silently drops the front of any prompt longer than the model's context
+# window (4096 tokens by default) and reports the clipped size as prompt_tokens,
+# so the agent would run on a prompt missing its system instructions.
+TRUNCATION_MARGIN = 16
+_ollama_ctx_cache: dict[tuple[str, str], int | None] = {}
+
+
+def _ollama_context_length(base_url: str, model: str) -> int | None:
+    root = base_url.rstrip("/").removesuffix("/v1")
+    key = (root, model)
+    if key not in _ollama_ctx_cache:
+        ctx = None
+        try:
+            with urllib.request.urlopen(f"{root}/api/ps", timeout=5) as resp:
+                loaded = json.loads(resp.read().decode("utf-8")).get("models", [])
+            for entry in loaded:
+                if entry.get("name") == model or entry.get("model") == model:
+                    ctx = int(entry["context_length"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            ctx = None
+        _ollama_ctx_cache[key] = ctx
+    return _ollama_ctx_cache[key]
+
+
+def _raise_if_ollama_truncated(usage: Any, base_url: str, model: str) -> None:
+    prompt_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+    if not prompt_tokens or llm_provider_name() != "ollama":
+        return
+    ctx = _ollama_context_length(base_url, model)
+    if ctx and int(prompt_tokens) >= ctx - TRUNCATION_MARGIN:
+        raise RuntimeError(
+            f"Ollama truncated the prompt to its {ctx}-token context window "
+            f"(model '{model}', prompt_tokens={prompt_tokens}); the step would run "
+            "on a clipped prompt. Restart Ollama with a larger window, e.g. "
+            "OLLAMA_CONTEXT_LENGTH=16384, and rerun."
+        )
 
 
 def parse_json_action(text: str) -> dict[str, Any]:
