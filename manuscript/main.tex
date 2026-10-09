@@ -578,6 +578,19 @@ Five controls keep the comparison interpretable.
 
 The live claim would be weakened if a seeded rerun closed the token gap, if Budgeted Retrieval matched \baham{}'s token cost at the same success and delayed recall, or if the final answer failed to restate the observed numeric account facts. The completed live table is generated from \texttt{outputs/step50\_live/summary.json}. Seeded evaluations write means and \(95\%\) confidence-interval half-widths.
 
+\subsection{Reproducibility and Pre-Registration}
+\label{sec:reproducibility}
+
+Four mechanisms are in place so that the reported numbers can be checked and the live protocol cannot be tuned after the outcome is seen.
+
+\emph{Pre-registration.} The live \texttt{T1\_T18} protocol fixes its hypotheses, design, and analysis in advance (\texttt{docs/PREREGISTRATION\_T1\_T18.md}), with the analysis code committed alongside it. A run script freezes a protocol card that records the commit hash, the SHA-256 of the task file, the model, the provider, the temperature, and the condition flags, and it refuses to begin a confirmatory run on an uncommitted working tree. The confirmatory stage is therefore bound to a specific state of the code and the tasks.
+
+\emph{Deviation log.} Every change made after registration is recorded with a date and reason before any confirmatory result is read. Ten deviations are logged to date, all before confirmatory data exists. They are predominantly harness-infrastructure corrections that a validation pilot exposed: a context window that silently truncated long prompts, an early-finish path that let one architecture leave the horizon before the others, a phase-checklist that miscounted a multi-pair tool clause, and retry budgets for a rate-limited free inference endpoint. Each was fixed, covered by a regression test, and disclosed, rather than silently absorbed.
+
+\emph{Interval estimation.} Store-matrix contrasts use a paired cluster bootstrap whose resampling unit is the task instance \((\text{task}, \text{seed})\), drawn identically for every architecture so that between-architecture differences are paired; a row-level bootstrap would understate the intervals because regimes within an instance are correlated. The confirmatory live family adjusts its intervals for multiplicity (Bonferroni) and excludes, listwise, any instance that carries an infrastructure error for any architecture in any arm; a run that must exclude more than one instance in five is declared inconclusive rather than reported.
+
+\emph{Artifact integrity.} The implementation ships with a unit and integration test suite (\(282\) tests) and static type checking. Among those tests is a consistency guard that recomputes each of the seven results tables in this manuscript from its committed source artifact and fails if any cell has drifted, so the paper and the data cannot silently diverge. Every live and store run writes a manifest recording model, temperature, tokenizer, prompt hash, and seeds, and the driver commands that regenerate each table are named in its caption.
+
 \subsection{Supporting Simulator}
 \label{sec:simulator}
 
