@@ -123,7 +123,7 @@ def call_chat(
                 and not data.get("choices")
                 and attempt < MAX_ATTEMPTS - 1
             ):
-                time.sleep(2.0 * (attempt + 1))
+                time.sleep(min(2.0 * (2**attempt), MAX_BACKOFF_S))
                 continue
             break
         # HTTPError is a URLError subclass — handle it before the generic case.

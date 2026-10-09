@@ -199,3 +199,7 @@ confirmatory analysis is read.
   are archived in `pilot_invalid_t02_checklist_D7` and re-run. The published
   `T1_T18` table shows the same 3/6 signature for the three baselines on T2;
   the manuscript now discloses this.
+- **D8 (2026-10-09, pilot; no confirmatory data).** OpenRouter also reports
+  upstream outages as an `error` object inside an HTTP 200 body. That path still
+  used a ~1 min linear backoff, so a 503 discarded an episode despite D4. It now
+  uses the same exponential backoff (~3 min). Section 6 unchanged.

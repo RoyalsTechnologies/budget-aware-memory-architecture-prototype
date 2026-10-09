@@ -111,6 +111,29 @@ class CallChatRetryTest(unittest.TestCase):
                 [urllib.error.URLError(ConnectionRefusedError(61, "refused"))]
             )
 
+    def test_error_in_200_body_gets_the_long_backoff(self) -> None:
+        class _ErrBody(_OkResponse):
+            def __init__(self) -> None:
+                self._body = json.dumps(
+                    {"error": {"code": 503, "message": "Upstream error from Nvidia"}}
+                ).encode()
+
+        calls = {"n": 0}
+        sleeps: list[float] = []
+
+        def fake_urlopen(req, timeout=None):
+            calls["n"] += 1
+            return _ErrBody() if calls["n"] < llm.MAX_ATTEMPTS else _OkResponse()
+
+        with (
+            patch.object(llm, "llm_credentials", return_value=("k", "http://x")),
+            patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            patch("time.sleep", side_effect=sleeps.append),
+        ):
+            out = llm.call_chat([{"role": "user", "content": "hi"}], model="m")
+        self.assertEqual(out["content"], "ok")
+        self.assertGreaterEqual(sum(sleeps), 120.0)
+
     def test_404_is_not_retried(self) -> None:
         calls = {"n": 0}
 
