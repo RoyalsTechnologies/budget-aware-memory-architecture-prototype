@@ -155,3 +155,10 @@ confirmatory analysis is read.
   any confirmatory data is collected. The earlier `T1_T18` table was produced
   with `nvidia/nemotron-3-ultra-550b-a55b:free` via OpenRouter, not with the
   local model.
+- **D2 (2026-10-09, before any confirmatory data).** Model fixed as
+  `nvidia/nemotron-3-ultra-550b-a55b:free` via OpenRouter, the model of the
+  existing `T1_T18` table, so the confirmatory run tests the same model. No GPU
+  is available for local inference. Hosted free endpoints can be rate-limited
+  or briefly unavailable; this is handled by the client's 429/5xx retries and
+  the error-row, resume and exclusion rules in section 6, which are unchanged.
+  The pilot is rerun on this model before the confirmatory stage.
