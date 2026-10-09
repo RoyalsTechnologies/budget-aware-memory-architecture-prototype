@@ -56,6 +56,26 @@ class CallChatRetryTest(unittest.TestCase):
         self.assertEqual(calls["n"], 2)
         self.assertEqual(out["content"], "ok")
 
+    def test_long_5xx_outage_is_ridden_out(self) -> None:
+        calls = {"n": 0}
+        sleeps: list[float] = []
+
+        def fake_urlopen(req, timeout=None):
+            calls["n"] += 1
+            if calls["n"] < llm.MAX_ATTEMPTS:
+                raise _http_error(503)
+            return _OkResponse()
+
+        with (
+            patch.object(llm, "llm_credentials", return_value=("k", "http://x")),
+            patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            patch("time.sleep", side_effect=sleeps.append),
+        ):
+            out = llm.call_chat([{"role": "user", "content": "hi"}], model="m")
+        self.assertEqual(out["content"], "ok")
+        self.assertGreaterEqual(sum(sleeps), 120.0)
+        self.assertLessEqual(max(sleeps), llm.MAX_BACKOFF_S)
+
     def test_404_is_not_retried(self) -> None:
         calls = {"n": 0}
 

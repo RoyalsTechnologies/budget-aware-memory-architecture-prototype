@@ -15,6 +15,10 @@ from .config import agent_model, llm_credentials, llm_provider_name
 # per call. Default the socket timeout generously and let LLM_TIMEOUT override it.
 DEFAULT_LLM_TIMEOUT = 600
 DEFAULT_TEMPERATURE = 0.0
+# Free hosted endpoints have multi-minute 5xx outages; a short retry budget
+# throws away a 40-step episode, so back off for about three minutes in total.
+MAX_ATTEMPTS = 8
+MAX_BACKOFF_S = 60.0
 
 
 def _resolve_timeout(timeout: int | None) -> int:
@@ -90,7 +94,7 @@ def call_chat(
     body = json.dumps(payload).encode("utf-8")
     started = time.perf_counter()
     data = None
-    for attempt in range(5):
+    for attempt in range(MAX_ATTEMPTS):
         req = urllib.request.Request(
             f"{base_url}/chat/completions",
             data=body,
@@ -105,14 +109,18 @@ def call_chat(
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            if isinstance(data, dict) and not data.get("choices") and attempt < 4:
+            if (
+                isinstance(data, dict)
+                and not data.get("choices")
+                and attempt < MAX_ATTEMPTS - 1
+            ):
                 time.sleep(2.0 * (attempt + 1))
                 continue
             break
         # HTTPError is a URLError subclass — handle it before the generic case.
         except urllib.error.HTTPError as e:
             err = e.read().decode("utf-8", errors="replace")
-            if e.code == 429 and attempt < 4:
+            if e.code == 429 and attempt < MAX_ATTEMPTS - 1:
                 match = re.search(r"try again in ([0-9.]+)s", err, re.IGNORECASE)
                 wait = (
                     float(
@@ -134,13 +142,13 @@ def call_chat(
             # endpoints) are retried with exponential backoff. Without this a
             # single 503 aborts the whole task -- the 0-step failures seen on the
             # free endpoint under a rapid 18-task suite.
-            if e.code in (500, 502, 503, 504) and attempt < 4:
+            if e.code in (500, 502, 503, 504) and attempt < MAX_ATTEMPTS - 1:
                 retry_after = e.headers.get("retry-after")
                 try:
                     wait = float(retry_after) if retry_after else 2.0 * (2**attempt)
                 except (TypeError, ValueError):
                     wait = 2.0 * (2**attempt)
-                time.sleep(min(wait, 30.0))
+                time.sleep(min(wait, MAX_BACKOFF_S))
                 continue
             raise RuntimeError(f"Model API HTTP {e.code}: {err[:1000]}") from e
         except TimeoutError as e:

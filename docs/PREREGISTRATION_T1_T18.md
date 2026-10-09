@@ -171,3 +171,8 @@ confirmatory analysis is read.
   now never fires while the horizon floor is open. Runs without a horizon
   floor (all committed artifacts) are unaffected. Pilot data from before the
   fix is archived as `pilot_aborted_hardstop_D3` and not used.
+- **D4 (2026-10-09, pilot; no confirmatory data).** The free endpoint returned
+  a sustained `503 Service temporarily unavailable` that outlasted the client's
+  ~30 s retry budget, discarding a partly run episode. The client now retries
+  429/5xx up to 8 attempts with exponential backoff capped at 60 s (~3 min).
+  Section 6's error, resume and exclusion rules are unchanged.
