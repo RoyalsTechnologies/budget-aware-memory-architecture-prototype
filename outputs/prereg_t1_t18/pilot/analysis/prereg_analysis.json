@@ -1,0 +1,420 @@
+{
+  "arms": [
+    "steering_on",
+    "steering_off"
+  ],
+  "instances_total": 2,
+  "instances_used": 2,
+  "instances_excluded": 0,
+  "replicates": 2000,
+  "seed": 0,
+  "margin": 0.1,
+  "adjusted_level": 0.991667,
+  "per_arch": [
+    {
+      "arm": "steering_on",
+      "architecture": "baham",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 59663.0,
+        "low": 59059.0,
+        "high": 60267.0
+      },
+      "tokens_per_step": {
+        "mean": 1491.5700000000002,
+        "low": 1476.47,
+        "high": 1506.67
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_on",
+      "architecture": "fixed_rag",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 269346.0,
+        "low": 257064.0,
+        "high": 281628.0
+      },
+      "tokens_per_step": {
+        "mean": 6733.65,
+        "low": 6426.6,
+        "high": 7040.7
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_on",
+      "architecture": "hiagent",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 287601.0,
+        "low": 276080.0,
+        "high": 299122.0
+      },
+      "tokens_per_step": {
+        "mean": 7190.025,
+        "low": 6902.0,
+        "high": 7478.05
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_on",
+      "architecture": "agentic_plan_caching",
+      "success": {
+        "mean": 0.5,
+        "low": 0.0,
+        "high": 1.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 165611.0,
+        "low": 160251.0,
+        "high": 170971.0
+      },
+      "tokens_per_step": {
+        "mean": 4140.275000000001,
+        "low": 4006.28,
+        "high": 4274.27
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_off",
+      "architecture": "baham",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 60577.0,
+        "low": 60289.0,
+        "high": 60865.0
+      },
+      "tokens_per_step": {
+        "mean": 1514.42,
+        "low": 1507.22,
+        "high": 1521.62
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_off",
+      "architecture": "fixed_rag",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 302754.5,
+        "low": 279032.0,
+        "high": 326477.0
+      },
+      "tokens_per_step": {
+        "mean": 7568.865,
+        "low": 6975.8,
+        "high": 8161.93
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_off",
+      "architecture": "hiagent",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 322168.5,
+        "low": 321368.0,
+        "high": 322969.0
+      },
+      "tokens_per_step": {
+        "mean": 8054.215,
+        "low": 8034.2,
+        "high": 8074.23
+      },
+      "errors": 0
+    },
+    {
+      "arm": "steering_off",
+      "architecture": "agentic_plan_caching",
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 246157.0,
+        "low": 230228.0,
+        "high": 262086.0
+      },
+      "tokens_per_step": {
+        "mean": 6153.924999999999,
+        "low": 5755.7,
+        "high": 6552.15
+      },
+      "errors": 0
+    }
+  ],
+  "contrasts": [
+    {
+      "arm": "steering_on",
+      "baseline": "fixed_rag",
+      "d_tokens": {
+        "mean": -209683.0,
+        "low": -221361.0,
+        "high": -198005.0
+      },
+      "d_tokens_adj": {
+        "mean": -209683.0,
+        "low": -221361.0,
+        "high": -198005.0
+      },
+      "d_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "d_success_adj": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    },
+    {
+      "arm": "steering_on",
+      "baseline": "hiagent",
+      "d_tokens": {
+        "mean": -227938.0,
+        "low": -238855.0,
+        "high": -217021.0
+      },
+      "d_tokens_adj": {
+        "mean": -227938.0,
+        "low": -238855.0,
+        "high": -217021.0
+      },
+      "d_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "d_success_adj": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    },
+    {
+      "arm": "steering_on",
+      "baseline": "agentic_plan_caching",
+      "d_tokens": {
+        "mean": -105948.0,
+        "low": -110704.0,
+        "high": -101192.0
+      },
+      "d_tokens_adj": {
+        "mean": -105948.0,
+        "low": -110704.0,
+        "high": -101192.0
+      },
+      "d_success": {
+        "mean": -0.5,
+        "low": -1.0,
+        "high": 0.0
+      },
+      "d_success_adj": {
+        "mean": -0.5,
+        "low": -1.0,
+        "high": 0.0
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": false
+    },
+    {
+      "arm": "steering_off",
+      "baseline": "fixed_rag",
+      "d_tokens": {
+        "mean": -242177.5,
+        "low": -265612.0,
+        "high": -218743.0
+      },
+      "d_tokens_adj": {
+        "mean": -242177.5,
+        "low": -265612.0,
+        "high": -218743.0
+      },
+      "d_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "d_success_adj": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    },
+    {
+      "arm": "steering_off",
+      "baseline": "hiagent",
+      "d_tokens": {
+        "mean": -261591.5,
+        "low": -262680.0,
+        "high": -260503.0
+      },
+      "d_tokens_adj": {
+        "mean": -261591.5,
+        "low": -262680.0,
+        "high": -260503.0
+      },
+      "d_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "d_success_adj": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    },
+    {
+      "arm": "steering_off",
+      "baseline": "agentic_plan_caching",
+      "d_tokens": {
+        "mean": -185580.0,
+        "low": -201797.0,
+        "high": -169363.0
+      },
+      "d_tokens_adj": {
+        "mean": -185580.0,
+        "low": -201797.0,
+        "high": -169363.0
+      },
+      "d_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "d_success_adj": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    }
+  ],
+  "steering": [
+    {
+      "baseline": "fixed_rag",
+      "did_tokens": {
+        "mean": 32494.5,
+        "low": 20738.0,
+        "high": 44251.0
+      },
+      "did_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "sign_flip_tokens": false,
+      "sign_flip_success": false
+    },
+    {
+      "baseline": "hiagent",
+      "did_tokens": {
+        "mean": 33653.5,
+        "low": 21648.0,
+        "high": 45659.0
+      },
+      "did_success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "sign_flip_tokens": false,
+      "sign_flip_success": false
+    },
+    {
+      "baseline": "agentic_plan_caching",
+      "did_tokens": {
+        "mean": 79632.0,
+        "low": 58659.0,
+        "high": 100605.0
+      },
+      "did_success": {
+        "mean": -0.5,
+        "low": -1.0,
+        "high": 0.0
+      },
+      "sign_flip_tokens": false,
+      "sign_flip_success": false
+    }
+  ]
+}

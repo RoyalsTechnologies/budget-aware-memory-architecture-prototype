@@ -1,0 +1,18 @@
+{
+  "stage": "pilot",
+  "frozen_at_utc": "2026-10-09T16:15:21.975749+00:00",
+  "git_commit": "85054bc1bde644706ffb12b2d57c65e2da2686d2",
+  "git_dirty": true,
+  "tasks_file": "data/tasks/long_horizon_forex.jsonl",
+  "tasks_sha256": "2143e838d544662fa1b432990db737ca1d01ff15da240c850561c4f674593ad3",
+  "preregistration_sha256": "5abde4e7b3e401c11ece510283aa8490512fe958da32feee0b8879d0c68e8a29",
+  "model": "llama3.2-3b-64k",
+  "provider": "ollama",
+  "agent_temperature": 0.7,
+  "enforce_horizon": true,
+  "rule_gate": false,
+  "arms": {
+    "steering_on": true,
+    "steering_off": false
+  }
+}
