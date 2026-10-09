@@ -208,6 +208,10 @@ TRUNCATION_MARGIN = 16
 _ollama_ctx_cache: dict[tuple[str, str], int | None] = {}
 
 
+def _ollama_tag(name: str) -> str:
+    return name if ":" in name else f"{name}:latest"
+
+
 def _ollama_context_length(base_url: str, model: str) -> int | None:
     root = base_url.rstrip("/").removesuffix("/v1")
     key = (root, model)
@@ -216,8 +220,10 @@ def _ollama_context_length(base_url: str, model: str) -> int | None:
         try:
             with urllib.request.urlopen(f"{root}/api/ps", timeout=5) as resp:
                 loaded = json.loads(resp.read().decode("utf-8")).get("models", [])
+            wanted = _ollama_tag(model)
             for entry in loaded:
-                if entry.get("name") == model or entry.get("model") == model:
+                names = {_ollama_tag(str(entry.get(k, ""))) for k in ("name", "model")}
+                if wanted in names:
                     ctx = int(entry["context_length"])
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             ctx = None

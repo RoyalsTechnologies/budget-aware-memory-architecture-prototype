@@ -66,6 +66,36 @@ class OllamaTruncationGuardTest(unittest.TestCase):
     def test_prompt_within_window_passes(self) -> None:
         self.assertEqual(self._call(2500)["content"], "ok")
 
+    def test_untagged_model_matches_latest_tag(self) -> None:
+        def urlopen(req, timeout=None):
+            url = req if isinstance(req, str) else req.full_url
+            if url.endswith("/api/ps"):
+                return _Resp(
+                    {
+                        "models": [
+                            {"name": "llama3.2-3b-64k:latest", "context_length": 65536}
+                        ]
+                    }
+                )
+            return _Resp(
+                {
+                    "choices": [{"message": {"content": "ok"}}],
+                    "usage": {"prompt_tokens": 65530, "total_tokens": 65535},
+                }
+            )
+
+        with (
+            patch.object(
+                llm, "llm_credentials", return_value=("k", "http://o:11434/v1")
+            ),
+            patch.object(llm, "llm_provider_name", return_value="ollama"),
+            patch("urllib.request.urlopen", side_effect=urlopen),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "65536-token"):
+                llm.call_chat(
+                    [{"role": "user", "content": "hi"}], model="llama3.2-3b-64k"
+                )
+
     def test_hosted_provider_is_not_checked(self) -> None:
         self.assertEqual(self._call(4092, provider="openrouter")["content"], "ok")
 

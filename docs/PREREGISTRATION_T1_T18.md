@@ -207,3 +207,15 @@ confirmatory analysis is read.
   free endpoint outlasted ~3 min of backoff. Re-running a lost episode costs up
   to 40 calls, waiting costs only wall time, so the client now backs off for
   ~12 min (12 attempts, cap 120 s). Section 6 unchanged.
+- **D10 (2026-10-09, before any confirmatory data; supersedes D2).** The free
+  OpenRouter tier caps this account at 1,000 calls/day (about 18 days for the
+  ~17,500-call design). The experimenter chose local inference instead. Model
+  fixed as `llama3.2-3b-64k`: `llama3.2:3b-instruct-q4_K_M` with a 65,536-token
+  window (`scripts/ollama/Modelfile.llama3.2-3b-64k`). The window is required:
+  with steering off, baseline prompts reached ~40k tokens in the pilot, beyond
+  `qwen2:1.5b`'s 32k limit. CPU benchmark (Intel i9-9880H, 32 GB): ~32 tok/s
+  cold prompt processing; ~34 s for a cached-prefix step at 19k context. A new
+  pilot on this model precedes the confirmatory stage. The Nemotron pilot (12 of
+  16 episodes) is kept as `pilot_nemotron_D2` for reference and is not used.
+  This model differs from the published `T1_T18` table (Nemotron); results are
+  reported as a separate, pre-registered experiment.
