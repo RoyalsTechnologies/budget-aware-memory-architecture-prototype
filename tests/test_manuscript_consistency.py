@@ -9,15 +9,16 @@ Background: Table tab:knockout once reported 61.0 tokens while its cited
 artifact held 21.8; that divergence shipped undetected. This test exists so that
 class of error fails CI instead of a defense.
 
-Tables covered here are exactly those with a committed artifact of record:
-step50_live, T1_T18, rq2_knockout, and rq3_heldout. The ten-seed store matrix
-(Table tab:seed10) has no surviving generator or raw artifact and is therefore
-NOT locked here; see docs/SEED10_EXTERNAL_VALIDITY_RESULTS.md.
+Tables covered: step50_live, T1_T18, the ten-seed store matrix (regenerable
+with ``baham store-matrix``), the RQ2 knockout, the RQ3 held-out comparison, the
+paired-contrast Pareto table (``baham pareto-report``), and the token-gap
+decomposition (``baham token-decomposition``).
 """
 
 from __future__ import annotations
 
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -65,6 +66,18 @@ def _rows(label: str) -> list[list[str]]:
         if len(cells) >= 2:
             rows.append(cells)
     return rows
+
+
+def _triple(cell: str) -> tuple[float, float, float]:
+    """Parse ``$m$ [$lo$, $hi$]`` into (mean, low, high)."""
+    nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", cell.replace("{,}", ""))]
+    if len(nums) != 3:
+        raise ValueError(f"expected mean [low, high] in {cell!r}")
+    return nums[0], nums[1], nums[2]
+
+
+def _pct(cell: str) -> float:
+    return float(cell.replace("$", "").replace("\\%", "").replace("%", "").strip())
 
 
 class ManuscriptArtifactConsistencyTest(unittest.TestCase):
@@ -225,6 +238,69 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
                 "baham_no_archive",
             },
         )
+
+    def test_pareto_contrasts_match_artifact(self) -> None:
+        art = _load(OUTPUTS / "pareto" / "pareto.json")
+        contrasts = {c["comparator"]: c for c in art["contrasts"]}
+        label_to_arch = {
+            "Full-context": "full_context",
+            "Summary-only": "summary_only",
+            "Budgeted Retrieval": "fixed_rag",
+            "\\texttt{hybrid\\_rag}": "hybrid_rag",
+            "\\texttt{baham\\_no\\_controller}": "baham_no_controller",
+            "\\texttt{baham\\_no\\_semantic}": "baham_no_semantic",
+        }
+        seen = set()
+        for cells in _rows("tab:pareto"):
+            arch = label_to_arch.get(cells[0])
+            if arch is None:
+                continue
+            seen.add(arch)
+            c = contrasts[arch]
+            for cell, key, places in (
+                (cells[1], "d_tokens", 1),
+                (cells[2], "d_success", 4),
+                (cells[3], "d_delayed_recall", 4),
+            ):
+                got = _triple(cell)
+                want = (c[key]["mean"], c[key]["low"], c[key]["high"])
+                for g, w in zip(got, want, strict=True):
+                    self.assertAlmostEqual(
+                        g, round(w, places), places=places, msg=f"{arch}.{key}"
+                    )
+        self.assertEqual(seen, set(label_to_arch.values()))
+
+    def test_token_decomposition_matches_artifact(self) -> None:
+        art = _load(OUTPUTS / "token_decomposition" / "decomposition.json")
+        decs = {d["comparator"]: d for d in art["decompositions"]}
+        label_to_arch = {
+            "Budgeted Retrieval": "fixed_rag",
+            "HiAgent": "hiagent",
+            "APC": "agentic_plan_caching",
+        }
+        seen = set()
+        for cells in _rows("tab:tokendecomp"):
+            arch = label_to_arch.get(cells[0])
+            if arch is None:
+                continue
+            seen.add(arch)
+            d = decs[arch]
+            # Matched & Steps & Tokens/step & Token gap & Step effect & Size effect
+            self.assertEqual(int(_num(cells[1])), d["matched_tasks"], arch)
+            self.assertEqual(cells[2], f"{d['ref_steps']}/{d['cmp_steps']}", arch)
+            self.assertEqual(
+                cells[3],
+                f"{round(d['ref_tokens_per_step'])}/{round(d['cmp_tokens_per_step'])}",
+                arch,
+            )
+            self.assertEqual(int(_num(cells[4])), d["token_gap"], arch)
+            self.assertAlmostEqual(
+                _pct(cells[5]), round(100 * d["step_effect_share"], 1), places=1
+            )
+            self.assertAlmostEqual(
+                _pct(cells[6]), round(100 * d["size_effect_share"], 1), places=1
+            )
+        self.assertEqual(seen, set(label_to_arch.values()))
 
 
 if __name__ == "__main__":

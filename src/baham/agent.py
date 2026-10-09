@@ -445,7 +445,7 @@ class SimulatedAgent:
         template, keywords, template_steps, reuse_conditions = (
             build_apc_template_from_trace(self._apc_trace, task)
         )
-        # APC author code keys the cache by one normalized intent phrase and
+        # The third-party APC reimplementation (no author code exists) keys the cache by one normalized intent phrase and
         # applies LRU eviction.  Preserve that behavior inside the benchmark
         # store instead of letting APC become a semantic-memory baseline.
         cache_key = (keywords[0] if keywords else task.task_type).strip().lower()

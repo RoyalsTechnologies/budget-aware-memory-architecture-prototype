@@ -1046,7 +1046,7 @@ class MemoryStore:
             cache_key = str(item.metadata.get("cache_key") or "").strip().lower()
             kws = set(item.metadata.get("keywords", []))
             # Exact APC path: single-keyword cache lookup.  This mirrors the
-            # author PlanCache before falling back to a deterministic fuzzy
+            # third-party APC reimplementation's PlanCache (no author code exists) before falling back to a deterministic fuzzy
             # proxy so old experiment artifacts remain readable.
             if cache_key and cache_key == primary_key:
                 score = 1.0

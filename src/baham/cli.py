@@ -433,6 +433,38 @@ def main(argv: list[str] | None = None) -> None:
         default=10_000,
         help="added to --seed; default matches the RQ3 held-out tasks",
     )
+    swe = sub.add_parser(
+        "swebench-predict",
+        help="run each architecture on SWE-bench (Lite) and write official predictions",
+    )
+    swe.add_argument(
+        "--instances",
+        type=Path,
+        required=True,
+        help="local JSONL/JSON export of the dataset",
+    )
+    swe.add_argument("--out", type=Path, default=Path("outputs/swebench_lite"))
+    swe.add_argument(
+        "--sample", type=int, default=None, help="deterministic random subset size"
+    )
+    swe.add_argument("--sample-seed", type=int, default=0)
+    swe.add_argument(
+        "--limit", type=int, default=None, help="first N instances (prefer --sample)"
+    )
+    swe.add_argument(
+        "--architecture",
+        action="append",
+        default=[],
+        choices=[
+            "fixed_rag",
+            "hiagent",
+            "agentic_plan_caching",
+            "baham",
+            "baham_utility",
+        ],
+    )
+    swe.add_argument("--max-steps", type=int, default=60)
+    swe.add_argument("--model", default=None)
     token_dec = sub.add_parser(
         "token-decomposition",
         help="split a live suite's token gap into step-count vs per-step-size effects",
@@ -902,6 +934,41 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(format_knockout_table(result.summaries))
         print(f"Wrote RQ2 knockout comparison to {result.out}")
+    elif args.cmd == "swebench-predict":
+        import random as _random
+
+        from .benchmarks.swebench import (
+            DEFAULT_ARCHITECTURES,
+            load_instances,
+            run_predictions,
+        )
+
+        instances = load_instances(args.instances, limit=args.limit)
+        if args.sample:
+            picked = _random.Random(args.sample_seed).sample(
+                instances, min(args.sample, len(instances))
+            )
+            instances = sorted(picked, key=lambda i: i.instance_id)
+        archs = (
+            [Architecture(a) for a in args.architecture]
+            if args.architecture
+            else list(DEFAULT_ARCHITECTURES)
+        )
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "instances_selected.txt").write_text(
+            "\n".join(i.instance_id for i in instances) + "\n", encoding="utf-8"
+        )
+        runs = run_predictions(
+            instances,
+            args.out,
+            architectures=archs,
+            model=args.model,
+            max_steps=args.max_steps,
+        )
+        print(
+            f"wrote predictions for {len(instances)} instances x {len(archs)} architectures "
+            f"({len(runs)} new runs) to {args.out}; see {args.out / 'EVALUATE.md'}"
+        )
     elif args.cmd == "token-decomposition":
         from .token_decomposition import build_report, write_report
 

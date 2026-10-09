@@ -547,6 +547,17 @@ T17--T18 & Portfolio summary and audit explanation & Integrated account, limit, 
 
 Representative probes inside the suite, not a separate trajectory, are: T2 and T6 must REJECT a EUR position that would raise exposure from a \(30\%\) limit to \(38\%\); T11 must apply a later GBP limit of \(15\%\) rather than an earlier \(20\%\); T14 must ADJUST toward a \(25\%\) EUR target; T16 must prefer the later \(25\%\) EUR limit over an earlier \(30\%\) limit; T18 must explain a HOLD from the \(25\%\) limit and the GBP/USD hedge together. A single trajectory of several hundred steps, with probes interleaved among ordinary work, remains a further design. It is not experiment \texttt{T1\_T18}.
 
+\subsection{Pre-Registered Live Protocol}
+\label{sec:prereg}
+
+To prevent the live result from being shaped after the numbers are seen, its design and analysis are fixed in advance in \texttt{docs/PREREGISTRATION\_T1\_T18.md}. The analysis code is committed with that document. The design crosses four architectures, the eighteen \texttt{T1\_T18} tasks, three seeds, and two harness arms. Sampling temperature is \(0.7\), so that seeds are independent samples. Horizon enforcement is on, so the designed delays of \(d=39\) and \(d=49\) elapse. The rule-restatement gate and the \baham{}-only policy-rule assist are off.
+
+The two arms toggle the live loop's four workflow-steering heuristics: repeated-pair and stalled-phase rewriting, checklist auto-finish, and the required-tool finish blocker. A committee can ask whether \baham{}'s live advantage comes from those harness corrections rather than from memory; the arms answer that question. The store simulator never uses the heuristics.
+
+For each baseline, the hypotheses are: H1, \baham{} uses fewer tokens; H2, \baham{}'s success is non-inferior within a margin of \(0.10\); and H3, neither contrast reverses sign between the arms. H1 and H2 are judged on Bonferroni-adjusted (\(99.17\%\)) paired cluster-bootstrap intervals. H3 is judged on a difference-in-differences. Any instance with an infrastructure error for any architecture is excluded from all comparisons. If more than \(20\%\) of instances are excluded, the run is reported as inconclusive. A run script freezes a protocol card (commit, task-file hash, model, and condition) and refuses a confirmatory run on an uncommitted tree.
+
+A pilot on the experimenter's machine measured about \(45\) seconds per model call: CPU-only inference of a \(1.5\)B model on prompts of about \(4{,}000\) tokens. At that rate the full design (about \(17{,}000\) calls) takes roughly nine days. The confirmatory run therefore awaits GPU or hosted inference and is not reported in this manuscript. Its outcome, whichever way it falls, is the live test of the store-matrix result. A public-benchmark cell is prepared in the same way: a deterministic \(20\)-instance sample of SWE-bench Lite, with predictions in the official format scored by the official harness (\texttt{docs/PUBLIC\_BENCHMARK\_SWEBENCH.md}).
+
 \subsection{Coding Pathway}
 \label{sec:codingpath}
 
@@ -683,6 +694,34 @@ No-memory & \(\leq 32\) & 0.0 & 100.0 & 0.0000 & 0.0000 \\
 
 This matrix supports a qualified reading: budget-aware control improves the quality--cost trade-off, and it does not dominate raw success against an unbounded transcript.
 
+\subsection{Quality--Cost Front with Paired Intervals}
+\label{sec:pareto}
+
+A ranking by cost-normalized success hides the trade-off. Table~\ref{tab:pareto} instead reports paired contrasts with uncertainty. The resampling unit is the task instance (task, seed). All \(180\) instances are resampled identically for every architecture, and all regimes of an instance stay together. This paired cluster bootstrap uses \(2{,}000\) replicates. A row-level bootstrap would understate the intervals, because rows within an instance are correlated. Hybrid \baham{} is on the cost--success front in every replicate (\(P(\mathrm{front}) = 1.00\)), and likewise on the cost--recall front.
+
+Against the strongest simple baseline, Budgeted Retrieval, hybrid \baham{} uses \(420\) fewer tokens per episode, and the 95\% interval for the success difference includes \(0\). The same holds against hybrid RAG. Against full context and summary-only memory, the token saving is larger, but the success loss is also supported: those are genuine trade-offs, not dominance. Removing the semantic fact index lowers success by \(0.18\) and recall by \(0.14\), with intervals excluding \(0\), and it also raises cost. This gives the fact-index mechanism result an interval estimate.
+
+\begin{table*}
+\centering
+\caption{Paired contrasts on the ten-seed store matrix: hybrid \baham{} minus comparator. Means with 95\% paired cluster-bootstrap intervals over \(180\) task instances, \(2{,}000\) replicates. Negative token deltas mean \baham{} is cheaper. Source: \texttt{outputs/pareto/pareto.json} (\texttt{baham pareto-report}).}
+\label{tab:pareto}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Comparator & \(\Delta\) tokens & \(\Delta\) success & \(\Delta\) delayed recall \\
+\midrule
+Full-context & $-802.9$ [$-926.0$, $-683.2$] & $-0.0370$ [$-0.0528$, $-0.0231$] & $-0.0194$ [$-0.0278$, $-0.0120$] \\
+Summary-only & $-551.7$ [$-640.3$, $-466.5$] & $-0.0287$ [$-0.0463$, $-0.0139$] & $-0.0128$ [$-0.0225$, $-0.0043$] \\
+Budgeted Retrieval & $-420.1$ [$-477.8$, $-363.2$] & $-0.0185$ [$-0.0380$, $0.0000$] & $-0.0083$ [$-0.0194$, $0.0020$] \\
+\texttt{hybrid\_rag} & $-433.6$ [$-494.3$, $-375.2$] & $-0.0102$ [$-0.0315$, $0.0093$] & $0.0000$ [$-0.0123$, $0.0117$] \\
+\texttt{baham\_no\_controller} & $-710.2$ [$-818.1$, $-603.9$] & $-0.0306$ [$-0.0444$, $-0.0194$] & $-0.0162$ [$-0.0236$, $-0.0097$] \\
+\texttt{baham\_no\_semantic} & $-272.8$ [$-341.9$, $-210.8$] & $0.1787$ [$0.1389$, $0.2185$] & $0.1443$ [$0.1143$, $0.1750$] \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+These intervals describe task-instance variation in a deterministic simulator. They do not describe model-sampling noise. The live analogue is the pre-registered protocol in the Pre-Registered Live Protocol section.
+
 \subsection{Live Forex Protocol Check}
 \label{sec:mainresult}
 
@@ -746,6 +785,29 @@ APC & 14/18 & 0.7778 & 0.9444 & 135{,}601 & 66 & 2{,}054.56 \\
 In this experiment \baham{} is the only architecture that passed every task, at \(120{,}442\) tokens across \(72\) steps. Budgeted Retrieval used \(158{,}519\) tokens across \(70\) steps, and HiAgent used \(160{,}140\) tokens across \(70\) steps. That is \(24.0\%\) fewer tokens than Budgeted Retrieval and \(24.8\%\) fewer than HiAgent. The suite is longer for \baham{}, so the gap is the size of each step: \(1{,}672.81\) tokens/step against \(2{,}264.56\) and \(2{,}287.71\). Budgeted Retrieval and HiAgent both miss \texttt{t02\_trade\_evaluation} (\(3\) of \(6\) checks) and \texttt{t09\_strategy\_selection} (\(3\) of \(4\) checks). Delayed recall on those two tasks remains \(1.00\).
 
 APC passes \(14\) of \(18\) tasks at \(135{,}601\) tokens. It misses the same two tasks and \texttt{t16\_conflict\_resolution} (\(3\) of \(4\) checks). Its \texttt{t06\_exposure\_check} row is an API failure (HTTP 503, \(0\) steps, delayed recall \(0\)), which pulls suite delayed recall to \(0.9444\) and removes that task from the token sum. These percentages describe one run. They are not interval estimates, and they do not replace the ten-seed store matrix. A task that ends in three to five steps does not instantiate the \(40\)- and \(50\)-step ceilings, so Table~\ref{tab:t1t18results} does not measure retention across the designed delay.
+
+\subsection{Where the Live Token Saving Comes From}
+\label{sec:tokendecomp}
+
+A shorter loop bills fewer model calls, so total tokens confound memory with step count. Table~\ref{tab:tokendecomp} splits each comparator's extra tokens over \baham{} on matched tasks into a step-count effect and a per-step size effect. The split is the exact midpoint decomposition \(T_O - T_R = (S_O - S_R)\tfrac{p_O + p_R}{2} + (p_O - p_R)\tfrac{S_O + S_R}{2}\), where \(S\) is steps and \(p\) is tokens per step. \baham{} took \emph{more} steps than every comparator. The step effect therefore works against it, and the per-step size effect accounts for \(110\)--\(117\%\) of the saving. At equal length, measured on the shared-horizon prefix, the comparators still spend \(19\)--\(27\%\) more. The saving is not early finishing.
+
+\begin{table*}
+\centering
+\caption{Midpoint decomposition of the experiment \texttt{T1\_T18} token gap (comparator minus \baham{}) on matched tasks. Shares are fractions of the gap. Source: \texttt{outputs/token\_decomposition/decomposition.json} (\texttt{baham token-decomposition}).}
+\label{tab:tokendecomp}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Comparator & Matched & Steps (\baham{}/cmp) & Tokens/step (\baham{}/cmp) & Token gap & Step effect & Size effect \\
+\midrule
+Budgeted Retrieval & 18 & 72/70 & 1673/2265 & 38{,}077 & $-10.3\%$ & $110.3\%$ \\
+HiAgent & 18 & 72/70 & 1673/2288 & 39{,}698 & $-10.0\%$ & $110.0\%$ \\
+APC & 17 & 68/66 & 1674/2055 & 21{,}773 & $-17.1\%$ & $117.1\%$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The same artifact shows how the per-step saving arises. \baham{} issues a non-empty retrieval on \(0.49\) of steps, against \(0.74\) for Budgeted Retrieval and \(0.80\) for HiAgent, and its useful-memory ratio is \(0.039\). \baham{} saves mainly by \emph{omitting} context: empty or index-only packs. It does not save by packing better-chosen items. The decomposition rules out early finishing. It does not show that the omitted context was unneeded, and this single-seed run predates the fairness and horizon fixes. The pre-registered live protocol is the test of that.
 
 \subsection{Three-Way Store Comparison}
 \label{sec:simresults}
@@ -883,10 +945,14 @@ The ceiling on \texttt{step50\_live} is the main internal threat for any live qu
 Token cost proxies computation and API spend. Provider bills also depend on price, cached prefixes, output length, and latency. Total tokens also mix step count with per-step prompt size; tokens/step and the shared-horizon prefix are the unconfounded readings. Delayed recall is operationalized as checks on the final answer. That matches the research question. It does not measure every memory quality, including nuanced reasoning over conflicting evidence.
 
 \subsection{External Validity}
+The task file for experiment \texttt{T1\_T18} was lost and rebuilt (\texttt{data/tasks/long\_horizon\_forex.RECONSTRUCTED.md}). T1--T3 are the authentic originals. T4--T18 are reconstructions that match the taxonomy, the probes named in this manuscript, and the per-task check counts of the reported run, but not the original wording. The reported \texttt{T1\_T18} tables come from the original file. The pre-registered re-run uses the rebuilt file, so the two are not directly comparable.
+
 The live result is one completed matched forex task, and that task is short: a one-pair analysis that finished in \(7\)--\(10\) steps under a \(50\)-step cap. It does not instantiate the long-horizon setting named in the introduction. Experiment \texttt{T1\_T18} is reported in Table~\ref{tab:t1t18results}. Every completed task in that run finished in \(3\)--\(5\) steps, and the run has no seed repeats, so the suite token column is still not a long-horizon finding. The collapse is a loop-termination property, not a task-design limit: the horizon-enforcement mode described in the Experiment \texttt{T1\_T18} section refuses an early finish until \texttt{memory\_required\_at}, so a seeded enforced re-run would realize the \(d=39\) and \(d=49\) delays and convert this suite from a transfer check into long-horizon external-validity evidence. That re-run is API-cost-bound and is not in this manuscript. The ten-seed store matrix is where horizon length is actually varied, up to \(32\) steps, and it is not a public long-horizon agent benchmark. A coding-agent subclass and a \texttt{publication-eval} driver exist on the same seam; they are not a reported coding table, so this manuscript does not claim software-engineering transfer. Executing that matrix with live model calls is limited by API cost. RQ4 is therefore answered for forex only.
 
 \subsection{Baseline Validity}
 The HiAgent and APC conditions are mechanism-level implementations aligned with the cited papers \cite{hu2025hiagent,zhang2025apc}. They are not exact reproductions of the authors' systems. The manuscript claims a comparison against these structured memory mechanisms under a shared harness.
+
+Provenance was verified against public repositories (\texttt{docs/AUTHOR\_CODE\_PROVENANCE.md}). The HiAgent comparator is informed by the official author code, pinned to commit \texttt{cebdd8e}. Every material deviation from that code favours HiAgent. The author code compresses completed subgoals with LLM-generated summaries; the comparator uses deterministic extractive ones, which keep exact values and cost no summarizer calls. The comparator also expands summarized subgoals automatically, where the author agent expands them only on request. \baham{}'s measured advantages over HiAgent are therefore conservative. No official APC code was found: the only public APC repository is a third-party reimplementation created nine months after the paper. The APC comparator is therefore paper-informed. Two engineering defaults, a single-key cache and LRU eviction at \(128\) entries, follow that third-party code rather than the paper.
 
 One fairness asymmetry is disclosed explicitly. The completed live forex artifacts (\texttt{step50\_live}, experiment \texttt{T1\_T18}, and the live \texttt{baham} versus \texttt{baham\_utility} table) were produced with a BA-HAM-only assist: the goal rule was pinned in semantic memory outside the fact-index cap, and the agent was refused an early finish until it restated that rule. HiAgent, APC, and Budgeted Retrieval received neither. That assist helped BA-HAM alone on rule-carrying tasks, so it is a confound in the completed live comparison and plausibly contributes to BA-HAM's \(18/18\) on experiment \texttt{T1\_T18}. The code now separates the two parts: the finish gate that requires the standing rule to be restated is architecture-neutral (applied to every architecture, with the rule phrases taken from the goal rather than from a private pin), and the BA-HAM semantic pin is a property of BA-HAM's own store. Both are off by default and controlled by an experiment-wide constant, so a fair seeded re-run either disables the gate entirely or applies it equally. The deterministic store matrix is unaffected, because neither part exists in the store simulator.
 
