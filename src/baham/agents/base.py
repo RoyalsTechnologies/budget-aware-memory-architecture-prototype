@@ -989,11 +989,21 @@ class RealMemoryAgent:
             return True
         return False
 
-    def _baham_should_hard_stop(self) -> bool:
-        """APC finish-once: stop only after a finish nudge was already shown."""
+    def _baham_should_hard_stop(self, step: int) -> bool:
+        """APC finish-once: stop only after a finish nudge was already shown.
+
+        Never fires while a horizon floor is still open: every architecture must
+        run to the same designed horizon, or BA-HAM alone could end early.
+        """
         if not self.architecture.is_baham_family:
             return False
+        if self._horizon_open(step):
+            return False
         return bool(self._baham_finish_nudged and self._baham_should_nudge_finish())
+
+    def _horizon_open(self, step: int) -> bool:
+        floor = min(self.horizon_floor, self.max_steps)
+        return floor > 0 and step < floor
 
     def _baham_tool_progress(self) -> str:
         """Cheap mid-horizon line: which tools already ran, without fact text."""
@@ -1404,7 +1414,7 @@ class RealMemoryAgent:
         final_answer = ""
 
         for step in range(1, self.max_steps + 1):
-            if self._baham_should_hard_stop():
+            if self._baham_should_hard_stop(step):
                 break
             mem_query = self._memory_query(step)
             mem_text, retrieved_ids = self._retrieve_context(mem_query, step=step)

@@ -77,7 +77,7 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         step = state["step"] + 1
         if step > agent.max_steps:
             return {"step": step, "done": True}
-        if agent._baham_should_hard_stop():
+        if agent._baham_should_hard_stop(step):
             return {"step": step, "done": True}
 
         mem_query = agent._memory_query(step)

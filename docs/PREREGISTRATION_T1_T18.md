@@ -162,3 +162,12 @@ confirmatory analysis is read.
   or briefly unavailable; this is handled by the client's 429/5xx retries and
   the error-row, resume and exclusion rules in section 6, which are unchanged.
   The pilot is rerun on this model before the confirmatory stage.
+- **D3 (2026-10-09, harness bug found by the pilot; no confirmatory data).**
+  The rerun pilot showed `baham` ending T1 after 4 steps while every baseline
+  ran the full 40. BA-HAM's "finish-once" hard stop (stop after a finish nudge
+  once evidence looks complete) ignored the horizon floor, so under
+  `BAHAM_ENFORCE_HORIZON=true` BA-HAM alone could end early, cutting its token
+  cost and failing the delayed-recall horizon by construction. The hard stop
+  now never fires while the horizon floor is open. Runs without a horizon
+  floor (all committed artifacts) are unaffected. Pilot data from before the
+  fix is archived as `pilot_aborted_hardstop_D3` and not used.

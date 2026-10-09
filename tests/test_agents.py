@@ -1519,7 +1519,13 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
             'Tool get_rsi result={"instrument":"EUR_USD","rsi":49.39}',
             "get_rsi",
         )
-        self.assertTrue(agent._baham_should_hard_stop())
+        self.assertTrue(agent._baham_should_hard_stop(step=5))
+        # An open horizon floor overrides finish-once: BA-HAM must run the same
+        # designed horizon as every baseline.
+        agent.horizon_floor = 40
+        self.assertFalse(agent._baham_should_hard_stop(step=5))
+        self.assertTrue(agent._baham_should_hard_stop(step=40))
+        agent.horizon_floor = 0
 
         for architecture in (
             Architecture.HIAGENT,
@@ -1540,7 +1546,7 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
                 "get_rsi",
             )
             self.assertFalse(other._baham_should_nudge_finish())
-            self.assertFalse(other._baham_should_hard_stop())
+            self.assertFalse(other._baham_should_hard_stop(step=5))
             self.assertNotIn("compact evidence index", other._step_user_turn(3, ""))
 
         multi = RealMemoryAgent(
@@ -1571,7 +1577,7 @@ class BahamTokenEfficiencyPreservesBaselinesTest(unittest.TestCase):
         )
         # Two RSI calls is still within a 5-pair sweep.
         self.assertFalse(multi._baham_should_nudge_finish())
-        self.assertFalse(multi._baham_should_hard_stop())
+        self.assertFalse(multi._baham_should_hard_stop(step=5))
         for idx, pair in enumerate(("USD_JPY", "AUD_USD", "USD_CAD"), start=4):
             multi._sim.write(
                 multi._task,
