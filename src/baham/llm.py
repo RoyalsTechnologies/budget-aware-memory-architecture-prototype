@@ -17,9 +17,9 @@ from .config import agent_model, llm_credentials, llm_provider_name
 DEFAULT_LLM_TIMEOUT = 600
 DEFAULT_TEMPERATURE = 0.0
 # Free hosted endpoints have multi-minute 5xx outages; a short retry budget
-# throws away a 40-step episode, so back off for about three minutes in total.
-MAX_ATTEMPTS = 8
-MAX_BACKOFF_S = 60.0
+# throws away a 40-step episode, so back off for about twelve minutes in total.
+MAX_ATTEMPTS = 12
+MAX_BACKOFF_S = 120.0
 # Mid-response drops from a hosted endpoint. ConnectionRefusedError is left out
 # on purpose: a refused connection means the server is down, so fail fast.
 _TRANSIENT_NETWORK_ERRORS = (

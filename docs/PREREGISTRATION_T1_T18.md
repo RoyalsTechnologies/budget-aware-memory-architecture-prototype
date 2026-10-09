@@ -203,3 +203,7 @@ confirmatory analysis is read.
   upstream outages as an `error` object inside an HTTP 200 body. That path still
   used a ~1 min linear backoff, so a 503 discarded an episode despite D4. It now
   uses the same exponential backoff (~3 min). Section 6 unchanged.
+- **D9 (2026-10-09, pilot; no confirmatory data).** Upstream 503 outages on the
+  free endpoint outlasted ~3 min of backoff. Re-running a lost episode costs up
+  to 40 calls, waiting costs only wall time, so the client now backs off for
+  ~12 min (12 attempts, cap 120 s). Section 6 unchanged.
