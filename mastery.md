@@ -2,7 +2,7 @@
 
 A structured learning path for mastering the field behind this thesis:
 
-**Budget-Aware Memory Architectures for Long-Horizon Agentic Systems**
+**Budget-Aware Memory Architecture for Long-Horizon Agentic Systems**
 
 Use this document in order:
 

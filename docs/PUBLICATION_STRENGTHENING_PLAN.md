@@ -2,7 +2,7 @@
 
 ## Working Research Title
 
-**Budget-Aware Memory Architectures for Long-Horizon Agentic Systems**
+**Budget-Aware Memory Architecture for Long-Horizon Agentic Systems**
 
 The implemented artifact remains **BA-HAM: Budget-Aware Hierarchical Agent Memory**. BA-HAM is the proposed architecture evaluated within the broader research topic; it should not replace the thesis title.
 

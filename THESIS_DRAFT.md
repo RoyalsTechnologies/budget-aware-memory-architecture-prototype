@@ -1,4 +1,4 @@
-# Budget-Aware Memory Architectures for Long-Horizon Agentic Systems
+# Budget-Aware Memory Architecture for Long-Horizon Agentic Systems
 
 **Author:** Alexander Adade
 **Degree:** Master of Science in Computer Science

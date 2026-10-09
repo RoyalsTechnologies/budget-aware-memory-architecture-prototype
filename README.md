@@ -1,6 +1,6 @@
 # Budget-Aware Memory Architectures Prototype
 
-Research prototype for **Budget-Aware Memory Architectures for Long-Horizon Agentic Systems**.
+Research prototype for **Budget-Aware Memory Architecture for Long-Horizon Agentic Systems**.
 
 The thesis topic remains broad. The implemented artifact is named **BA-HAM**: Budget-Aware Hierarchical Agent Memory. BA-HAM is the proposed architecture evaluated inside the research.
 

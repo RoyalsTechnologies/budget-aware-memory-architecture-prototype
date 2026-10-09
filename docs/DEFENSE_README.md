@@ -1,6 +1,6 @@
 # Thesis Defense Guide
 
-Advisor-style review of **Budget-Aware Memory Architectures for Long-Horizon Agentic Systems** and the **BA-HAM** prototype. Use this for slides, committee responses, and publication framing.
+Advisor-style review of **Budget-Aware Memory Architecture for Long-Horizon Agentic Systems** and the **BA-HAM** prototype. Use this for slides, committee responses, and publication framing.
 
 Related artifacts:
 

@@ -1,6 +1,6 @@
 # Research Alignment
 
-Thesis topic: **Budget-Aware Memory Architectures for Long-Horizon Agentic Systems**.
+Thesis topic: **Budget-Aware Memory Architecture for Long-Horizon Agentic Systems**.
 
 Prototype artifact: **BA-HAM**, Budget-Aware Hierarchical Agent Memory.
 
