@@ -188,3 +188,14 @@ confirmatory analysis is read.
   retried), discarding a partly run episode. Mid-response connection drops
   (reset, aborted, broken pipe, dropped HTTP response) now use the same
   backoff; a refused connection still fails immediately. Section 6 unchanged.
+- **D7 (2026-10-09, pilot; no confirmatory data).** Every architecture failed
+  T2 at 3/6 checks. The shared phase checklist required one `get_rsi` call
+  because T2 names its two pairs in one clause ("get_rsi for EUR_USD and
+  GBP_USD") rather than saying "one get_rsi call per pair". After the EUR_USD
+  call the steering rewrote the GBP_USD call to `get_prices`, then auto-finished
+  every later tool call. BA-HAM's own finish nudge reads the same count in both
+  arms. The checklist now counts the pairs named in a `get_rsi`/`get_candles`
+  clause; only T2 changes. The eight-plus T2 pilot episodes run before the fix
+  are archived in `pilot_invalid_t02_checklist_D7` and re-run. The published
+  `T1_T18` table shows the same 3/6 signature for the three baselines on T2;
+  the manuscript now discloses this.

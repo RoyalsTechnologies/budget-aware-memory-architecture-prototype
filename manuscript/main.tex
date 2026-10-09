@@ -786,6 +786,8 @@ In this experiment \baham{} is the only architecture that passed every task, at 
 
 APC passes \(14\) of \(18\) tasks at \(135{,}601\) tokens. It misses the same two tasks and \texttt{t16\_conflict\_resolution} (\(3\) of \(4\) checks). Its \texttt{t06\_exposure\_check} row is an API failure (HTTP 503, \(0\) steps, delayed recall \(0\)), which pulls suite delayed recall to \(0.9444\) and removes that task from the token sum. These percentages describe one run. They are not interval estimates, and they do not replace the ten-seed store matrix. A task that ends in three to five steps does not instantiate the \(40\)- and \(50\)-step ceilings, so Table~\ref{tab:t1t18results} does not measure retention across the designed delay.
 
+The \texttt{t02\_trade\_evaluation} misses should be read with a harness caveat. The pre-registered pilot found that the shared phase checklist required only one \texttt{get\_rsi} call when a goal names two pairs in one clause (``\texttt{get\_rsi} for EUR\_USD and GBP\_USD''). After the first pair, the steering heuristics rewrote the second call or turned it into a finish, so every architecture stopped at \(3\) of \(6\) checks. The three baselines' \texttt{t02} rows match that signature exactly. This run kept no step traces, so the cause cannot be confirmed for it. The defect is fixed and tested (deviation D7 in \texttt{docs/PREREGISTRATION\_T1\_T18.md}). Leaving \texttt{t02} out, \baham{} passes \(17\) of \(17\), Budgeted Retrieval and HiAgent \(16\) of \(17\), and APC \(14\) of \(17\). \baham{}'s success margin over the two strongest baselines is then one task, not two.
+
 \subsection{Where the Live Token Saving Comes From}
 \label{sec:tokendecomp}
 

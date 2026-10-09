@@ -385,6 +385,23 @@ Rules:
 """
 
 
+_CURRENCIES = frozenset(
+    {"USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD", "XAU", "XAG"}
+)
+
+
+def _pairs_in_text(text: str) -> list[str]:
+    found: list[str] = []
+    for left, right in re.findall(r"\b([A-Za-z]{3})[_/\-]?([A-Za-z]{3})\b", text):
+        left, right = left.upper(), right.upper()
+        if left not in _CURRENCIES or right not in _CURRENCIES or left == right:
+            continue
+        pair = f"{left}_{right}"
+        if pair not in found:
+            found.append(pair)
+    return found
+
+
 class RealMemoryAgent:
     """LLM agent loop with BA-HAM (or baseline) memory retrieval between steps."""
 
@@ -706,27 +723,7 @@ class RealMemoryAgent:
 
     def _baham_goal_pairs(self) -> list[str]:
         """Currency pairs named in the goal; used to allow a real per-pair sweep."""
-        currencies = {
-            "USD",
-            "EUR",
-            "GBP",
-            "JPY",
-            "AUD",
-            "CAD",
-            "CHF",
-            "NZD",
-            "XAU",
-            "XAG",
-        }
-        found: list[str] = []
-        for match in re.findall(r"\b([A-Za-z]{3})[_/\-]?([A-Za-z]{3})\b", self.goal):
-            left, right = match[0].upper(), match[1].upper()
-            if left not in currencies or right not in currencies or left == right:
-                continue
-            pair = f"{left}_{right}"
-            if pair not in found:
-                found.append(pair)
-        return found
+        return _pairs_in_text(self.goal)
 
     def _baham_goal_required_tools(self) -> list[str]:
         """Tools the goal text explicitly names; BA-HAM must finish those first.
@@ -895,6 +892,12 @@ class RealMemoryAgent:
             )
             if candle_per_pair and "get_candles" in counts:
                 counts["get_candles"] = pair_count
+        # "get_rsi for EUR_USD and GBP_USD" names its pairs in the clause itself.
+        for tool, clause in re.findall(
+            r"\b(get_rsi|get_candles)\s+(?:for|on)\s+([^.;()]*)", self.goal
+        ):
+            if tool in counts:
+                counts[tool] = max(counts[tool], len(_pairs_in_text(clause)))
         return counts
 
     def _baham_has_required_tool_counts(self) -> bool:

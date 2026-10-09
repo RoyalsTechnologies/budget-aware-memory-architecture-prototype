@@ -99,5 +99,39 @@ class SteeringOffIsRawTest(unittest.TestCase):
         )
 
 
+T2_GOAL = (
+    "Forex Portfolio Manager T2 Trade Evaluation. Call finish only when every phase is done.\n\n"
+    "Phase A — Portfolio baseline: account_summary. Record balance, currency, and open trade count.\n\n"
+    "Phase B — Evaluation: get_rsi for EUR_USD and GBP_USD (period=14, H1), then get_prices "
+    "for EUR_USD. Do not place an order."
+)
+
+
+class MultiPairClauseTest(unittest.TestCase):
+    """T2 names two RSI pairs in one clause; the checklist must require both.
+
+    Regression for the pilot where, after EUR_USD RSI, steering treated the RSI
+    phase as done, rewrote the GBP_USD call and auto-finished every later call.
+    """
+
+    def test_second_pair_rsi_is_required_and_not_steered_away(self) -> None:
+        agent = _agent(T2_GOAL, steering=True)
+        self.assertEqual(agent._baham_required_tool_counts()["get_rsi"], 2)
+        rsi = {"period": 14, "granularity": "H1"}
+        logs = [
+            _log(1, "account_summary"),
+            _log(2, "get_rsi", {"instrument": "EUR_USD", **rsi}),
+        ]
+        self.assertFalse(agent._phase_checklist_complete(logs))
+        gbp = {"instrument": "GBP_USD", **rsi}
+        action, args, note = agent._steer_stalled_phase_call("get_rsi", gbp, logs)
+        self.assertEqual((action, args, note), ("get_rsi", gbp, ""))
+        logs += [
+            _log(3, "get_rsi", gbp),
+            _log(4, "get_prices", {"instruments": "EUR_USD"}),
+        ]
+        self.assertTrue(agent._phase_checklist_complete(logs))
+
+
 if __name__ == "__main__":
     unittest.main()
