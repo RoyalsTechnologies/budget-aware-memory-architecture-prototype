@@ -195,7 +195,7 @@ confirmatory analysis is read.
   call the steering rewrote the GBP_USD call to `get_prices`, then auto-finished
   every later tool call. BA-HAM's own finish nudge reads the same count in both
   arms. The checklist now counts the pairs named in a `get_rsi`/`get_candles`
-  clause; only T2 changes. The eight-plus T2 pilot episodes run before the fix
+  clause; only T2 changes. The four T2 pilot episodes run before the fix
   are archived in `pilot_invalid_t02_checklist_D7` and re-run. The published
   `T1_T18` table shows the same 3/6 signature for the three baselines on T2;
   the manuscript now discloses this.
