@@ -56,6 +56,7 @@ def run_forex_evaluation(
     seeds: list[int] | None = None,
     max_steps: int | None = None,
     enforce_horizon: bool | None = None,
+    resume: bool = False,
 ) -> list[CodingEvalRow]:
     """Run multi-phase forex tasks across memory architectures.
 
@@ -65,7 +66,13 @@ def run_forex_evaluation(
     policy. ``enforce_horizon`` refuses an early finish until each task's
     ``memory_required_at`` step, so the designed delayed-recall delay actually
     elapses with genuine intervening monitoring context.
+
+    A task that raises (for example an upstream API failure that outlasts the
+    retries) is recorded as an ``error`` row and the run continues. With
+    ``resume`` an interrupted run reloads ``summary.json`` and skips completed
+    (seed, task, regime, architecture) cells, retrying errored ones.
     """
+    from .config import agent_temperature, harness_steering, rule_gate
     from .config import enforce_horizon as cfg_enforce_horizon
     from .config import experiment_seeds
 
@@ -102,6 +109,12 @@ def run_forex_evaluation(
                 "budget_regimes": [r.value for r in regimes],
                 "max_steps_override": max_steps,
                 "enforce_horizon": enforce_horizon,
+                # Full experimental condition, so a pre-registered protocol card
+                # can be checked against what actually ran.
+                "agent_temperature": agent_temperature(),
+                "rule_gate": rule_gate(),
+                "harness_steering": harness_steering(),
+                "resumed": resume,
                 "task_count": len(tasks),
                 "token_cost_split": (
                     "mean_tokens_per_step plus tokens_at_shared_horizon "
@@ -111,6 +124,11 @@ def run_forex_evaluation(
         ),
     )
 
+    done: set[tuple[int, str, str, str]] = set()
+    if resume:
+        rows = _load_existing_rows(out_dir)
+        done = {(r.seed, r.task_id, r.budget_regime, r.architecture) for r in rows}
+
     for seed in seed_list:
         for task in tasks:
             run_task = _task_with_step_cap(task, max_steps)
@@ -119,21 +137,36 @@ def run_forex_evaluation(
             )
             for regime in regimes:
                 for arch in archs:
-                    result = run_forex_task(
-                        run_task,
-                        architecture=arch,
-                        budget_regime=regime,
-                        model=resolved_model,
-                        horizon_floor=horizon_floor,
-                        out_dir=(
-                            out_dir
-                            / "runs"
-                            / f"seed{seed}"
-                            / arch.value
-                            / regime.value
-                            / run_task.task_id
-                        ),
-                    )
+                    if (seed, run_task.task_id, regime.value, arch.value) in done:
+                        continue
+                    try:
+                        result = run_forex_task(
+                            run_task,
+                            architecture=arch,
+                            budget_regime=regime,
+                            model=resolved_model,
+                            horizon_floor=horizon_floor,
+                            out_dir=(
+                                out_dir
+                                / "runs"
+                                / f"seed{seed}"
+                                / arch.value
+                                / regime.value
+                                / run_task.task_id
+                            ),
+                        )
+                    except Exception as exc:  # noqa: BLE001 - one task must not sink the run
+                        rows.append(
+                            _failed_row(
+                                run_task,
+                                architecture=arch.value,
+                                budget_regime=regime.value,
+                                seed=seed,
+                                error=f"{type(exc).__name__}: {exc}"[:500],
+                            )
+                        )
+                        _write_outputs(out_dir, rows)
+                        continue
                     delayed_recall = (
                         result.delayed_recall_success if run_task.early_checks else None
                     )
@@ -151,4 +184,61 @@ def run_forex_evaluation(
                     rows = annotate_token_step_split(rows)
                     _write_outputs(out_dir, rows)
 
+    return rows
+
+
+def _failed_row(
+    task: ForexTask, *, architecture: str, budget_regime: str, seed: int, error: str
+) -> CodingEvalRow:
+    """A row for a task that aborted, marked so analysis can exclude it.
+
+    Scoring an infrastructure failure (e.g. an exhausted 503) as a quality
+    failure would bias the comparison toward whichever architecture happened to
+    hit a healthy endpoint; the pre-registered analysis excludes such cells
+    pairwise instead.
+    """
+    return CodingEvalRow(
+        task_id=task.task_id,
+        architecture=architecture,
+        budget_regime=budget_regime,
+        stress="clean",
+        seed=seed,
+        variant_id="error",
+        horizon_steps=0,
+        delayed_recall_gap=0,
+        delayed_recall_success=0.0,
+        success=0.0,
+        token_cost=0,
+        retrieval_calls=0,
+        latency_ms=0.0,
+        retrieval_precision=0.0,
+        useful_memory_ratio=0.0,
+        redundant_context_ratio=0.0,
+        plan_consistency=0.0,
+        robustness=0.0,
+        cost_normalized_success=0.0,
+        score=0.0,
+        checks_passed=0,
+        checks_total=len(task.success_checks or []),
+        tests_passed=None,
+        horizon_utilization=0.0,
+        delayed_recall_measured=0,
+        error=error,
+    )
+
+
+def _load_existing_rows(out_dir: Path) -> list[CodingEvalRow]:
+    """Reload a partial run so ``resume`` skips cells that already completed.
+
+    Errored rows are dropped so a resumed run retries them.
+    """
+    path = out_dir / "summary.json"
+    if not path.is_file():
+        return []
+    known = set(CodingEvalRow.__dataclass_fields__)
+    rows: list[CodingEvalRow] = []
+    for item in json.loads(path.read_text(encoding="utf-8")):
+        if item.get("error"):
+            continue
+        rows.append(CodingEvalRow(**{k: v for k, v in item.items() if k in known}))
     return rows

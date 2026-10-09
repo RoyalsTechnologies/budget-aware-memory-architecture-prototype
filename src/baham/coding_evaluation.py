@@ -60,6 +60,10 @@ class CodingEvalRow:
     tokens_at_shared_horizon: int | None = None
     tail_tokens: int | None = None
     extra_steps: int | None = None
+    # Non-empty when the run aborted (e.g. upstream API failure after retries).
+    # Analysis applies the pre-registered exclusion rule to such rows instead of
+    # silently scoring them as quality failures.
+    error: str = ""
 
 
 def step_token_costs_from_logs(logs: list[Any]) -> list[int]:

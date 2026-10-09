@@ -226,6 +226,11 @@ def main(argv: list[str] | None = None) -> None:
         help="override each task's max_steps (use for a shorter defense run)",
     )
     forex_eval.add_argument(
+        "--resume",
+        action="store_true",
+        help="continue an interrupted run: skip completed cells, retry errored ones",
+    )
+    forex_eval.add_argument(
         "--enforce-horizon",
         action="store_true",
         help=(
@@ -428,6 +433,40 @@ def main(argv: list[str] | None = None) -> None:
         default=10_000,
         help="added to --seed; default matches the RQ3 held-out tasks",
     )
+    token_dec = sub.add_parser(
+        "token-decomposition",
+        help="split a live suite's token gap into step-count vs per-step-size effects",
+    )
+    token_dec.add_argument("--outputs", type=Path, default=Path("outputs"))
+    token_dec.add_argument("--prefix", default="playground_forex_t01_t18")
+    token_dec.add_argument(
+        "--out", type=Path, default=Path("outputs/token_decomposition")
+    )
+    pareto = sub.add_parser(
+        "pareto-report",
+        help="quality-cost Pareto front of the store matrix with paired bootstrap CIs",
+    )
+    pareto.add_argument(
+        "--matrix",
+        type=Path,
+        default=Path("outputs/publication_hybrid_external_ablations_seed10"),
+    )
+    pareto.add_argument("--out", type=Path, default=Path("outputs/pareto"))
+    pareto.add_argument("--replicates", type=int, default=2000)
+    prereg = sub.add_parser(
+        "prereg-analysis",
+        help="pre-registered T1_T18 analysis over one or more forex-eval arms",
+    )
+    prereg.add_argument(
+        "--arm",
+        action="append",
+        required=True,
+        help="NAME=DIR of a forex-eval output (repeat; two arms enable the steering test)",
+    )
+    prereg.add_argument(
+        "--out", type=Path, default=Path("outputs/prereg_t1_t18/analysis")
+    )
+    prereg.add_argument("--replicates", type=int, default=2000)
     store_matrix = sub.add_parser(
         "store-matrix",
         help=(
@@ -682,6 +721,7 @@ def main(argv: list[str] | None = None) -> None:
             seeds=seeds,
             max_steps=args.max_steps,
             enforce_horizon=True if args.enforce_horizon else None,
+            resume=args.resume,
         )
         print(json.dumps(aggregate_by_architecture(rows), indent=2))
         print(f"Wrote forex evaluation to {args.out}")
@@ -862,6 +902,31 @@ def main(argv: list[str] | None = None) -> None:
         )
         print(format_knockout_table(result.summaries))
         print(f"Wrote RQ2 knockout comparison to {result.out}")
+    elif args.cmd == "token-decomposition":
+        from .token_decomposition import build_report, write_report
+
+        _, md = write_report(build_report(args.outputs, args.prefix), args.out)
+        print(md.read_text(encoding="utf-8"))
+    elif args.cmd == "pareto-report":
+        from .pareto_report import build_pareto
+        from .pareto_report import write_report as write_pareto
+
+        paths = write_pareto(
+            build_pareto(args.matrix, replicates=args.replicates), args.out
+        )
+        print(paths[1].read_text(encoding="utf-8"))
+    elif args.cmd == "prereg-analysis":
+        from .prereg_analysis import analyze
+        from .prereg_analysis import write_report as write_prereg
+
+        arms = {}
+        for spec in args.arm:
+            name, _, path = spec.partition("=")
+            if not path:
+                parser.error(f"--arm expects NAME=DIR, got {spec!r}")
+            arms[name] = Path(path)
+        _, md = write_prereg(analyze(arms, replicates=args.replicates), args.out)
+        print(md.read_text(encoding="utf-8"))
     elif args.cmd == "store-matrix":
         from .store_matrix import evaluate_store_matrix, format_matrix_table
 

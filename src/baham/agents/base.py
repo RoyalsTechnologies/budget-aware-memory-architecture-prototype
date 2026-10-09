@@ -402,6 +402,7 @@ class RealMemoryAgent:
         horizon_floor: int = 0,
         policy_rule_assist: bool | None = None,
         temperature: float | None = None,
+        harness_steering: bool | None = None,
     ):
         self.goal = goal
         self.tools = tools
@@ -414,8 +415,18 @@ class RealMemoryAgent:
         # (AGENT_TEMPERATURE) unless a caller overrides it, so every architecture
         # samples identically. >0 makes repeated seeds genuine independent draws.
         from ..config import agent_temperature, rule_gate
+        from ..config import harness_steering as cfg_harness_steering
 
         self.temperature = agent_temperature() if temperature is None else temperature
+        # Workflow-steering heuristics (repeated-pair and stalled-phase rewrites,
+        # checklist auto-finish, required-tool blocker). Default on; the
+        # BAHAM_HARNESS_STEERING=false ablation runs the raw model so rankings
+        # can be checked for dependence on harness steering.
+        self.harness_steering = (
+            cfg_harness_steering()
+            if harness_steering is None
+            else bool(harness_steering)
+        )
         # Rule-restatement finish gate: refuse to finish until the final answer
         # restates the goal's standing rule. It is ARCHITECTURE-NEUTRAL (applied
         # to every architecture) and defaults to the BAHAM_RULE_GATE .env constant,
@@ -650,6 +661,8 @@ class RealMemoryAgent:
         A repeat of an earlier pair, or a jump to a later pair, is rewritten
         to that call so pairs are analyzed one at a time.
         """
+        if not self.harness_steering:
+            return action, args, ""
         if action not in {"get_rsi", "get_candles", "get_prices"}:
             return action, args, ""
         nxt = self._next_missing_pair_call(logs)
@@ -773,6 +786,8 @@ class RealMemoryAgent:
         return None
 
     def _phase_checklist_complete(self, logs: list[AgentStepLog]) -> bool:
+        if not self.harness_steering:
+            return False
         required = self._baham_required_tool_counts()
         if len(required) < 2:
             return False
@@ -832,6 +847,8 @@ class RealMemoryAgent:
         Architecture-neutral: every memory backend sees the same tool sequence
         when a local model loops on account_summary instead of finishing.
         """
+        if not self.harness_steering:
+            return action, args, ""
         if action in {"finish", "parse_error", "blocked_finish"}:
             return action, args, ""
         required = self._baham_required_tool_counts()
@@ -1202,6 +1219,8 @@ class RealMemoryAgent:
         architecture failed even though the tool path is available. This gate is
         deliberately goal-driven and architecture-neutral.
         """
+        if not self.harness_steering:
+            return None
         goal = self.goal.lower()
         multi_pair_order_goal = (
             "place one capped market order for each pair" in goal

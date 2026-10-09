@@ -1,0 +1,145 @@
+# Pre-registration: live T1_T18 memory-architecture comparison
+
+**Registered:** 2026-10-09, before any confirmatory data was collected.
+**Status:** registered, not yet run.
+**Registration commit:** the commit that adds this file. The confirmatory run
+must execute on that commit (or a later commit whose only changes are logged
+under *Deviations* below), with a clean working tree; the run script refuses
+otherwise.
+
+The point of this document is to fix the hypotheses, the design, the analysis,
+and the exclusion rules in advance, so the live result cannot be shaped after
+the numbers are seen. The analysis code (`src/baham/prereg_analysis.py`) is
+committed at registration and is part of this record.
+
+## 1. Question
+
+Under a fair live harness, does BA-HAM use fewer tokens than each baseline
+while keeping task success within a pre-specified margin, and does that
+conclusion survive removing the harness's workflow-steering heuristics?
+
+## 2. Hypotheses
+
+For each baseline B in {Budgeted Retrieval (`fixed_rag`), HiAgent (`hiagent`),
+APC (`agentic_plan_caching`)}, with Delta = BA-HAM minus B over paired task
+instances:
+
+- **H1 (cost).** Delta tokens < 0: the adjusted interval for mean Delta tokens
+  lies entirely below 0.
+- **H2 (non-inferior quality).** Delta success > -0.10: the lower bound of the
+  adjusted interval for mean Delta success exceeds -0.10. The margin (0.10,
+  i.e. at most one task in ten) is fixed here and not revisited.
+- **H3 (steering robustness).** No contrast in H1 or H2 changes sign between
+  the steering-on and steering-off arms with both arms' 95% intervals excluding
+  0.
+
+**Headline claim** ("BA-HAM is cheaper at non-inferior quality than B") is
+supported for B only if H1 and H2 both hold in *both* arms. H3 failing is
+reported as a finding that the ranking depends on harness steering.
+
+We make no superiority claim on success; a success advantage, if observed, is
+exploratory.
+
+## 3. Design
+
+| Factor | Levels |
+|---|---|
+| Architecture | `baham`, `fixed_rag`, `hiagent`, `agentic_plan_caching` |
+| Task | the 18 tasks in `data/tasks/long_horizon_forex.jsonl` |
+| Seed (repeat) | 0, 1, 2 |
+| Arm | `steering_on` (`BAHAM_HARNESS_STEERING=true`), `steering_off` (`false`) |
+
+Held constant for every cell:
+
+| Setting | Value |
+|---|---|
+| Budget regime | balanced |
+| Sampling temperature | 0.7 (`AGENT_TEMPERATURE`) |
+| Horizon enforcement | on (`BAHAM_ENFORCE_HORIZON=true`): 40 steps for T1-T17, 50 for T18 |
+| Rule-restatement gate | off (`BAHAM_RULE_GATE=false`) |
+| BA-HAM policy-rule assist | off (default) |
+| Orders | disabled (dry-run) |
+| Orchestrator | langgraph |
+| Model | fixed by the experimenter *before* the run and recorded in the protocol card; not changed mid-run |
+
+Temperature 0.7 is chosen so that seeds are genuine independent samples; at
+temperature 0 repeats are near-identical and intervals would be spuriously
+narrow.
+
+**Size and compute.** 4 x 18 x 3 = 216 episodes per arm, 432 total. With
+horizon enforcement each episode runs about 40 model calls, so roughly 17,000
+calls in total. At 5-10 s per call on a local model this is 24-48 hours of
+wall time; the run is resumable (`--resume`) and should be executed in a
+persistent shell.
+
+### Task-file provenance (disclosed limitation)
+
+The task file was lost and rebuilt on 2026-10-09 (see
+`data/tasks/long_horizon_forex.RECONSTRUCTED.md`): T1-T3 are the authentic
+originals; T4-T18 are reconstructions. The run uses the task file *as
+registered*; its SHA-256 is recorded in the protocol card and any edit to it
+after registration is a deviation. Results from this run are not comparable
+with the pre-loss artifacts in `outputs/playground_forex_t01_t18__*`.
+
+## 4. Outcomes
+
+- **Primary:** task success (all final-answer success checks pass AND delayed
+  recall of the early facts is complete), per episode.
+- **Secondary:** delayed recall, total tokens, tokens per step.
+
+## 5. Analysis (fixed)
+
+Run `baham prereg-analysis` (code as committed at registration) with:
+
+- resampling unit: the task instance (task_id, seed), resampled identically
+  for every architecture and arm (paired cluster bootstrap);
+- 2,000 replicates, bootstrap seed 0, percentile intervals;
+- confirmatory family: 3 baselines x {tokens, success} = 6 contrasts per arm,
+  Bonferroni-adjusted to 99.17% intervals for H1/H2;
+- H3: difference-in-differences of each contrast between arms, plus the sign
+  rule above;
+- descriptive only: per-architecture means with 95% intervals, the token-gap
+  decomposition (`baham token-decomposition`) on each arm.
+
+## 6. Exclusions and failures
+
+- Upstream errors are retried by the client (429 and 5xx with backoff). A task
+  that still fails is recorded as an `error` row.
+- An interrupted or partially failed run may be resumed with `--resume`, which
+  retries only errored or missing cells. At most **three** resumes per arm;
+  the count is reported.
+- After resumes, any instance (task, seed) with an error for *any*
+  architecture in *any* arm is excluded from *all* comparisons (listwise). The
+  number of excluded instances is reported. If more than 20% of instances are
+  excluded, the run is reported as **inconclusive** and no confirmatory claim
+  is made.
+- No other exclusions. Episodes are not dropped for low quality, long runtime,
+  or unexpected answers.
+
+## 7. Stages
+
+1. **Pilot** (`scripts/run_preregistered_t1_t18.sh pilot`): 2 tasks x seed 0,
+   both arms, to validate the pipeline and measure seconds per call. Pilot data
+   is never part of the confirmatory analysis.
+2. **Confirmatory** (`scripts/run_preregistered_t1_t18.sh confirmatory`): the
+   full design above, on a clean tree at the registration commit.
+
+## 8. What would falsify the claims
+
+- H1 fails: BA-HAM is not reliably cheaper than a baseline under a fair,
+  horizon-enforced harness. The store-matrix efficiency result would then not
+  transfer to the live loop.
+- H2 fails: BA-HAM's savings cost more than one task in ten of success against
+  a baseline; the quality-cost claim is then a trade-off, not non-inferiority.
+- H3 fails: rankings depend on harness steering, so live comparisons in this
+  harness measure steering-model interaction rather than memory alone.
+
+All three outcomes are reported, whichever way they fall.
+
+## 9. Deviations
+
+Any change after registration (task file, prompts, code paths exercised by the
+run, parameters above) is logged here with date and reason before the
+confirmatory analysis is read.
+
+- *(none yet)*

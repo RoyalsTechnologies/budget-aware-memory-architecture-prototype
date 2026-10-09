@@ -96,6 +96,26 @@ def enforce_horizon() -> bool:
     }
 
 
+def harness_steering() -> bool:
+    """Whether the live agent loop applies its workflow-steering heuristics.
+
+    Experiment-wide constant (``BAHAM_HARNESS_STEERING`` in ``.env``, default
+    on). The live loop carries four architecture-neutral corrections for weak
+    models: repeated-pair rewriting, stalled-phase rewriting, phase-checklist
+    auto-finish, and the required-tool finish blocker. Turning them off runs
+    the raw model so an ablation can test whether architecture rankings depend
+    on harness steering rather than on memory. The store simulator never uses
+    them, so this knob affects live runs only.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_HARNESS_STEERING", "true").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+
+
 def llm_provider_name() -> str:
     """Name the configured chat provider without requiring credentials to resolve."""
     load_dotenv()
