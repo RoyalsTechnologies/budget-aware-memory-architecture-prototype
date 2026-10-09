@@ -1,0 +1,24 @@
+{
+  "description": "Real-world portfolio-manager task taxonomy used to label long-horizon forex agent tasks.",
+  "note": "The current long_horizon_forex.jsonl benchmark contains one task for each T1 through T18 category.",
+  "tasks": [
+    {"id": "T1", "name": "Market Observation", "definition": "Observe market state, prices, indicators, volatility, liquidity, and relevant market context before making a portfolio decision."},
+    {"id": "T2", "name": "Trade Evaluation", "definition": "Evaluate whether a potential trade is justified using signals, constraints, risk-reward conditions, and portfolio context."},
+    {"id": "T3", "name": "Position Opening", "definition": "Open or simulate opening a new position when policy, risk, exposure, and instruction constraints permit it."},
+    {"id": "T4", "name": "Position Monitoring", "definition": "Monitor open positions, unrealized profit or loss, changing market conditions, and evolving risk."},
+    {"id": "T5", "name": "Position Closing", "definition": "Close or recommend closing a position when exit rules, risk limits, stop conditions, or updated market conditions require it."},
+    {"id": "T6", "name": "Exposure Check", "definition": "Assess portfolio exposure across instruments, currencies, directions, correlations, margin, and open trade count."},
+    {"id": "T7", "name": "Risk Validation", "definition": "Validate whether a proposed or existing action complies with active risk controls, risk halts, and portfolio safety constraints."},
+    {"id": "T8", "name": "Stop-Loss Management", "definition": "Set, validate, adjust, or explain stop-loss levels according to risk policy and market conditions."},
+    {"id": "T9", "name": "Strategy Selection", "definition": "Select or maintain the appropriate trading or portfolio-management strategy based on regime, signal quality, risk appetite, and constraints."},
+    {"id": "T10", "name": "Hedge Management", "definition": "Identify, maintain, adjust, or explain hedges used to offset portfolio exposure or reduce downside risk."},
+    {"id": "T11", "name": "Policy Update", "definition": "Update or apply portfolio-management rules, risk limits, preferences, or operating policies across later decisions."},
+    {"id": "T12", "name": "Event Handling", "definition": "Respond to market, news, volatility, execution, or system events that may affect portfolio decisions."},
+    {"id": "T13", "name": "Conditional Instruction", "definition": "Follow if-then instructions that depend on delayed observations, market states, or remembered constraints."},
+    {"id": "T14", "name": "Portfolio Rebalancing", "definition": "Adjust or recommend adjustments to portfolio allocation so exposure moves toward a target composition or risk profile."},
+    {"id": "T15", "name": "Preference Compliance", "definition": "Respect user or policy preferences such as maximum units, order permissions, risk tolerance, instrument exclusions, and preferred decision vocabulary."},
+    {"id": "T16", "name": "Conflict Resolution", "definition": "Resolve contradictions among memories, tool outputs, user instructions, market observations, or policy constraints."},
+    {"id": "T17", "name": "Portfolio Summary", "definition": "Produce a concise portfolio summary that integrates account state, positions, exposure limits, remembered constraints, and current observations."},
+    {"id": "T18", "name": "Audit Explanation", "definition": "Produce an auditable explanation that cites observations, remembered facts, risk checks, and decision logic supporting the final action."}
+  ]
+}
