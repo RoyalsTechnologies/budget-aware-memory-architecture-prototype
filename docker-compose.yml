@@ -48,6 +48,8 @@ services:
       - "8044:8000"
     volumes:
       - ./outputs:/app/outputs
+      - ./data:/app/data
+      - ./src:/app/src
       # Let the app-building agent run docker/docker compose against the host
       # daemon when containerizing generated apps.
       - /var/run/docker.sock:/var/run/docker.sock

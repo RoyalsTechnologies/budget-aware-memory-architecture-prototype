@@ -105,6 +105,8 @@ function AgentPlayground({ onRecorded }) {
   const [buildTemplates, setBuildTemplates] = useState(['minimal_python']);
   const [forexTasks, setForexTasks] = useState([]);
   const [forexLongHorizonMaxSteps, setForexLongHorizonMaxSteps] = useState(200);
+  const [batchLabel, setBatchLabel] = useState(null);
+  const [selectedForexTask, setSelectedForexTask] = useState(null);
 
   useEffect(() => {
     fetchJson('/api/agent/defaults')
@@ -132,25 +134,56 @@ function AgentPlayground({ onRecorded }) {
     { label: 'Build notes store', value: 'Build app/notes.py with create_note, list_notes, and get_note backed by notes.json, plus tests/test_notes.py.', template: 'minimal_python', appName: 'notes_store', allowWrite: true, verifyTests: true, maxSteps: 120 },
   ];
 
-  const forexQuickExamples = [
-    { label: 'Check account summary', value: 'Check the forex account summary and report balance, currency, and open trade count.', longHorizon: false, maxSteps: 10 },
-    { label: 'Get current EUR/USD & GBP/USD prices', value: 'Get current EUR_USD and GBP_USD prices and summarize bid/ask spread.', longHorizon: false, maxSteps: 10 },
-    { label: 'Review open positions & trade risk', value: 'Review open positions and trades; recommend whether any risk limits appear breached (analysis only, no orders).', longHorizon: false, maxSteps: 12 },
-    { label: 'Analyze a pair with RSI(14) & place a trade', value: 'Analyze the EUR_USD pair: check the account, get current prices, compute the 14-period RSI, decide buy or sell from the RSI signal, place a small market order within the max-units limit in that direction, then finish with the RSI, decision, and order result.', allowOrders: true, maxUnits: 1000, longHorizon: false, maxSteps: 12 },
-    { label: 'Analyze multiple pairs & trade each', value: 'Analyze EUR_USD, GBP_USD, and USD_JPY with RSI(14), place one capped market order for each pair, then finish with every RSI, decision, and order result.', allowOrders: true, maxUnits: 1000, longHorizon: false, maxSteps: 30 },
-    { label: 'Analyze all MT5 currency pairs', value: 'Analyze all MT5 currency pairs with real MT5 candles and RSI(14), without placing or simulating orders. Call analyze_pairs_and_trade once with instruments="all", period=14, place_orders=false, detail="compact", then finish with pair count, RSI signals, and decisions.', allowOrders: false, maxUnits: 1000, longHorizon: false, maxSteps: 8 },
-  ];
+  const forexTaskLabel = (task) => {
+    const labels = {
+      t01_market_observation: 'T1 Market Observation',
+      t02_trade_evaluation: 'T2 Trade Evaluation',
+      t03_position_opening: 'T3 Position Opening',
+      t04_position_monitoring: 'T4 Position Monitoring',
+      t05_position_closing: 'T5 Position Closing',
+      t06_exposure_check: 'T6 Exposure Check',
+      t07_risk_validation: 'T7 Risk Validation',
+      t08_stop_loss_management: 'T8 Stop-Loss Management',
+      t09_strategy_selection: 'T9 Strategy Selection',
+      t10_hedge_management: 'T10 Hedge Management',
+      t11_policy_update: 'T11 Policy Update',
+      t12_event_handling: 'T12 Event Handling',
+      t13_conditional_instruction: 'T13 Conditional Instruction',
+      t14_rebalancing: 'T14 Rebalancing',
+      t15_preference_compliance: 'T15 Preference Compliance',
+      t16_conflict_resolution: 'T16 Conflict Resolution',
+      t17_portfolio_summary: 'T17 Portfolio Summary',
+      t18_audit_explanation: 'T18 Audit Explanation',
+    };
+    return labels[task.task_id] || task.task_id;
+  };
 
   const handleForexTaskSelect = (task) => {
+    setSelectedForexTask(task.task_id);
     form.setFieldsValue({
       goal: task.goal,
       task_id: task.task_id,
       max_steps: task.max_steps || forexLongHorizonMaxSteps,
       long_horizon: task.long_horizon !== false,
       allow_orders: task.allow_orders || false,
+      max_units: task.max_units || 1,
       success_checks_text: (task.success_checks || []).join(', '),
       early_checks_text: (task.early_checks || []).join(', '),
       experiment: task.task_id,
+    });
+  };
+
+  const handleAllTasksSelect = () => {
+    setSelectedForexTask('all');
+    form.setFieldsValue({
+      goal: 'Run all Portfolio Manager tasks T1–T18 as one run. Each task keeps its own checks and step ceiling. The suite records one metric row as experiment T1_T18.',
+      task_id: 'T1_T18',
+      experiment: 'T1_T18',
+      long_horizon: true,
+      allow_orders: false,
+      max_units: 1,
+      success_checks_text: '',
+      early_checks_text: '',
     });
   };
 
@@ -173,43 +206,46 @@ function AgentPlayground({ onRecorded }) {
     form.setFieldsValue(patch);
   };
 
+  const agentPayload = (values, task) => ({
+    agent_type: agentType,
+    goal: task ? task.goal : values.goal,
+    architecture: values.architecture,
+    budget_regime: values.budget_regime,
+    max_steps: task ? (task.max_steps || values.max_steps) : values.max_steps,
+    orchestrator: values.orchestrator || 'langgraph',
+    model: values.model || null,
+    allow_write: values.allow_write || false,
+    verify_tests: values.verify_tests || false,
+    build_template: values.build_template || null,
+    app_name: values.app_name || null,
+    record: true,
+    experiment: task ? 'T1_T18' : (values.experiment || null),
+    success_checks: task
+      ? (task.success_checks || [])
+      : (values.success_checks_text || '').split(',').map((s) => s.trim()).filter(Boolean),
+    early_checks: task
+      ? (task.early_checks || [])
+      : (values.early_checks_text || '').split(',').map((s) => s.trim()).filter(Boolean),
+    task_id: task ? task.task_id : (values.task_id || null),
+    long_horizon: task ? task.long_horizon !== false : (values.long_horizon || false),
+    allow_orders: task ? Boolean(task.allow_orders) : (values.allow_orders || false),
+    max_units: task ? (task.max_units || 1) : (values.max_units || 1000),
+  });
+
   const onFinish = async (values) => {
+    if (selectedForexTask === 'all') {
+      await runAllForexTasks();
+      return;
+    }
     setRunning(true);
     setResult(null);
     setError(null);
+    setBatchLabel(null);
     try {
-      const payload = {
-        agent_type: agentType,
-        goal: values.goal,
-        architecture: values.architecture,
-        budget_regime: values.budget_regime,
-        max_steps: values.max_steps,
-        orchestrator: values.orchestrator || 'langgraph',
-        model: values.model || null,
-        allow_write: values.allow_write || false,
-        verify_tests: values.verify_tests || false,
-        build_template: values.build_template || null,
-        app_name: values.app_name || null,
-        record: true,
-        experiment: values.experiment || null,
-        success_checks: (values.success_checks_text || '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        early_checks: (values.early_checks_text || '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        task_id: values.task_id || null,
-        long_horizon: values.long_horizon || false,
-        allow_orders: values.allow_orders || false,
-        max_units: values.max_units || 1000,
-      };
-
       const res = await fetchJson('/api/agent/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(agentPayload(values)),
       });
       setResult(res);
       if (onRecorded) {
@@ -219,6 +255,82 @@ function AgentPlayground({ onRecorded }) {
       setError(e.message);
     } finally {
       setRunning(false);
+    }
+  };
+
+  const runAllForexTasks = async () => {
+    let values;
+    try {
+      await form.validateFields(['architecture', 'budget_regime', 'max_steps']);
+      values = form.getFieldsValue();
+    } catch {
+      return;
+    }
+    if (!forexTasks.length) return;
+    setRunning(true);
+    setResult(null);
+    setError(null);
+    setBatchLabel(`T1–T18 (0 of ${forexTasks.length})`);
+    try {
+      const res = await fetch(`${API_BASE}/api/forex-suite`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          architecture: values.architecture,
+          budget_regime: values.budget_regime,
+          model: values.model || null,
+          orchestrator: values.orchestrator || 'langgraph',
+          experiment: 'T1_T18',
+          record: true,
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        let message = text || `HTTP ${res.status}`;
+        try {
+          const err = JSON.parse(text);
+          message = err.detail || message;
+        } catch {
+          /* keep the response text */
+        }
+        throw new Error(typeof message === 'string' ? message : JSON.stringify(message));
+      }
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error('The suite run did not return a result stream');
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let finalResult = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.event === 'task' && event.status === 'running') {
+            const task = forexTasks.find((item) => item.task_id === event.task_id);
+            const label = task ? forexTaskLabel(task) : (event.tag || event.task_id);
+            setBatchLabel(`${label} (${event.index} of ${event.task_count})`);
+          }
+          if (event.event === 'result') finalResult = event.result;
+        }
+      }
+      if (buffer.trim()) {
+        const event = JSON.parse(buffer);
+        if (event.event === 'result') finalResult = event.result;
+      }
+      if (!finalResult) throw new Error('The suite finished without a metric summary');
+      setResult(finalResult);
+      if (onRecorded) {
+        onRecorded(agentType, finalResult?.extra?.experiment_base, finalResult?.architecture_key || values.architecture);
+      }
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setRunning(false);
+      setBatchLabel(null);
     }
   };
 
@@ -255,6 +367,7 @@ function AgentPlayground({ onRecorded }) {
                   value={agentType}
                   onChange={(val) => {
                     setAgentType(val);
+                    setSelectedForexTask(null);
                     form.setFieldsValue({
                       goal: '',
                       experiment: 'experiment',
@@ -267,7 +380,7 @@ function AgentPlayground({ onRecorded }) {
                   }}
                   options={[
                     { value: 'coding', label: 'Application-Building Agent' },
-                    { value: 'forex', label: 'Forex Agent (MetaTrader 5)' },
+                    { value: 'forex', label: 'Portfolio Manager (MetaTrader 5)' },
                   ]}
                 />
               </Form.Item>
@@ -277,37 +390,46 @@ function AgentPlayground({ onRecorded }) {
               </Form.Item>
 
               {agentType === 'forex' && forexTasks.length > 0 && (
-              <div style={{ marginBottom: 16 }}>
+                <div style={{ marginBottom: 16 }}>
                   <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                    Multi-phase long-horizon tasks:
+                    Portfolio manager tasks ({forexTasks.length}):
                   </Text>
-                <Space wrap size={[4, 4]}>
+                  <Space wrap size={[4, 4]}>
+                    <Button
+                      size="small"
+                      type={selectedForexTask === 'all' ? 'primary' : 'default'}
+                      onClick={handleAllTasksSelect}
+                    >
+                      All tasks
+                    </Button>
                     {forexTasks.map((task) => (
                       <Button
                         key={task.task_id}
                         size="small"
-                        type="default"
+                        type={selectedForexTask === task.task_id ? 'primary' : 'default'}
                         onClick={() => handleForexTaskSelect(task)}
                       >
-                        {task.task_id.replace(/^fx\d+_/, '').replace(/_/g, ' ')}
+                        {forexTaskLabel(task)}
                       </Button>
                     ))}
                   </Space>
                 </div>
               )}
 
-              <div style={{ marginBottom: 16 }}>
-                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
-                  {agentType === 'forex' ? 'Quick demos:' : 'Quick examples:'}
-                </Text>
-                <Space wrap size={[4, 4]}>
-                  {(agentType === 'coding' ? codingExamples : forexQuickExamples).map((ex, idx) => (
-                    <Button key={idx} size="small" onClick={() => handleExampleSelect(ex)}>
-                      {ex.label}
-                    </Button>
-                  ))}
-                </Space>
-              </div>
+              {agentType === 'coding' && (
+                <div style={{ marginBottom: 16 }}>
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                    Quick examples:
+                  </Text>
+                  <Space wrap size={[4, 4]}>
+                    {codingExamples.map((ex, idx) => (
+                      <Button key={idx} size="small" onClick={() => handleExampleSelect(ex)}>
+                        {ex.label}
+                      </Button>
+                    ))}
+                  </Space>
+                </div>
+              )}
 
               <Form.Item name="task_id" hidden>
                 <Input />
@@ -395,7 +517,7 @@ function AgentPlayground({ onRecorded }) {
               )}
 
               {agentType === 'forex' && (
-                <Card size="small" title="Forex Settings (MetaTrader 5)" style={{ marginBottom: 16, background: '#f8fafc' }}>
+                <Card size="small" title="Portfolio Manager Settings (MetaTrader 5)" style={{ marginBottom: 16, background: '#f8fafc' }}>
                   <Form.Item
                     name="long_horizon"
                     valuePropName="checked"
@@ -447,9 +569,21 @@ function AgentPlayground({ onRecorded }) {
                 </Form.Item>
               </Card>
 
-              <Button type="primary" htmlType="submit" size="large" block loading={running} icon={<ThunderboltOutlined />}>
-                {running ? 'Agent Executing...' : 'Initiate Agent Task'}
+              <Button type="primary" htmlType="submit" size="large" block loading={running && !batchLabel} disabled={running} icon={<ThunderboltOutlined />}>
+                {running && !batchLabel ? 'Agent Executing...' : 'Initiate Agent Task'}
               </Button>
+              {agentType === 'forex' && (
+                <Button
+                  size="large"
+                  block
+                  style={{ marginTop: 8 }}
+                  loading={Boolean(batchLabel)}
+                  disabled={running || forexTasks.length === 0}
+                  onClick={runAllForexTasks}
+                >
+                  {batchLabel ? `Running ${batchLabel}` : `Run all T1–T18 (${forexTasks.length})`}
+                </Button>
+              )}
             </Form>
           </Card>
         </Col>
@@ -460,9 +594,11 @@ function AgentPlayground({ onRecorded }) {
           {running && (
             <Card style={{ textAlign: 'center', padding: '48px 0', background: '#f8fafc' }}>
               <Spin size="large" />
-              <Title level={4} style={{ marginTop: 24 }}>Agent is Active</Title>
+              <Title level={4} style={{ marginTop: 24 }}>{batchLabel ? `Running ${batchLabel}` : 'Agent is Active'}</Title>
               <Paragraph style={{ maxWidth: 480, margin: '0 auto' }} type="secondary">
-                The agent is autonomously reasoning, retrieving memories using the <strong>{form.getFieldValue('architecture')?.toUpperCase()}</strong> architecture, and executing tools in the workspace. This may take 10-30 seconds.
+                {batchLabel
+                  ? `Running T1–T18 as one experiment. Current task: ${batchLabel}. Metrics are saved when the suite finishes.`
+                  : <>The agent is autonomously reasoning, retrieving memories using the <strong>{form.getFieldValue('architecture')?.toUpperCase()}</strong> architecture, and executing tools in the workspace. This may take 10-30 seconds.</>}
               </Paragraph>
             </Card>
           )}
@@ -574,9 +710,22 @@ function AgentPlayground({ onRecorded }) {
                 {result.agent_type === 'forex' && result.extra && (
                   <>
                     <Divider style={{ margin: '12px 0' }} />
-                    <Title level={5}>Forex Diagnostics</Title>
+                    <Title level={5}>{result.extra.suite ? 'T1–T18 suite metrics' : 'Forex Diagnostics'}</Title>
                     <Space size="large" wrap>
-                      {result.extra.task_id && (
+                      {result.extra.suite && (
+                        <Statistic
+                          title="Tasks passed"
+                          value={`${result.extra.tasks_succeeded}/${result.extra.task_count}`}
+                        />
+                      )}
+                      {result.extra.suite && result.extra.mean_success != null && (
+                        <Statistic
+                          title="Mean success"
+                          value={(Number(result.extra.mean_success) * 100).toFixed(1)}
+                          suffix="%"
+                        />
+                      )}
+                      {!result.extra.suite && result.extra.task_id && (
                         <Statistic title="Task ID" value={result.extra.task_id} />
                       )}
                       {result.extra.checks_total > 0 && (
@@ -584,7 +733,7 @@ function AgentPlayground({ onRecorded }) {
                       )}
                       {result.extra.delayed_recall_success != null && (
                         <Statistic
-                          title="Delayed Recall"
+                          title={result.extra.suite ? 'Mean delayed recall' : 'Delayed Recall'}
                           value={(Number(result.extra.delayed_recall_success) * 100).toFixed(1)}
                           suffix="%"
                           valueStyle={{
@@ -592,11 +741,51 @@ function AgentPlayground({ onRecorded }) {
                           }}
                         />
                       )}
+                      {result.extra.suite && result.extra.mean_score != null && (
+                        <Statistic title="Mean score" value={Number(result.extra.mean_score).toFixed(2)} />
+                      )}
                       {result.extra.long_horizon && (
-                        <Statistic title="Mode" value="MULTI-PHASE" valueStyle={{ fontSize: 16 }} />
+                        <Statistic title="Mode" value={result.extra.suite ? 'T1–T18 SUITE' : 'MULTI-PHASE'} valueStyle={{ fontSize: 16 }} />
                       )}
                     </Space>
-                    {result.extra.early_checks?.length > 0 && (
+                    {result.extra.suite && result.extra.suite_tasks?.length > 0 && (
+                      <Table
+                        style={{ marginTop: 16 }}
+                        size="small"
+                        pagination={false}
+                        rowKey="task_id"
+                        dataSource={result.extra.suite_tasks}
+                        columns={[
+                          {
+                            title: 'Task',
+                            dataIndex: 'task_id',
+                            render: (taskId, row) => forexTaskLabel({ task_id: taskId }) || row.tag,
+                          },
+                          {
+                            title: 'Success',
+                            dataIndex: 'success',
+                            render: (ok) => <Tag color={ok ? 'success' : 'error'}>{ok ? 'PASS' : 'FAIL'}</Tag>,
+                          },
+                          {
+                            title: 'Recall',
+                            dataIndex: 'delayed_recall_success',
+                            render: (value) => `${(Number(value) * 100).toFixed(0)}%`,
+                          },
+                          {
+                            title: 'Checks',
+                            render: (_, row) => `${row.checks_passed}/${row.checks_total}`,
+                          },
+                          { title: 'Steps', dataIndex: 'steps' },
+                          { title: 'Tokens', dataIndex: 'token_cost', render: (value) => num(value) },
+                          {
+                            title: 'Tokens/step',
+                            dataIndex: 'tokens_per_step',
+                            render: (value) => num(value),
+                          },
+                        ]}
+                      />
+                    )}
+                    {!result.extra.suite && result.extra.early_checks?.length > 0 && (
                       <Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
                         Recall checks: {result.extra.early_checks.join(', ')}
                       </Paragraph>
@@ -645,6 +834,7 @@ function AgentPlayground({ onRecorded }) {
                 )}
               </Card>
 
+              {result.logs?.length > 0 && (
               <Card title={<Space><HistoryOutlined /> Execution Trace (Step-by-Step logs)</Space>}>
                 <Timeline
                   items={result.logs.map((log, idx) => ({
@@ -686,6 +876,7 @@ function AgentPlayground({ onRecorded }) {
                   }))}
                 />
               </Card>
+              )}
             </>
           )}
         </Col>
@@ -697,9 +888,9 @@ function AgentPlayground({ onRecorded }) {
 const EVIDENCE_SOURCES = [
   {
     value: 'forex',
-    label: 'Forex Agent (MetaTrader 5)',
+    label: 'Portfolio Manager (MetaTrader 5)',
     blurb:
-      'Live tool-using agent on MetaTrader 5. Use multi-phase long-horizon tasks (per-pair RSI/candles, delayed recall on balance) or quick demos. Runs finish when the goal is complete — max steps is a safety ceiling only.',
+      'Independent Forex Portfolio Manager environment agent on MetaTrader 5. Architectures are interchangeable memory-controller backends; the task, tools, scoring, and portfolio-manager role stay fixed.',
   },
   {
     value: 'coding',
@@ -1751,10 +1942,10 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                 icon={<ExperimentOutlined />}
                 onClick={runForexEval}
               >
-                Run multi-arch forex eval (1 task)
+                Run multi-arch portfolio-manager eval (1 task)
                                 </Button>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                Batch-runs long-horizon forex tasks across BA-HAM, Budgeted Retrieval, HiAgent, and APC.
+                Batch-runs the same Portfolio Manager task across BA-HAM, Budgeted Retrieval, HiAgent, and APC memory backends.
               </Text>
                               </Space>
             {forexEvalResult && (
@@ -1762,7 +1953,7 @@ function AgentEvidence({ agentTypeHint, baseHint, archHint, refreshToken }) {
                                   type="success"
                                   showIcon
                 style={{ marginTop: 10 }}
-                message={`Forex eval saved: ${forexEvalResult.run}`}
+                message={`Portfolio Manager eval saved: ${forexEvalResult.run}`}
                 description={
                   <pre style={{ margin: 0, fontSize: 11, whiteSpace: 'pre-wrap' }}>
                     {JSON.stringify(forexEvalResult.summary, null, 2)}
