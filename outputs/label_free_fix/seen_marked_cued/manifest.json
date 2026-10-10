@@ -1,0 +1,37 @@
+{
+  "model": "store_simulator",
+  "provider": "unset",
+  "temperature": 0.0,
+  "tokenizer": "approx:word_punct",
+  "token_cost_rule": "provider usage.total_tokens if present, else local tokenizer (tiktoken cl100k_base when installed, otherwise punctuation-aware approximation)",
+  "token_cost_source": "approx:word_punct",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "kind": "baham_store_matrix",
+  "architectures": [
+    "baham_lf",
+    "fixed_rag",
+    "fixed_rag_atomic"
+  ],
+  "budget_regimes": [
+    "strict",
+    "balanced",
+    "generous"
+  ],
+  "n_base_tasks": 18,
+  "n_instances": 180,
+  "n_rows": 1620,
+  "claim_level": "deterministic_store_matrix",
+  "evidence_style": "marked",
+  "query_style": "cued"
+}
