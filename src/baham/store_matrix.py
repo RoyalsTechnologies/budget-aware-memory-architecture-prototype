@@ -25,6 +25,7 @@ restate facts introduced earlier in the episode.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import statistics
 from dataclasses import asdict, dataclass, field, replace
@@ -33,7 +34,7 @@ from pathlib import Path
 
 from .ablation import run_knockout_episode
 from .experiment_protocol import evaluation_manifest, write_manifest
-from .models import Architecture, BudgetRegime, Task
+from .models import Architecture, BudgetRegime, Task, TaskStep
 from .store_tasks import all_tasks
 
 # The eleven architectures reported in Table tab:seed10, in a fixed order.
@@ -93,6 +94,8 @@ class MatrixResult:
     architectures: list[str]
     n_rows: int
     max_horizon_steps: int
+    evidence_style: str = "marked"
+    query_style: str = "cued"
     summaries: list[MatrixSummary] = field(default_factory=list)
     rows: list[MatrixRow] = field(default_factory=list)
 
@@ -111,11 +114,64 @@ def _recall_final_query(task: Task) -> str:
     )
 
 
-def build_instances(n_seeds: int) -> list[Task]:
-    """The 18-task stress suite expanded to ``n_seeds`` seeds, each task carrying
-    a recall-style final query."""
-    instances = all_tasks(include_long=True, seeds=n_seeds)
-    return [replace(task, final_query=_recall_final_query(task)) for task in instances]
+EVIDENCE_STYLES = ("marked", "unmarked")
+QUERY_STYLES = ("cued", "neutral")
+
+
+def _unmarked_observation(task_id: str, index: int, step: TaskStep) -> str:
+    """Evidence and distractors in one undelimited list, deterministically mixed.
+
+    The default observation labels its parts ("Evidence observed: ...",
+    "Additional noisy or conflicting observation: ..."), and BA-HAM's fact
+    extractor splits on exactly those labels. This form removes them, so the
+    boundary between a fact and a distractor is no longer handed to any
+    architecture.
+    """
+    items = [*step.required_facts, *step.distractors]
+    items.sort(
+        key=lambda s: hashlib.sha256(f"{task_id}|{index}|{s}".encode()).hexdigest()
+    )
+    return f"{step.need}; logged {', '.join(items)}." if items else f"{step.need}."
+
+
+def _neutral_final_query(task: Task) -> str:
+    """The same request with none of the controller's recall-cue words."""
+    return f"write the closing report covering: {', '.join(task.final_required)}"
+
+
+def build_instances(
+    n_seeds: int, *, evidence_style: str = "marked", query_style: str = "cued"
+) -> list[Task]:
+    """The 18-task stress suite expanded to ``n_seeds`` seeds.
+
+    The defaults reproduce the reported matrix. ``evidence_style="unmarked"``
+    and ``query_style="neutral"`` are robustness conditions that remove the
+    benchmark's own evidence labels and recall-cue wording.
+    """
+    if evidence_style not in EVIDENCE_STYLES:
+        raise ValueError(f"evidence_style must be one of {EVIDENCE_STYLES}")
+    if query_style not in QUERY_STYLES:
+        raise ValueError(f"query_style must be one of {QUERY_STYLES}")
+    out: list[Task] = []
+    for task in all_tasks(include_long=True, seeds=n_seeds):
+        query = (
+            _recall_final_query(task)
+            if query_style == "cued"
+            else _neutral_final_query(task)
+        )
+        task = replace(task, final_query=query)
+        if evidence_style == "unmarked":
+            task = replace(
+                task,
+                steps=[
+                    replace(
+                        step, observable_text=_unmarked_observation(task.id, i, step)
+                    )
+                    for i, step in enumerate(task.steps)
+                ],
+            )
+        out.append(task)
+    return out
 
 
 def _mean(values: list[float]) -> float:
@@ -128,8 +184,12 @@ def evaluate_store_matrix(
     n_seeds: int = 10,
     regimes: tuple[BudgetRegime, ...] = REGIMES,
     architectures: tuple[Architecture, ...] = MATRIX_ARCHITECTURES,
+    evidence_style: str = "marked",
+    query_style: str = "cued",
 ) -> MatrixResult:
-    instances = build_instances(n_seeds)
+    instances = build_instances(
+        n_seeds, evidence_style=evidence_style, query_style=query_style
+    )
     n_base = len(all_tasks(include_long=True, seeds=1))
     rows: list[MatrixRow] = []
     for architecture in architectures:
@@ -159,6 +219,8 @@ def evaluate_store_matrix(
         architectures=[a.value for a in architectures],
         n_rows=len(rows),
         max_horizon_steps=max(len(t.steps) for t in instances),
+        evidence_style=evidence_style,
+        query_style=query_style,
         summaries=summaries,
         rows=rows,
     )
@@ -219,6 +281,8 @@ def _write_artifacts(out: Path, result: MatrixResult) -> None:
         "n_rows": result.n_rows,
         "max_horizon_steps": result.max_horizon_steps,
         "scoring": "delayed_recall_store_protocol",
+        "evidence_style": result.evidence_style,
+        "query_style": result.query_style,
         "note": (
             "Reconstructed current-code generator for Table tab:seed10. Numbers "
             "are produced by the shipped store engine and are not identical to the "
@@ -247,6 +311,8 @@ def _write_artifacts(out: Path, result: MatrixResult) -> None:
                 "n_instances": result.n_instances,
                 "n_rows": result.n_rows,
                 "claim_level": "deterministic_store_matrix",
+                "evidence_style": result.evidence_style,
+                "query_style": result.query_style,
             },
         ),
     )

@@ -1,0 +1,132 @@
+{
+  "kind": "baham_store_matrix_v1",
+  "created_at": "2026-10-10T05:41:09.662492+00:00",
+  "n_base_tasks": 18,
+  "n_seeds": 10,
+  "n_instances": 180,
+  "regimes": [
+    "strict",
+    "balanced",
+    "generous"
+  ],
+  "architectures": [
+    "baham_hybrid",
+    "baham_no_plan_cache",
+    "baham",
+    "baham_no_archive",
+    "baham_no_semantic",
+    "summary_only",
+    "baham_no_controller",
+    "fixed_rag",
+    "hybrid_rag",
+    "full_context",
+    "no_memory"
+  ],
+  "n_rows": 5940,
+  "max_horizon_steps": 32,
+  "scoring": "delayed_recall_store_protocol",
+  "evidence_style": "unmarked",
+  "query_style": "neutral",
+  "note": "Reconstructed current-code generator for Table tab:seed10. Numbers are produced by the shipped store engine and are not identical to the lost original artifact. Rank is by mean cost-normalized success.",
+  "summaries": [
+    {
+      "architecture": "fixed_rag",
+      "n": 540,
+      "mean_success": 0.981481,
+      "mean_delayed_recall": 0.988889,
+      "mean_cost": 444.094444,
+      "mean_cost_normalized_success": 0.003982,
+      "token_reduction_vs_full_context_pct": 48.6798
+    },
+    {
+      "architecture": "hybrid_rag",
+      "n": 540,
+      "mean_success": 0.981481,
+      "mean_delayed_recall": 0.988889,
+      "mean_cost": 445.874074,
+      "mean_cost_normalized_success": 0.003925,
+      "token_reduction_vs_full_context_pct": 48.4742
+    },
+    {
+      "architecture": "summary_only",
+      "n": 540,
+      "mean_success": 1.0,
+      "mean_delayed_recall": 1.0,
+      "mean_cost": 675.57963,
+      "mean_cost_normalized_success": 0.003877,
+      "token_reduction_vs_full_context_pct": 21.9291
+    },
+    {
+      "architecture": "baham_no_controller",
+      "n": 540,
+      "mean_success": 0.981481,
+      "mean_delayed_recall": 0.988889,
+      "mean_cost": 775.094444,
+      "mean_cost_normalized_success": 0.002859,
+      "token_reduction_vs_full_context_pct": 10.429
+    },
+    {
+      "architecture": "full_context",
+      "n": 540,
+      "mean_success": 1.0,
+      "mean_delayed_recall": 1.0,
+      "mean_cost": 865.340741,
+      "mean_cost_normalized_success": 0.002815,
+      "token_reduction_vs_full_context_pct": 0.0
+    },
+    {
+      "architecture": "baham_no_plan_cache",
+      "n": 540,
+      "mean_success": 0.04537,
+      "mean_delayed_recall": 0.046296,
+      "mean_cost": 187.772222,
+      "mean_cost_normalized_success": 0.000118,
+      "token_reduction_vs_full_context_pct": 78.3008
+    },
+    {
+      "architecture": "baham_hybrid",
+      "n": 540,
+      "mean_success": 0.04537,
+      "mean_delayed_recall": 0.046759,
+      "mean_cost": 355.105556,
+      "mean_cost_normalized_success": 6.7e-05,
+      "token_reduction_vs_full_context_pct": 58.9635
+    },
+    {
+      "architecture": "baham",
+      "n": 540,
+      "mean_success": 0.04537,
+      "mean_delayed_recall": 0.046296,
+      "mean_cost": 351.622222,
+      "mean_cost_normalized_success": 6.7e-05,
+      "token_reduction_vs_full_context_pct": 59.366
+    },
+    {
+      "architecture": "baham_no_archive",
+      "n": 540,
+      "mean_success": 0.04537,
+      "mean_delayed_recall": 0.046296,
+      "mean_cost": 347.355556,
+      "mean_cost_normalized_success": 6.7e-05,
+      "token_reduction_vs_full_context_pct": 59.8591
+    },
+    {
+      "architecture": "baham_no_semantic",
+      "n": 540,
+      "mean_success": 0.04537,
+      "mean_delayed_recall": 0.046296,
+      "mean_cost": 351.622222,
+      "mean_cost_normalized_success": 6.7e-05,
+      "token_reduction_vs_full_context_pct": 59.366
+    },
+    {
+      "architecture": "no_memory",
+      "n": 540,
+      "mean_success": 0.0,
+      "mean_delayed_recall": 0.0,
+      "mean_cost": 0.0,
+      "mean_cost_normalized_success": 0.0,
+      "token_reduction_vs_full_context_pct": 100.0
+    }
+  ]
+}

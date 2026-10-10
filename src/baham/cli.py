@@ -518,6 +518,18 @@ def main(argv: list[str] | None = None) -> None:
         default=10,
         help="number of deterministic seed variants (default: 10)",
     )
+    store_matrix.add_argument(
+        "--evidence-style",
+        choices=["marked", "unmarked"],
+        default="marked",
+        help="unmarked removes the benchmark's evidence/noise labels (robustness check)",
+    )
+    store_matrix.add_argument(
+        "--query-style",
+        choices=["cued", "neutral"],
+        default="cued",
+        help="neutral removes the controller's recall-cue words from the final query",
+    )
     eval_rl = sub.add_parser(
         "eval-rl",
         help=(
@@ -997,7 +1009,12 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "store-matrix":
         from .store_matrix import evaluate_store_matrix, format_matrix_table
 
-        result = evaluate_store_matrix(out=args.out, n_seeds=args.seeds)
+        result = evaluate_store_matrix(
+            out=args.out,
+            n_seeds=args.seeds,
+            evidence_style=args.evidence_style,
+            query_style=args.query_style,
+        )
         print(format_matrix_table(result.summaries))
         print(f"Wrote store matrix ({result.n_rows} rows) to {result.out}")
     elif args.cmd == "eval-rl":

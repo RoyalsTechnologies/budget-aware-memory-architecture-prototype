@@ -1,0 +1,377 @@
+{
+  "source": "outputs/store_matrix_robustness/unmarked_cued/rows.csv",
+  "replicates": 2000,
+  "seed": 0,
+  "clusters": 180,
+  "points": [
+    {
+      "architecture": "no_memory",
+      "clusters": 180,
+      "tokens": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "success": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "delayed_recall": {
+        "mean": 0.0,
+        "low": 0.0,
+        "high": 0.0
+      },
+      "p_frontier_success": 1.0,
+      "p_frontier_recall": 1.0,
+      "on_front_success": true,
+      "on_front_recall": true
+    },
+    {
+      "architecture": "baham_no_plan_cache",
+      "clusters": 180,
+      "tokens": {
+        "mean": 229.80555555555554,
+        "low": 186.39518518518517,
+        "high": 278.92115740740735
+      },
+      "success": {
+        "mean": 0.9333333333333333,
+        "low": 0.9148148148148147,
+        "high": 0.9527777777777777
+      },
+      "delayed_recall": {
+        "mean": 0.9603703703703704,
+        "low": 0.9491643518518518,
+        "high": 0.972037037037037
+      },
+      "p_frontier_success": 1.0,
+      "p_frontier_recall": 1.0,
+      "on_front_success": true,
+      "on_front_recall": true
+    },
+    {
+      "architecture": "baham_no_archive",
+      "clusters": 180,
+      "tokens": {
+        "mean": 405.4592592592593,
+        "low": 329.8444444444445,
+        "high": 487.9293981481481
+      },
+      "success": {
+        "mean": 0.8861111111111111,
+        "low": 0.8546296296296296,
+        "high": 0.9157407407407407
+      },
+      "delayed_recall": {
+        "mean": 0.907037037037037,
+        "low": 0.8790717592592593,
+        "high": 0.9326898148148148
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    },
+    {
+      "architecture": "baham",
+      "clusters": 180,
+      "tokens": {
+        "mean": 409.8574074074074,
+        "low": 332.26574074074074,
+        "high": 493.5967592592591
+      },
+      "success": {
+        "mean": 0.8861111111111111,
+        "low": 0.8546296296296296,
+        "high": 0.9157407407407407
+      },
+      "delayed_recall": {
+        "mean": 0.9116666666666666,
+        "low": 0.884162037037037,
+        "high": 0.9374143518518518
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    },
+    {
+      "architecture": "baham_no_semantic",
+      "clusters": 180,
+      "tokens": {
+        "mean": 409.8574074074074,
+        "low": 332.26574074074074,
+        "high": 493.5967592592591
+      },
+      "success": {
+        "mean": 0.8861111111111111,
+        "low": 0.8546296296296296,
+        "high": 0.9157407407407407
+      },
+      "delayed_recall": {
+        "mean": 0.9116666666666666,
+        "low": 0.884162037037037,
+        "high": 0.9374143518518518
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    },
+    {
+      "architecture": "baham_hybrid",
+      "clusters": 180,
+      "tokens": {
+        "mean": 417.18703703703704,
+        "low": 338.5351851851852,
+        "high": 503.39310185185184
+      },
+      "success": {
+        "mean": 0.8666666666666667,
+        "low": 0.8360879629629631,
+        "high": 0.8962962962962964
+      },
+      "delayed_recall": {
+        "mean": 0.8964814814814815,
+        "low": 0.8699861111111111,
+        "high": 0.9219444444444443
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    },
+    {
+      "architecture": "fixed_rag",
+      "clusters": 180,
+      "tokens": {
+        "mean": 451.3222222222222,
+        "low": 397.62125000000003,
+        "high": 506.3376851851851
+      },
+      "success": {
+        "mean": 0.9814814814814814,
+        "low": 0.9703703703703703,
+        "high": 0.9925925925925926
+      },
+      "delayed_recall": {
+        "mean": 0.9888888888888889,
+        "low": 0.9822222222222223,
+        "high": 0.9955555555555555
+      },
+      "p_frontier_success": 1.0,
+      "p_frontier_recall": 1.0,
+      "on_front_success": true,
+      "on_front_recall": true
+    },
+    {
+      "architecture": "hybrid_rag",
+      "clusters": 180,
+      "tokens": {
+        "mean": 455.58518518518514,
+        "low": 401.5893981481482,
+        "high": 510.2488888888889
+      },
+      "success": {
+        "mean": 0.9814814814814814,
+        "low": 0.9703703703703703,
+        "high": 0.9925925925925926
+      },
+      "delayed_recall": {
+        "mean": 0.9888888888888889,
+        "low": 0.9822222222222223,
+        "high": 0.9955555555555555
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    },
+    {
+      "architecture": "summary_only",
+      "clusters": 180,
+      "tokens": {
+        "mean": 675.5796296296296,
+        "low": 568.9966666666667,
+        "high": 784.0737962962961
+      },
+      "success": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "p_frontier_success": 1.0,
+      "p_frontier_recall": 1.0,
+      "on_front_success": true,
+      "on_front_recall": true
+    },
+    {
+      "architecture": "baham_no_controller",
+      "clusters": 180,
+      "tokens": {
+        "mean": 783.0388888888889,
+        "low": 672.547175925926,
+        "high": 897.6225000000001
+      },
+      "success": {
+        "mean": 0.9814814814814814,
+        "low": 0.9703703703703703,
+        "high": 0.9925925925925926
+      },
+      "delayed_recall": {
+        "mean": 0.9888888888888889,
+        "low": 0.9822222222222223,
+        "high": 0.9955555555555555
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    },
+    {
+      "architecture": "full_context",
+      "clusters": 180,
+      "tokens": {
+        "mean": 865.3407407407408,
+        "low": 734.2443518518518,
+        "high": 1000.7792129629629
+      },
+      "success": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "p_frontier_success": 0.0,
+      "p_frontier_recall": 0.0,
+      "on_front_success": false,
+      "on_front_recall": false
+    }
+  ],
+  "contrasts": [
+    {
+      "headline": "baham_hybrid",
+      "comparator": "full_context",
+      "d_tokens": {
+        "mean": -448.15370370370374,
+        "low": -519.7242592592592,
+        "high": -373.7856481481482
+      },
+      "d_success": {
+        "mean": -0.13333333333333333,
+        "low": -0.163912037037037,
+        "high": -0.10370370370370371
+      },
+      "d_delayed_recall": {
+        "mean": -0.10351851851851848,
+        "low": -0.13001388888888885,
+        "high": -0.07805555555555557
+      }
+    },
+    {
+      "headline": "baham_hybrid",
+      "comparator": "summary_only",
+      "d_tokens": {
+        "mean": -258.39259259259256,
+        "low": -307.28435185185185,
+        "high": -209.58805555555563
+      },
+      "d_success": {
+        "mean": -0.13333333333333333,
+        "low": -0.163912037037037,
+        "high": -0.10370370370370371
+      },
+      "d_delayed_recall": {
+        "mean": -0.10351851851851848,
+        "low": -0.13001388888888885,
+        "high": -0.07805555555555557
+      }
+    },
+    {
+      "headline": "baham_hybrid",
+      "comparator": "fixed_rag",
+      "d_tokens": {
+        "mean": -34.13518518518516,
+        "low": -79.21796296296297,
+        "high": 11.41902777777777
+      },
+      "d_success": {
+        "mean": -0.11481481481481476,
+        "low": -0.14351851851851852,
+        "high": -0.08796296296296295
+      },
+      "d_delayed_recall": {
+        "mean": -0.09240740740740737,
+        "low": -0.11759490740740741,
+        "high": -0.0686967592592593
+      }
+    },
+    {
+      "headline": "baham_hybrid",
+      "comparator": "hybrid_rag",
+      "d_tokens": {
+        "mean": -38.398148148148096,
+        "low": -83.0038425925926,
+        "high": 7.324537037037036
+      },
+      "d_success": {
+        "mean": -0.11481481481481476,
+        "low": -0.14351851851851852,
+        "high": -0.08796296296296295
+      },
+      "d_delayed_recall": {
+        "mean": -0.09240740740740737,
+        "low": -0.11759490740740741,
+        "high": -0.0686967592592593
+      }
+    },
+    {
+      "headline": "baham_hybrid",
+      "comparator": "baham_no_controller",
+      "d_tokens": {
+        "mean": -365.85185185185185,
+        "low": -423.26935185185175,
+        "high": -308.55550925925934
+      },
+      "d_success": {
+        "mean": -0.11481481481481476,
+        "low": -0.14351851851851852,
+        "high": -0.08796296296296295
+      },
+      "d_delayed_recall": {
+        "mean": -0.09240740740740737,
+        "low": -0.11759490740740741,
+        "high": -0.0686967592592593
+      }
+    },
+    {
+      "headline": "baham_hybrid",
+      "comparator": "baham_no_semantic",
+      "d_tokens": {
+        "mean": 7.329629629629683,
+        "low": 4.425879629629641,
+        "high": 10.542777777777784
+      },
+      "d_success": {
+        "mean": -0.019444444444444445,
+        "low": -0.028703703703703697,
+        "high": -0.011111111111111108
+      },
+      "d_delayed_recall": {
+        "mean": -0.01518518518518511,
+        "low": -0.0225949074074074,
+        "high": -0.008333333333333333
+      }
+    }
+  ]
+}
