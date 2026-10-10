@@ -49,15 +49,21 @@ FRONT_TITLES = {
 def runs(text: str, *, bold=False, italic=False, size=None) -> str:
     """Convert **bold** / *italic* markdown into w:r runs."""
     out = []
-    for piece in re.split(r"(\*\*.+?\*\*|\*[^*\n]+?\*)", text):
+    for piece in re.split(r"(\*\*.+?\*\*|\*[^*\n]+?\*|`[^`\n]+`)", text):
         if not piece:
             continue
-        b, i = bold, italic
+        b, i, mono = bold, italic, False
         if piece.startswith("**") and piece.endswith("**"):
             piece, b = piece[2:-2], True
+        elif piece.startswith("`") and piece.endswith("`"):
+            piece, mono = piece[1:-1], True
         elif piece.startswith("*") and piece.endswith("*"):
             piece, i = piece[1:-1], True
-        rpr = ""
+        rpr = (
+            '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>'
+            if mono
+            else ""
+        )
         if b:
             rpr += "<w:b/>"
         if i:
