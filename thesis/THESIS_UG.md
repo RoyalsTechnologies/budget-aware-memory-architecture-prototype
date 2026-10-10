@@ -740,3 +740,443 @@ research gap as the absence of an explicit control formulation that budgets
 allocation across separated procedural and factual tiers. Chapter Three
 specifies the architecture, the formulation and the methodology by which these
 claims are tested.
+
+---
+
+# CHAPTER THREE
+
+# RESEARCH METHODOLOGY
+
+This chapter specifies how the architecture was built and how its claims were
+tested. Because this is a systems study rather than a predictive-modelling
+study, the standard methodology headings are interpreted in their systems
+equivalents: the "dataset" is a pair of task suites, "preprocessing" is task
+construction and instrumentation, the class-imbalance step is replaced by the
+budget-regime and stress-condition design that performs the analogous role of
+systematically varying operating conditions, and "feature selection" concerns
+the state and item features over which the controller ranks and decides. The
+numbering of the departmental template is retained so that the correspondence
+remains explicit.
+
+## 3.1 Task Suites and Evaluation Corpora
+
+Two corpora are used, serving different inferential purposes. Separating them
+is deliberate: one permits many repetitions at negligible cost but is a
+simulation, while the other is a genuine agent but is expensive and noisy.
+Reporting them separately prevents the cheap protocol from borrowing
+credibility from the realistic one, or the reverse.
+
+### 3.1.1 Deterministic Store Suite
+
+The principal statistical corpus is a deterministic store suite of 18 task
+generators that isolate memory logic from both broker behaviour and
+language-model sampling noise. Four families are represented:
+
+1. **Information synthesis with delayed requirement** — a fact is introduced
+   early and must be restated in a final deliverable many steps later.
+2. **Planning workflows with reusable structure** — tasks whose procedure
+   recurs, so that a cached plan template is potentially beneficial.
+3. **Adversarial memory** — instances seeded with poisoned, stale or mutually
+   conflicting items, so that indiscriminate retrieval is penalised.
+4. **Short semi-realistic traces** — compact tool-like interaction records.
+
+Each generator is instantiated across seeds to yield 180 task instances. With
+11 architectures and three budget regimes, the full matrix comprises 5,940
+architecture–regime–instance rows. Horizons extend to approximately 32 steps.
+Because the suite is deterministic, a given (task, seed, regime, architecture)
+tuple reproduces exactly, which makes the matrix regenerable from the committed
+artefact rather than merely reported.
+
+A separate, matched delayed-recall subset is used for the component knockout
+and for the controller comparison: 12 tasks evaluated at horizons 8, 16 and 32
+under three regimes, giving 36 episodes per architecture, with seeds
+10,000–10,011 reserved as held-out.
+
+### 3.1.2 Live Forex Task Suite
+
+The live corpus is an 18-task Forex Portfolio Manager suite, denoted T1–T18,
+executed against a MetaTrader 5 terminal through an RPyC bridge. Each task is a
+multi-phase workflow — establish a portfolio baseline, gather market evidence,
+then issue a final report — in which facts observed in the opening phase must
+appear in the closing report. Tasks T1–T17 carry a 40-step ceiling and T18 a
+50-step ceiling, with the memory probe placed so that the designed memory
+distances are *d* = 39 and *d* = 49 respectively.
+
+Two provenance matters are recorded for transparency. First, the original task
+file was lost during development and rebuilt; T1–T3 are the authentic
+originals, while T4–T18 are reconstructions that match the documented taxonomy,
+the probes named in this thesis and the per-task check counts of the originally
+reported run, but not the original wording. Results obtained from the rebuilt
+file are therefore not directly comparable with those from the original file,
+and both are labelled accordingly in Chapter Four. Second, orders are disabled
+throughout; the environment is used as a memory-and-reporting workload.
+
+### 3.1.3 Public Benchmark Subset
+
+To provide an anchor outside the bespoke suites, an adapter targets SWE-bench
+Lite (Jimenez et al., 2024), with a deterministic 20-instance subset fixed in
+advance by seed and written to disk before execution. Predictions are emitted
+in the official submission format and scored by the official harness rather
+than by any scorer written for this thesis. The status of this cell is reported
+honestly in Chapter Four.
+
+## 3.2 Task Construction and Instrumentation
+
+### 3.2.1 Probe Construction
+
+Delayed recall is operationalised by construction rather than by post hoc
+inspection. For each memory-dependent task, a required fact is introduced at
+step *s_m* and interrogated at step *s_q*, so the memory distance is
+*d* = *s_q* − *s_m*. Success checks are deliverable checks: the final answer
+must restate the required facts. Critically, label-style checks such as
+"balance" or "RSI" are *bound to the values actually observed* in the episode's
+tool results, so an agent cannot satisfy a check by emitting the word without
+the figure. This binding was introduced after an earlier scoring scheme allowed
+a word-only report to saturate delayed recall, and it is the reason recall and
+success are reported as distinct constructs.
+
+### 3.2.2 Horizon Enforcement
+
+An agent that terminates after four steps does not instantiate a 39-step memory
+distance, regardless of how the task was designed. Early runs exhibited exactly
+this collapse: tasks designed as 40-step probes completed in three to five
+steps because the loop finishes once its phases are satisfied. An opt-in
+horizon-enforcement mode therefore refuses an early finish until the designed
+step is reached, injecting genuine intervening market-monitoring observations
+so that the delay elapses with real context rather than idle padding. This
+mode is architecture-neutral and is enabled for the pre-registered live
+protocol; results from non-enforced runs are labelled as such, because their
+token columns are not long-horizon measurements.
+
+### 3.2.3 Instrumentation and Artefacts
+
+Every run writes a manifest recording the model identifier, provider,
+temperature, tokenizer, prompt hash, seeds and condition flags, together with
+per-row metrics and, where traces are retained, per-step token costs. Token
+cost is recorded from provider usage where the provider returns it and from a
+documented punctuation-aware approximation otherwise; which of the two applies
+is recorded per row rather than assumed, because mixing the two silently would
+make token columns incomparable.
+
+## 3.3 Budget Regimes and Stress Conditions
+
+The departmental template allocates this position to oversampling for class
+imbalance, which has no counterpart in a systems study. The analogous
+methodological role — systematically varying the conditions under which the
+system must operate, so that results are not an artefact of one convenient
+setting — is performed here by two crossed factors: budget regimes and stress
+conditions.
+
+### 3.3.1 Budget Regimes
+
+Three named regimes instantiate the explicit allowance that the literature
+leaves implicit. Each sets context capacity, retrieval width, archive
+threshold, admission gates and the cost and risk weights used in ranking.
+
+| Parameter | Strict | Balanced | Generous |
+|---|---|---|---|
+| Maximum context tokens | 75 | 130 | 210 |
+| Maximum retrievals per step | 2 | 3 | 5 |
+| Maximum episodic items before archiving | 6 | 12 | 24 |
+| Fact-index capacity | 6 | 8 | 12 |
+| Recall sources admitted after the index | 0 | 0 | 1 |
+| Relevance gate | 0.09 | 0.06 | 0.035 |
+| Safety gate | 0.30 | 0.35 | 0.30 |
+| Cost weight | 1.30 | 0.95 | 0.65 |
+| Risk weight | 1.80 | 1.30 | 0.95 |
+
+Strict regimes retrieve less and penalise cost and risk more heavily; generous
+regimes admit more at a lower cost penalty. The admission gates remain in force
+in every regime, which is why relaxing the weights does not by itself admit
+poisoned material. These limits govern the deterministic store; in the live
+agent the window is the model's own prompt budget, and the same controller
+decides which memories enter that prompt.
+
+### 3.3.2 Stress Conditions
+
+Instances are additionally evaluated under five conditions — clean, noisy,
+stale, conflicting and poisoned — so that robustness is measured rather than
+assumed. Where a clean condition and a perturbed condition are both present,
+retention is reported explicitly; where a protocol is clean-only, the retention
+column is omitted rather than reported as unity, since a measure with no
+perturbation to retain against is not informative.
+
+## 3.4 Controller State and Memory-Item Features
+
+Feature selection in this study concerns the quantities over which the
+controller ranks candidate memories and selects actions. Two feature sets are
+involved.
+
+### 3.4.1 Memory-Item Features and the Utility Function
+
+For a query *q* and a candidate memory item *m*, the implemented utility is
+
+> *U(m)* = *s(m)* + 1.8 · *r(m,q)* + safety(*m*) + τ(*m*) + κ(*m*)
+> − *w_c* · *c(m)*/40 − *w_ρ* · *ρ(m)*
+
+where *s(m)* ∈ [0,1] is salience, *r(m,q)* ∈ [0,1] is query–item relevance,
+*c(m)* is token cost and *ρ(m)* is risk. The coefficients on salience and
+relevance are fixed; the budget regime supplies the cost weight *w_c* and risk
+weight *w_ρ* together with the gates. The divisor 40 places token cost on a
+scale comparable with the unit-interval terms.
+
+Safety penalises untrusted and degraded items:
+
+> safety(*m*) = trust(*m*) − *ρ(m)* − 0.30 · 1[*m* is poisoned]
+> − 0.15 · 1[*m* is stale]
+
+The tier bonus τ(*m*) is 0.55 for semantic and plan-cache items, 0.15 for
+working memory, 0.05 for the archive and 0 for episodic traces. The kind bonus
+κ(*m*) is 2.25 for the fact index on a recall-style query and 0.45 otherwise,
+and 0.85 for a plan-cache item. Recall-style queries are detected from cues
+such as "recall", "earlier", "final deliverable" and "synthesise"; bare
+step-number phrasing is excluded because every turn contains it.
+
+An item enters the candidate pool only if all three admission conditions hold:
+relevance at or above the regime's relevance gate, safety at or above the
+safety gate, and positive utility. Candidates are then ordered by utility, and
+a diversity filter rejects an item whose term novelty against the already
+selected set falls below 0.20, which prevents the pack from filling with near
+duplicates. Packing additionally stops at the regime's retrieval-width and
+context-token limits.
+
+This design extends the relevance–recency–importance scoring of
+generative-agent memory (Park et al., 2023) with the three terms the research
+gap identified as missing: an explicit token-cost term, safety gating, and a
+tier-aware preference that distinguishes durable facts from raw traces.
+
+### 3.4.2 Controller State Features
+
+The learned controller observes a fixed 20-dimensional state comprising tier
+occupancies, budget-regime features, query cues, step progress and availability
+masks. These features were chosen to be cheap to compute, available at every
+decision point without an additional model call, and sufficient to express the
+conditions under which the interpretable teacher changes its own decision.
+
+## 3.5 Experimental Setup
+
+### 3.5.1 General Overview of the Modelling Architecture
+
+BA-HAM organises experience into five tiers. **Working memory** holds the
+active context for the current step. **Episodic memory** holds time-indexed
+traces of actions and observations. **Semantic memory** holds durable facts and
+maintains a compact fact index, which is the structure responsible for delayed
+recall. The **plan cache** holds reusable procedural templates. The
+**compressed archive** holds cold episodic material evicted from the episodic
+tier under capacity pressure.
+
+All agents, whether simulated or live, interact with the store through a single
+seam consisting of two operations: *retrieve*, which assembles a pack of
+memories subject to the budget, and *write*, which records new observations and
+performs maintenance. Confining architectural variation to this seam is what
+makes the comparison in Chapter Four a comparison of memory policies rather
+than of orchestrations, because every condition shares the same goal, tool
+surface, step cap and scoring.
+
+Two guarantees are enforced on every write, outside the model's action stream.
+If semantic memory is enabled, the fact index is refreshed. If the episodic
+tier exceeds its capacity, the oldest episodic items are archived. A sampled
+maintenance action cannot disable either guarantee, which is the structural
+difference from designs that delegate bookkeeping to the model (Packer et al.,
+2023).
+
+The research target is formulated as a constrained objective rather than a
+single scalar score: minimise the expected total token consumption of a memory
+policy subject to delayed recall remaining at or above a floor. The floor is
+set at 0.90 throughout. Agent success is deliberately left unconstrained and
+always reported, because the efficient operating point is expected to trade a
+small amount of raw success for a large reduction in cost, and collapsing that
+trade into one number would conceal the finding.
+
+### 3.5.2 Modelling Approach
+
+**Retrieval policy.** Retrieval proceeds in a fixed order. A recall query
+returns the fact index alone, with a generous regime permitted to append at
+most one provenance source. A non-recall query returns a matched plan-cache
+template together with the index when one is present, and otherwise returns an
+empty pack, so that the live transcript is not replayed as episodic context —
+a deliberate token-control decision justified by the fact that mid-horizon tool
+observations are already present in the conversation. When neither shortcut
+applies, items are scored by the utility function, the fact index is pinned
+when present, and the remainder is packed by utility and novelty until the
+budget is exhausted.
+
+**Learned controller.** The learned variant selects a multi-discrete action
+consisting of a retrieval route, a width *k* ∈ {1,2,3} and a maintenance
+operation. The route ranges over plan cache, fact index, episodic, semantic,
+archive and mixed; maintenance ranges over no-operation, update fact index and
+archive old items. The resulting action space has 6 × 3 × 3 = 54 members. The
+policy is a linear softmax over the 20-dimensional state, with illegal routes
+masked. If no checkpoint is loaded, or the sampled action is illegal or empty,
+or scoring fails, the controller falls back to the interpretable utility twin,
+so the learned component can degrade but cannot produce an invalid memory
+operation.
+
+**Comparator architectures.** Six comparators occupy the same seam. *Full
+context* retains the entire transcript and is the fidelity reference. *No
+memory* retains nothing and is the floor. *Summary-only* replaces history with a
+narrative. *Budgeted Retrieval* packs relevant items under top-*k* and
+context-token caps, in the spirit of adaptive retrieval (Asai et al., 2024;
+Jeong et al., 2024), and is the strongest simple baseline. *HiAgent* implements
+subgoal-chunked hierarchical working memory (Hu et al., 2025). *APC* implements
+keyword-keyed plan-template caching with adaptation on a hit (Zhang et al.,
+2025). Ablation conditions remove individual BA-HAM components.
+
+**Comparator fidelity and provenance.** Because a mechanism-level comparator
+can be made weak by accident, provenance was verified directly against public
+repositories. The HiAgent condition is informed by the authors' official code,
+pinned to a specific commit. Every material deviation from that code favours
+HiAgent: the authors compress completed subgoals with model-generated
+summaries, whereas the comparator uses deterministic extractive summaries that
+retain exact values and incur no summariser calls, and the comparator expands
+summarised subgoals automatically where the authors' agent expands them only on
+request. Any measured BA-HAM advantage over HiAgent is therefore conservative.
+For APC, no official implementation by the authors was located; the only public
+repository was created nine months after the paper by an unaffiliated author.
+The APC condition is accordingly labelled *paper-informed*, and the two
+engineering defaults taken from that third-party code — a single normalised
+cache key and LRU eviction at 128 entries — are disclosed as not originating in
+the paper.
+
+### 3.5.3 Training, Validation and Testing
+
+Only the learned controller is trained; all other conditions are
+rule-based and require no fitting.
+
+Training proceeds in two stages. **Behaviour cloning** imitates the utility
+teacher's actions from the same state features, which establishes a policy that
+is legal and roughly competent before any reward is applied. **REINFORCE**
+(Williams, 1992; Sutton & Barto, 2018) then updates the policy on
+delayed-recall trajectories under a shaped return that rewards task success and
+delayed recall and penalises normalised token cost.
+
+The split is strict and by seed. Training uses seeds 0–11. Evaluation uses
+held-out seeds 10,000–10,011 on the same task generators, regimes and scoring,
+so that the comparison with the teacher is out-of-sample with respect to seed
+while holding the task family fixed. Where logged retrieve episodes from real
+runs are mixed into imitation or replay, each training run records in its
+manifest whether such logs were used, so that checkpoints trained on different
+local trajectory sets are not compared as though identical.
+
+The scientific role of this component is explicitly *learnability of the action
+space*, not superiority over the teacher. Matching the teacher and falling
+short of it are both informative outcomes, and both are reported.
+
+### 3.5.4 Evaluation of Models
+
+Primary effectiveness and retention metrics are reported separately rather than
+collapsed into a weighted score.
+
+**Agent success rate (ASR)** is the proportion of evaluated tasks reaching the
+required final goal, where success requires that all deliverable checks pass.
+
+**Delayed recall, DR(*d*)**, is the proportion of memory-dependent tests at
+memory distance *d* for which the earlier information is correctly recalled and
+used in the final answer.
+
+**Robustness retention (RR)** is the ratio of perturbed-condition success to
+clean-condition success, averaged over perturbations, and is reported only
+where both conditions exist.
+
+Secondary resource metrics comprise total token consumption per task, mean
+tokens per step, and token reduction relative to the full-context reference.
+Because total tokens confound step count with per-step prompt size — each
+additional step is another billed call, and later steps are larger as the
+transcript grows — tokens per step is recorded on every row, and where per-step
+traces exist the tokens consumed through the shortest completed horizon are
+reported separately from the tail. A decomposition attributing the observed
+token gap to a step-count effect and a per-step-size effect is reported in
+Chapter Four, so that an apparent saving arising merely from early termination
+can be distinguished from a genuine reduction in context size.
+
+### 3.5.5 Statistical Tests
+
+**Paired cluster bootstrap.** Store-matrix contrasts are estimated by a paired
+cluster bootstrap in which the resampling unit is the task instance, that is
+the (task, seed) pair. All instances are resampled identically for every
+architecture, and all regimes belonging to an instance are kept together. This
+pairing is essential: a row-level bootstrap would understate the intervals
+because regimes within an instance are correlated, and unpaired resampling
+would discard the fact that every architecture faces the same instances. Two
+thousand replicates are drawn with a fixed seed, and percentile intervals are
+reported. Frontier membership is additionally reported as the proportion of
+replicates in which an architecture lies on the cost–quality front.
+
+**Confirmatory live analysis.** The pre-registered live protocol specifies its
+tests in advance. For each baseline, the hypotheses are that BA-HAM consumes
+fewer tokens; that its success is non-inferior within a margin of 0.10; and
+that neither contrast reverses sign between harness arms. The first two are
+judged on Bonferroni-adjusted paired cluster-bootstrap intervals across the
+confirmatory family of contrasts, and the third on a difference-in-differences
+between arms.
+
+**Exclusions.** Any instance carrying an infrastructure error for any
+architecture in any arm is excluded listwise from all comparisons, because
+scoring an exhausted API call as a quality failure would bias the comparison
+toward whichever condition happened to encounter a healthy endpoint. The number
+of exclusions is reported, and a run requiring the exclusion of more than one
+instance in five is declared inconclusive rather than reported as a result.
+
+**Harness-steering ablation.** Because the live loop contains workflow
+heuristics that could themselves produce an apparent memory effect, the live
+design crosses every condition with those heuristics enabled and disabled. This
+answers directly whether an observed ranking is a property of the memory
+architecture or of the harness assisting it.
+
+## 3.6 Reproducibility, Pre-Registration and Artefact Integrity
+
+Four controls support verification of the reported numbers and prevent the live
+protocol from being tuned after its outcome is observed.
+
+**Pre-registration.** The live protocol fixes its hypotheses, design and
+analysis in advance, with the analysis code committed alongside the
+registration. A run script freezes a protocol card recording the commit hash,
+the cryptographic hash of the task file, the model, the provider, the
+temperature and the condition flags, and refuses to begin a confirmatory run
+against an uncommitted working tree. The confirmatory stage is thereby bound to
+a specific state of both the code and the tasks.
+
+**Deviation log.** Every change made after registration is recorded with a date
+and a reason before any confirmatory result is read. The deviations logged to
+date are predominantly harness-infrastructure corrections surfaced by a
+validation pilot: a context window that silently truncated long prompts, an
+early-finish path that allowed one architecture to leave the horizon before the
+others, a phase checklist that miscounted a multi-instrument tool clause, and
+retry budgets for a rate-limited inference endpoint. Each was corrected,
+covered by a regression test, and disclosed rather than silently absorbed.
+
+**Artefact integrity.** The implementation ships with a unit and integration
+test suite together with static type checking. Among those tests is a
+consistency guard that recomputes every results table in this thesis from its
+committed source artefact and fails if any cell has drifted, so that the
+written document and the underlying data cannot diverge unnoticed. Each table
+caption names the command that regenerates it.
+
+**Determinism and disclosure.** The deterministic protocol is exactly
+reproducible. The live protocol is not, because model sampling is stochastic at
+the temperature used; for that protocol, seeds, temperature and model
+identifier are recorded per run, and single-run results are labelled as point
+estimates rather than presented with intervals.
+
+## 3.7 Ethical and Safety Considerations
+
+The study involves no human participants and no personal data, so no ethical
+clearance for human-subjects research was required. Three safety matters are
+nonetheless relevant.
+
+First, the live environment is a financial trading platform. Order placement is
+disabled throughout the primary runs, and the agent is used strictly as a
+memory-and-reporting workload. No claim is made about profitability, trading
+skill or market forecasting, and the architecture should not be construed as a
+financial product.
+
+Second, memory gating is a reliability mechanism, not a security control. The
+safety gates reduce the chance that stale, conflicting or poisoned items are
+retrieved, but they are not a defence against application-level prompt
+injection (Greshake et al., 2023), which requires controls outside the memory
+subsystem.
+
+Third, in any high-stakes deployment the architecture would require governance
+beyond what is studied here, including monitoring and human approval in front
+of consequential tool calls rather than only a gate on memory selection. This
+is stated as a limitation of scope, not as an implemented feature.
