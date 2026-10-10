@@ -1,0 +1,18 @@
+\documentclass[border=28pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\begin{document}
+\scalebox{3}{%
+\begin{tikzpicture}[scale=2.6, every node/.style={font=\large}]
+  \coordinate (F) at (0,3.3);
+  \coordinate (C) at (-3.1,0);
+  \coordinate (R) at (3.1,0);
+  \draw[thick] (F) -- (C) -- (R) -- cycle;
+  \node[align=center, above=4pt] at (F) {\textbf{Representational fidelity}\\{\normalsize flat transcripts}};
+  \node[align=center, below left=2pt and -12pt] at (C) {\textbf{Resource efficiency}\\{\normalsize summaries, plan caching}};
+  \node[align=center, below right=2pt and -12pt] at (R) {\textbf{Robustness}\\{\normalsize gated retrieval}};
+  \node[draw, rounded corners, fill=black!8, align=center, inner sep=7pt] at (0,1.25)
+    {\textbf{BA-HAM}\\{\normalsize budgeted hierarchical control}};
+\end{tikzpicture}%
+}
+\end{document}

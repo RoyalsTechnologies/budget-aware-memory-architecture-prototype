@@ -108,14 +108,23 @@ recall; language-model agents; tool-using agents
 
 # DEDICATION
 
-*(To be completed.)*
+To my family, for their patience and support throughout this programme.
 
 ---
 
 # ACKNOWLEDGEMENT
 
-*(To be completed. Acknowledge supervision by Prof. Isaac Wiafe, the Department
-of Computer Science, and any institutional or family support.)*
+I am grateful to my supervisor, Prof. Isaac Wiafe, for his guidance, his
+critical reading of successive drafts, and his insistence that every claim in
+this work be matched to the evidence that supports it.
+
+I thank the faculty and staff of the Department of Computer Science,
+University of Ghana, for their instruction and for the research environment in
+which this study was carried out, and the School of Graduate Studies for its
+administrative support.
+
+Finally, I thank my family and friends for their encouragement and forbearance
+over the course of this research.
 
 ---
 
@@ -670,11 +679,13 @@ the operating point should be a designed and measurable quantity rather than an
 emergent property of a retrieval heuristic. Figure 2.1 depicts this
 positioning.
 
-> **Figure 2.1.** The memory management trilemma. Representational fidelity
-> (flat transcripts), resource efficiency (summaries, plan caching) and
-> robustness (gated retrieval) occupy the vertices. BA-HAM is positioned in the
-> interior as a controller that moves the operating point among the three,
-> rather than as a vertex that maximises all three simultaneously.
+![figure](figures/figure2_1.png)
+
+**Figure 2.1.** The memory management trilemma. Representational fidelity
+(flat transcripts), resource efficiency (summaries, plan caching) and
+robustness (gated retrieval) occupy the vertices. BA-HAM is positioned in the
+interior as a controller that moves the operating point among the three,
+rather than as a vertex that maximises all three simultaneously.
 
 ## 2.13 Comparative Analysis and the Research Gap
 
@@ -872,6 +883,8 @@ conditions.
 Three named regimes instantiate the explicit allowance that the literature
 leaves implicit. Each sets context capacity, retrieval width, archive
 threshold, admission gates and the cost and risk weights used in ranking.
+
+**Table 3.1.** Budget regimes implemented in the deterministic store.
 
 | Parameter | Strict | Balanced | Generous |
 |---|---|---|---|

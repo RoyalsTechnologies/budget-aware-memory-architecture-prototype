@@ -88,3 +88,19 @@ docker-compose.override.yml
 
 # Notebooks
 .ipynb_checkpoints/
+
+# LaTeX build artefacts
+manuscript/*.aux
+manuscript/*.bbl
+manuscript/*.blg
+manuscript/*.fdb_latexmk
+manuscript/*.fls
+manuscript/*.out
+manuscript/.apa-build/
+manuscript/.ieee-build/
+manuscript/ieee-build/
+thesis/figures/*.aux
+thesis/figures/*.fls
+thesis/figures/*.log
+thesis/figures/*.fdb_latexmk
+thesis/figures/*.pdf
