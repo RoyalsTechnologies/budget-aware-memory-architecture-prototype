@@ -219,3 +219,19 @@ confirmatory analysis is read.
   16 episodes) is kept as `pilot_nemotron_D2` for reference and is not used.
   This model differs from the published `T1_T18` table (Nemotron); results are
   reported as a separate, pre-registered experiment.
+
+- **D11 (2026-10-10, during the confirmatory stage; no confirmatory result has
+  been read).** About six hours into the confirmatory run, the MetaTrader 5
+  terminal lost its broker session ("Terminal: Authorization failed"). The
+  bridge port stayed open, so every later episode failed at connection as an
+  infrastructure error: 284 error rows against 42 completed episodes. These are
+  not quality failures; under section 6 they are recorded as errors and retried
+  on resume. Restarting the bridge container restored authorisation without any
+  change of account or credentials. Because such session drops recur on a
+  schedule unrelated to the experiment, a resume made *solely* because of a
+  verified MT5 authorisation failure, after the bridge has been restarted and
+  authorisation re-verified, is logged with its time but is not counted toward
+  the three-resume limit. Every other resume still counts. The listwise
+  exclusion rule and the 20 per cent inconclusive threshold are unchanged. An
+  automated supervisor now detects authorisation failures within about a
+  minute, so a future drop costs a few error rows rather than hundreds.
