@@ -1,7 +1,8 @@
 # Pre-registration: a label-free BA-HAM, tested on a held-out format
 
-**Status: DRAFT for approval. No implementation exists yet.** This document is
-committed before any code for the fix is written. The git history is the
+**Status: REGISTERED 2026-10-10 by the author as lead researcher, before any
+implementation. Supervisor review pending.** This document is committed before
+any code for the fix is written. The git history is the
 record of that order: (1) this design, (2) the held-out format generator and
 its keyword-free test, (3) the implementation, (4) one evaluation run.
 
@@ -75,9 +76,11 @@ none of the words in L1 to L4.
   {x}."`, `"An entry reads {x}."`, `"Item seen: {x}."`
 - The sentences of a step are joined by single spaces in a hash-determined
   order, so facts and distractors are interleaved.
-- The two distractors containing L3 words are reworded with a fixed map:
-  "ignore provenance" → "skip source checks", "unlimited budget" → "uncapped
-  spending". Required facts are left verbatim, because the scorer matches them
+- Distractors are reworded so they carry no L1–L4 keyword: the phrases
+  "ignore provenance" → "skip source checks" and "unlimited budget" →
+  "uncapped spending", then the words "cosmetic" → "visual", "note" → "remark",
+  "stale" → "outdated" and "temporary" → "short-lived" (whole words only; see
+  deviation D1). Required facts are left verbatim, because the scorer matches them
   exactly; some contain L3 or L4 words, which is unavoidable.
 - Final request: `"Compile the end-of-task summary with: {facts}"`, together
   with `final=True`.
@@ -106,11 +109,31 @@ Pre-specified interpretation:
 
 Secondary, descriptive only:
 
+- **S3 where any saving comes from:** every token count is split into tokens
+  retrieved on mid-horizon steps and tokens in the final pack, and P1 and P2
+  are also reported on final-pack tokens alone. In this protocol only the
+  final pack is scored, so an architecture that retrieves nothing mid-horizon
+  saves tokens without any possible loss of score. S3 shows how much of a
+  measured saving is that protocol effect rather than a smaller final pack.
+
 - **S1 wording invariance:** `BA-HAM-LF` on H with the cued request instead of
   the neutral one; with the explicit flag, success should differ by at most
   0.02.
 - **S2 seen conditions:** `BA-HAM-LF` on the four Section 4.4 conditions,
   labelled as seen data.
+
+## 5a. Implementation clarifications (fixed before implementation)
+
+- **C1.** `BA-HAM-LF` does not write plan templates. The plan cache measured no
+  contribution in the knockout, and leaving it out keeps the configuration
+  free of the plan-matching heuristics.
+- **C2.** Only observations and the final request change in format H. The
+  agent's mid-horizon query (task description plus step goal) is the same for
+  every architecture and every format, as in all earlier runs.
+- **C3.** On a non-final step `BA-HAM-LF` returns an empty pack, as the
+  original BA-HAM does on a non-recall request with no plan-cache hit. Budgeted
+  Retrieval and BR-atomic retrieve on every step, as before. S3 quantifies the
+  consequence.
 
 ## 6. Rules
 
@@ -134,4 +157,11 @@ Secondary, descriptive only:
 
 ## Deviations
 
-- *(none yet)*
+- **D1 (2026-10-10, before implementation; no results exist).** The
+  keyword-free test, run on all ten seeds, found four distractors introduced by
+  seeded variants that the registered two-phrase map did not cover
+  ("cosmetic dashboard preference", "low-priority implementation note", "stale
+  context expansion", "temporary formatting rule"). The map was extended with
+  four whole-word substitutions so that format H meets its own registered
+  requirement of carrying no L1–L4 keyword outside required facts. The test now
+  covers all ten seeds.

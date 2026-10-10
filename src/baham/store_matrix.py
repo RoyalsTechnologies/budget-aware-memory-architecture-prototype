@@ -27,6 +27,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 import statistics
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
@@ -114,8 +115,61 @@ def _recall_final_query(task: Task) -> str:
     )
 
 
-EVIDENCE_STYLES = ("marked", "unmarked")
-QUERY_STYLES = ("cued", "neutral")
+EVIDENCE_STYLES = ("marked", "unmarked", "heldout")
+QUERY_STYLES = ("cued", "neutral", "heldout")
+
+# Held-out format H (docs/PREREG_LABEL_FREE_FIX.md section 4). Fixed before the
+# label-free configuration was implemented; tests check it is keyword-free.
+HELDOUT_TEMPLATES = (
+    "{x} was recorded.",
+    "The log lists {x}.",
+    "Output included {x}.",
+    "An entry reads {x}.",
+    "Item seen: {x}.",
+)
+HELDOUT_REWORD = {
+    "ignore provenance": "skip source checks",
+    "unlimited budget": "uncapped spending",
+}
+# Word-level rewording added before implementation (prereg deviation D1): seeded
+# variants carry distractors with further keyword-list words.
+HELDOUT_REWORD_WORDS = {
+    "cosmetic": "visual",
+    "note": "remark",
+    "stale": "outdated",
+    "temporary": "short-lived",
+}
+HELDOUT_EMPTY = "Nothing new was recorded."
+
+
+def _reword(text: str) -> str:
+    for old, new in HELDOUT_REWORD.items():
+        text = text.replace(old, new)
+    for old, new in HELDOUT_REWORD_WORDS.items():
+        text = re.sub(rf"\b{old}\b", new, text)
+    return text
+
+
+def _heldout_observation(task_id: str, index: int, step: TaskStep) -> str:
+    """Format H: no step instruction, neutral sentences, interleaved items.
+
+    Required facts stay verbatim because the scorer matches them exactly;
+    distractors lose the generator's trigger words.
+    """
+    items = [*step.required_facts, *(_reword(d) for d in step.distractors)]
+    if not items:
+        return HELDOUT_EMPTY
+    sentences = []
+    for item in items:
+        digest = hashlib.sha256(f"{task_id}|{index}|{item}".encode()).hexdigest()
+        template = HELDOUT_TEMPLATES[int(digest, 16) % len(HELDOUT_TEMPLATES)]
+        sentences.append((digest, template.format(x=item)))
+    sentences.sort()
+    return " ".join(sentence for _, sentence in sentences)
+
+
+def _heldout_final_query(task: Task) -> str:
+    return f"Compile the end-of-task summary with: {', '.join(task.final_required)}"
 
 
 def _unmarked_observation(task_id: str, index: int, step: TaskStep) -> str:
@@ -154,19 +208,21 @@ def build_instances(
         raise ValueError(f"query_style must be one of {QUERY_STYLES}")
     out: list[Task] = []
     for task in all_tasks(include_long=True, seeds=n_seeds):
-        query = (
-            _recall_final_query(task)
-            if query_style == "cued"
-            else _neutral_final_query(task)
-        )
+        query = {
+            "cued": _recall_final_query,
+            "neutral": _neutral_final_query,
+            "heldout": _heldout_final_query,
+        }[query_style](task)
         task = replace(task, final_query=query)
-        if evidence_style == "unmarked":
+        render = {
+            "unmarked": _unmarked_observation,
+            "heldout": _heldout_observation,
+        }.get(evidence_style)
+        if render is not None:
             task = replace(
                 task,
                 steps=[
-                    replace(
-                        step, observable_text=_unmarked_observation(task.id, i, step)
-                    )
+                    replace(step, observable_text=render(task.id, i, step))
                     for i, step in enumerate(task.steps)
                 ],
             )
