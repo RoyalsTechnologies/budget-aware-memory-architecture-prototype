@@ -235,3 +235,19 @@ confirmatory analysis is read.
   exclusion rule and the 20 per cent inconclusive threshold are unchanged. An
   automated supervisor now detects authorisation failures within about a
   minute, so a future drop costs a few error rows rather than hundreds.
+- **D12 (2026-10-10, during the confirmatory stage; no confirmatory result has
+  been read).** At about 13:18 UTC the Docker virtual machine hosting the MT5
+  bridge stopped, leaving the Docker daemon unresponsive. The running episode
+  blocked on a bridge call and no episode completed for about 40 minutes. The
+  run was stopped, Docker was restarted, the bridge container was restarted and
+  MT5 authorisation was verified before resuming. D11's exemption is extended
+  to this class of failure: a resume made solely because the bridge or the
+  Docker VM was verifiably unavailable (Docker daemon not responding within 20
+  s, or the bridge container not healthy), after the service has been restored
+  and authorisation verified, is logged but not counted toward the three-resume
+  limit. Under the original rule this resume would have been the second counted
+  resume of the steering-on arm; that count is reported. Resumes for any other
+  reason still count, and the exclusion and inconclusive rules are unchanged.
+  The supervisor now checks Docker and bridge health every minute and recovers
+  this class of failure automatically.
+
