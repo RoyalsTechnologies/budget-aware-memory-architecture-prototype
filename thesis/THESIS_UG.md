@@ -389,3 +389,354 @@ comparison, and the threats to validity that qualify each finding.
 
 **Chapter Five** offers concluding remarks, revisits the contributions against
 the evidence obtained, and sets out future work.
+
+---
+
+# CHAPTER TWO
+
+# LITERATURE REVIEW
+
+## 2.1 Approach to the Review
+
+This review situates the proposed architecture among the principal families of
+memory management for language-model agents. Several surveys map the same
+design space from complementary angles: autonomous agent architectures (Wang et
+al., 2024a), augmented language models (Mialon et al., 2023),
+retrieval-augmented generation (Gao et al., 2024), and agent memory
+specifically (Zhang et al., 2024). The review is organised by *mechanism*
+rather than by publication venue or chronology, because the central argument of
+this thesis concerns what a mechanism decides to keep, and at what cost, rather
+than which system reported the highest score on a particular benchmark.
+
+The stance taken is that of design science (Hevner et al., 2004): an artefact
+is justified by the problem it addresses and by a comparative evaluation
+against alternatives, not by novelty of taxonomy alone. Accordingly, each
+family below is reviewed for the specific property this thesis measures —
+whether an exact fact introduced early in an episode survives to a later step
+that must restate it, and what context budget that survival consumes. Families
+are then compared on common dimensions in Section 2.13, which identifies the
+gap the artefact addresses.
+
+## 2.2 Context as Agent Memory
+
+Instruction tuning and few-shot prompting made it practical to treat a long
+transcript as an agent's memory (Brown et al., 2020; Ouyang et al., 2022). The
+simplest such memory is the chronological record of queries, intermediate
+reasoning, tool invocations and observations, carried forward in full. Methods
+that elicit explicit deliberation lengthen that record further, whether as a
+linear chain (Wei et al., 2022) or as a search over branching thoughts (Yao et
+al., 2023b).
+
+The flat transcript has one decisive virtue: it is lossless with respect to
+order and detail. Nothing is discarded, so no decision about relevance can be
+made incorrectly. Its weaknesses are equally clear. Standard self-attention
+scales quadratically in sequence length (Vaswani et al., 2017), so both cost
+and latency rise as an episode proceeds, and the marginal cost of step *n* is
+greater than that of step *n−1*. A substantial engineering literature attacks
+this constant: sparse and windowed attention (Beltagy et al., 2020), linear
+position biases that extrapolate beyond the trained length (Press et al.,
+2022), IO-aware exact attention kernels (Dao et al., 2022), attention-sink
+streaming for unbounded inputs (Xiao et al., 2024), and paged key-value
+management for high-throughput serving (Kwon et al., 2023). These advances
+materially reduce the price of a long context. Crucially, however, none of them
+answers the question of *which* past observation ought to occupy the prompt;
+they make a long context cheaper to process rather than deciding its contents.
+
+A second limitation is behavioural rather than computational. Models use
+information placed in the middle of a long context less reliably than
+information at its beginning or end, an effect characterised as
+lost-in-the-middle (Liu et al., 2024). The practical consequence is that
+appending more history is not equivalent to remembering more: beyond some
+length, additional context can dilute attention over the items that matter.
+Flat context is therefore best understood as a high-fidelity, low-efficiency
+reference point — the condition against which any memory policy must justify
+its losses, and the condition this thesis uses as the upper bound on quality
+and cost.
+
+## 2.3 Tool-Using Agent Architectures
+
+The memory problem becomes concrete only when an agent acts. ReAct established
+the pattern of interleaving reasoning traces with tool calls so that each
+observation informs subsequent reasoning (Yao et al., 2023a). Subsequent work
+taught models to invoke tools directly (Schick et al., 2023), scaled the tool
+surface to thousands of web APIs (Qin et al., 2024), and established demanding
+evaluation settings in software maintenance (Jimenez et al., 2024; Yang et al.,
+2024) and browser-based tasks (Zhou et al., 2024). Multi-agent conversation
+frameworks coordinate several such loops within one application (Wu et al.,
+2023).
+
+These architectures are the reason memory management matters. Every tool result
+is a candidate item that some later step may require, and the number of such
+items grows linearly with the horizon while the usable prompt does not. The
+present thesis studies the retention decision inside such a loop. It does not
+propose a new tool-use benchmark, and it holds the agent loop fixed so that
+differences between conditions are attributable to memory policy.
+
+## 2.4 Retrieval-Augmented Memory
+
+Retrieval-augmented generation indexes external text and inserts a small
+retrieved subset into the prompt at inference time (Lewis et al., 2020). The
+pattern was established for knowledge-intensive question answering through
+pretrained retrievers (Guu et al., 2020), dense passage retrieval (Karpukhin et
+al., 2020), and retrieval during pretraining (Borgeaud et al., 2022). Agent
+frameworks apply the same machinery to an agent's own past observations, using
+lexical ranking (Robertson & Zaragoza, 2009), sentence embeddings (Reimers &
+Gurevych, 2019) and approximate nearest-neighbour indexes (Johnson et al.,
+2021), typically scored by cosine similarity between a query embedding and an
+item embedding.
+
+The decisive advantage is that prompt length is decoupled from horizon length:
+an episode of two hundred steps need not produce a prompt of two hundred steps.
+Two limitations persist, and both are material to delayed recall. First,
+semantic similarity is temporally blind. A superseded value — a stale balance,
+a withdrawn instruction — may outrank its own replacement because the two are
+lexically and semantically near-identical. Ranking by similarity alone
+therefore provides no principled mechanism for preferring the current fact over
+its predecessor. Second, retrieved fragments are unstructured with respect to
+the task, so a prompt can fill with redundant or mutually irrelevant chunks
+that collectively consume budget without adding evidence.
+
+Refinements address parts of this. Self-reflective retrieval learns when to
+retrieve at all and critiques retrieved passages before use (Asai et al.,
+2024), and adaptive retrieval varies effort according to query complexity
+(Jeong et al., 2024). Generative-agent memory is particularly relevant here: it
+scores items by a combination of relevance, recency and importance (Park et
+al., 2023), demonstrating that similarity need not be the sole criterion. That
+multi-criteria idea directly informs the utility controller specified in
+Chapter Three, which extends it with explicit token-cost, safety, tier and
+novelty terms so that the token allowance itself participates in ranking.
+
+## 2.5 Operating-System-Style Memory Management
+
+MemGPT draws an explicit analogy to virtual memory, treating the context window
+as working memory and an external store as archival memory, with the model
+issuing its own read and write operations to page information between them
+(Packer et al., 2023). The analogy is expressive and has proved influential: it
+makes paging a first-class agent behaviour and supports conversations far
+longer than the window.
+
+The design also relocates bookkeeping into the model's action stream, which
+introduces a reliability concern directly relevant to this thesis. Because the
+model must emit correct memory operations, a malformed argument or a simply
+omitted memory call can drop or corrupt state, and the failure is silent. More
+fundamentally, the model is asked to regulate its own token budget, which is a
+weak guarantee over long tool loops where attention is already contested. The
+architecture proposed here retains the tiered-store insight while moving
+admission, eviction and packing into a controller *outside* the model's action
+stream, so that the guarantees are structural rather than dependent on the
+model's compliance.
+
+## 2.6 Summarisation and Prompt Compression
+
+A widely used strategy bounds the prompt by periodically replacing the raw
+transcript with a shorter narrative, and prompt-compression methods make the
+same trade explicitly in service of faster, cheaper inference (Jiang et al.,
+2023). Recursive abstractive processing builds a hierarchy of summaries that
+can be retrieved at varying granularity (Sarthi et al., 2024).
+
+These methods are effective at their stated objective and lossy in exactly the
+dimension that long-horizon factual tasks test. Compression preserves gist and
+discards surface form; exact numerals, identifiers, timestamps and short
+evidence strings are the first casualties. A summary stating that the account
+was "adequately funded" cannot satisfy a later requirement to restate the
+balance to two decimal places. This specific failure mode is the reason the
+present study measures delayed recall as a separate construct from task
+success, rather than assuming that a successful-looking final answer implies
+retention.
+
+## 2.7 Hierarchical Working Memory
+
+HiAgent organises in-trial working memory around subgoals rather than around a
+flat turn sequence (Hu et al., 2025). The model proposes subgoals; the
+trajectory of a completed subgoal may be replaced by a summary while the active
+subgoal retains full action–observation detail. The authors report both higher
+success and shorter contexts on long-horizon agent benchmarks, which
+establishes that structuring working memory by task hierarchy is a productive
+direction.
+
+With respect to the problem posed in this thesis, the mechanism remains
+budget-blind in a specific sense: the growth of retained context follows the
+task's subgoal structure rather than an explicit token regime, so there is no
+quantity corresponding to "the context allowance this step is permitted to
+spend". The design also centres on in-trial working memory, and does not
+separate a durable factual index from a procedural store of reusable plans.
+The HiAgent condition evaluated in Chapter Four is accordingly a
+*mechanism-level* comparator — subgoal-centred hierarchical working memory
+operating inside the same agent loop and under the same budget — and is not
+presented as a reproduction of the authors' complete system. The fidelity of
+that comparator, and the direction in which each deviation from the authors'
+published code biases the comparison, are documented in Chapter Three.
+
+## 2.8 Procedural Memory and Plan Caching
+
+Agentic Plan Caching extracts structured plan templates from completed
+executions, matches incoming requests against the cache, and adapts a matched
+template using a lighter model (Zhang et al., 2025). On agent-serving workloads
+the approach reports substantial reductions in cost and latency while retaining
+most of the accuracy of an uncached planner. A related family stores reusable
+skills (Wang et al., 2023), induced workflows (Wang et al., 2024b), distilled
+experiential lessons (Zhao et al., 2024), and verbal self-reflections (Shinn et
+al., 2023).
+
+The common property is that the reused memory is *procedural*: it encodes how a
+class of tasks is accomplished. Instance-specific observations — this account's
+balance, this instrument's indicator reading, this file's path — fall outside
+such a cache unless a separate store holds them. A plan cache is therefore, in
+the terminology adopted here, factually blind, and cannot by itself satisfy a
+delayed-recall requirement. This is not a defect of plan caching but a
+statement of its scope, and it motivates the architectural separation of
+procedural and factual tiers adopted in Chapter Three. The APC condition in
+Chapter Four implements this procedural mechanism inside the shared harness;
+because no official implementation by the original authors was located, that
+condition is paper-informed, a provenance matter documented in Chapter Three.
+
+## 2.9 Self-Evolving and Graph-Structured Memory
+
+A more recent direction constructs, links and revises memories rather than only
+retrieving them. Long-term conversational stores (Zhong et al., 2024),
+production memory layers (Chhikara et al., 2025), agentic self-organising notes
+(Xu et al., 2025), and graph-structured indexes over a corpus (Edge et al.,
+2024; Gutiérrez et al., 2024) all improve how memories are *written*, on the
+reasonable premise that better-organised memory retrieves better.
+
+These gains are purchased with additional model calls for extraction, linking
+and consolidation. That cost sharpens rather than answers the question this
+thesis addresses: at runtime, under a finite allowance, when is additional
+memory work justified? The controller proposed here is complementary to such
+writers — it can sit in front of a richer memory constructor and decide when to
+invoke it — and the present evaluation deliberately does not include these
+systems as comparators, because doing so would confound write-time
+sophistication with the read-time budgeting under study. A layered memory has
+also been applied within a trading agent (Yu et al., 2024); the present work
+shares the domain of its live protocol with that line but evaluates memory
+behaviour, not trading performance.
+
+## 2.10 Memory Integrity and Poisoned Context
+
+Indirect prompt injection demonstrates that untrusted text retrieved into a
+tool-using application can redirect model behaviour (Greshake et al., 2023). A
+memory store that retrieves its own accumulated notes inherits this exposure
+with an additional twist: a stale, conflicting or deliberately poisoned item can
+outrank the item the task actually requires, and the corruption persists across
+steps because it has been written to memory. Robustness in the sense used in
+this thesis therefore denotes the gating of such items at retrieval time. The
+safety gates specified in Chapter Three are a response to this failure mode
+within the memory layer; they are explicitly *not* offered as a defence against
+application-level prompt injection, which requires controls outside the memory
+subsystem.
+
+## 2.11 Cognitive Foundations of the Tier Taxonomy
+
+The tier names used in this thesis echo a long tradition in cognitive
+psychology: the separation of short-term and long-term stores (Atkinson &
+Shiffrin, 1968), the distinction between episodic and semantic memory (Tulving,
+1972), and the episodic buffer within working memory (Baddeley, 2000). A
+language-agent architecture has made this correspondence explicit, mapping
+agent components onto a cognitive vocabulary (Sumers et al., 2024).
+
+The position adopted here is deliberately modest. These names are used as an
+engineering substrate because they describe the functional distinctions the
+system actually implements — transient context, time-indexed traces, durable
+facts, reusable procedures and cold storage. No claim is made that the
+architecture models human memory, nor that the categories are a contribution of
+this work. The claim under test is about control under budget, not about
+cognitive fidelity.
+
+## 2.12 The Memory Management Trilemma
+
+The preceding families motivate the central analytical device of this thesis.
+No reviewed mechanism simultaneously maximises three properties that
+long-horizon agents require:
+
+1. **Representational fidelity.** Precise, instance-specific details remain
+   available after many intervening steps.
+2. **Resource efficiency.** Token consumption, latency and monetary cost remain
+   bounded as the horizon grows.
+3. **Robustness.** Noisy, stale, conflicting and poisoned items are
+   down-weighted or excluded from retrieval.
+
+The positions of the families follow from the analysis above. Flat transcripts
+sit near fidelity, discarding nothing and paying in quadratic cost and
+mid-context dilution. Summarisation and plan caching sit near efficiency,
+bounding the prompt while discarding exact values or ignoring instance facts
+altogether. Retrieval and operating-system-style memory attempt to span
+fidelity and robustness, and pay either in bookkeeping overhead delegated to
+the model or in unbounded, similarity-ranked context.
+
+The thesis does not claim to dissolve this tension. It claims that the tension
+is best managed by an explicit controller that occupies the interior of the
+space and can be *moved* within it by changing a budget regime — that is, that
+the operating point should be a designed and measurable quantity rather than an
+emergent property of a retrieval heuristic. Figure 2.1 depicts this
+positioning.
+
+> **Figure 2.1.** The memory management trilemma. Representational fidelity
+> (flat transcripts), resource efficiency (summaries, plan caching) and
+> robustness (gated retrieval) occupy the vertices. BA-HAM is positioned in the
+> interior as a controller that moves the operating point among the three,
+> rather than as a vertex that maximises all three simultaneously.
+
+## 2.13 Comparative Analysis and the Research Gap
+
+Table 2.1 compares the families on the dimensions that matter for budgeted
+long-horizon operation. Entries describe design emphasis, not measured
+dominance on any particular benchmark; the measured comparison is reported in
+Chapter Four.
+
+**Table 2.1.** Qualitative comparison of agent-memory families.
+
+| Dimension | Flat | RAG | MemGPT | Summary | HiAgent | APC | BA-HAM |
+|---|---|---|---|---|---|---|---|
+| Context efficiency | Low | Medium | Medium | High | Medium | High | High * |
+| Temporal awareness | High | Low | Medium | Low | High | Low | High |
+| Model bookkeeping burden | None | Low | High | Low | Low | Low | Low |
+| Unit of abstraction | Trace | Chunk | Mixed | Narrative | Subgoal | Plan | Plan + fact |
+| Noise handling | Low | Low | Medium | Low | Medium | Varies | Explicit gates |
+| Explicit budget regimes | None | Limited | Limited | Limited | Limited | Limited | Explicit |
+
+\* High context efficiency is a *design goal* of the artefact. The measured
+quality–cost trade-off is reported in Chapter Four and is a trade-off, not
+dominance on every metric.
+
+Three specific gaps emerge from this comparison, and together they define the
+contribution of this thesis.
+
+First, **budgeted retrieval caps context without maintaining a hierarchy.**
+Capping top-*k* and context tokens is genuinely budget-aware, and it is the
+strongest simple baseline evaluated in Chapter Four. It provides no tiered
+maintenance, no archive, no procedural store and no learned policy, so the
+allowance is enforced but not *allocated* according to what different kinds of
+memory are worth.
+
+Second, **hierarchical working memory structures context without budgeting
+it.** HiAgent demonstrates the value of organising in-trial memory by subgoal,
+yet exposes neither an explicit token regime nor a controller that arbitrates
+between a durable factual index and a procedural cache.
+
+Third, **plan caching reuses procedure without guaranteeing factual recall.**
+APC substantially reduces planning cost, and by construction does not index the
+instance-specific evidence that delayed-recall tasks require.
+
+The gap addressed by this work is therefore the *conjunction*: an explicit
+budget regime, an architectural separation of procedural from factual memory,
+and an active controller that allocates the allowance between them — evaluated
+under a single agent interface so that the mechanisms are compared rather than
+the orchestrations around them.
+
+## 2.14 Chapter Summary
+
+This chapter reviewed agent memory by mechanism: flat context and the
+efficiency methods that make it cheaper without deciding its contents;
+tool-using architectures that generate the retention problem;
+retrieval-augmented memory and its temporal blindness; operating-system-style
+paging and its delegation of bookkeeping to the model; summarisation and its
+loss of exact values; hierarchical working memory and its budget-blindness;
+plan caching and its factual blindness; self-evolving and graph-structured
+writers and their additional call cost; and the integrity risk that a
+self-retrieving store incurs. It established the
+fidelity–efficiency–robustness trilemma as the analytical frame, positioned the
+proposed architecture in the interior of that space, and identified the
+research gap as the absence of an explicit control formulation that budgets
+allocation across separated procedural and factual tiers. Chapter Three
+specifies the architecture, the formulation and the methodology by which these
+claims are tested.
