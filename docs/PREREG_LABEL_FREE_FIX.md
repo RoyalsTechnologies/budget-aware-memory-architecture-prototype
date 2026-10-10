@@ -135,6 +135,12 @@ Secondary, descriptive only:
   Retrieval and BR-atomic retrieve on every step, as before. S3 quantifies the
   consequence.
 
+- **C4.** BR-atomic packs up to the same item cap as `BA-HAM-LF` (the regime's
+  fact-index cap, 6 / 8 / 12) and the same context-token cap. With Budgeted
+  Retrieval's own cap of 2 / 3 / 5 items it could not hold all five facts some
+  tasks require under the strict regime, and P2 would then measure a difference
+  in caps rather than in control. Recorded before the evaluation run.
+
 ## 6. Rules
 
 1. The held-out evaluation runs once.

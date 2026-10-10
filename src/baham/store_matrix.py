@@ -72,6 +72,7 @@ class MatrixRow:
     success: float
     delayed_recall: float
     token_cost: int
+    final_tokens: int = 0
 
 
 @dataclass
@@ -262,6 +263,7 @@ def evaluate_store_matrix(
                         success=episode.success,
                         delayed_recall=episode.delayed_recall,
                         token_cost=episode.token_cost,
+                        final_tokens=episode.final_tokens,
                     )
                 )
 

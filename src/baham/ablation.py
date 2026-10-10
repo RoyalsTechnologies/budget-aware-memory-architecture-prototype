@@ -50,6 +50,7 @@ class KnockoutRow:
     plan_cache_items: int
     archive_items: int
     episodic_items: int
+    final_tokens: int = 0
 
 
 @dataclass
@@ -117,8 +118,8 @@ def run_knockout_episode(
         rl_horizon=len(task.steps),
     )
 
-    def _retrieve(query: str) -> list[Any]:
-        items = agent.retrieve(query)
+    def _retrieve(query: str, *, final: bool = False) -> list[Any]:
+        items = agent.retrieve(query, final=final)
         agent.token_cost += sum(item.token_cost for item in items)
         return items
 
@@ -127,7 +128,7 @@ def run_knockout_episode(
         _retrieve(query)
         agent.write(task, idx, step.observation(), step.need)
 
-    final_items = _retrieve(task.query_for_final())
+    final_items = _retrieve(task.query_for_final(), final=True)
     text = "\n".join(item.content for item in final_items)
     success, delayed, _shaped = _score_episode(task, text, agent.token_cost)
     return KnockoutRow(
@@ -143,6 +144,7 @@ def run_knockout_episode(
         plan_cache_items=len(agent.memory.plan_cache),
         archive_items=len(agent.memory.archive),
         episodic_items=len(agent.memory.episodic),
+        final_tokens=sum(item.token_cost for item in final_items),
     )
 
 
