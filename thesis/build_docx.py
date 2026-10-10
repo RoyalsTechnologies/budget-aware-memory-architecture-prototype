@@ -49,6 +49,7 @@ FRONT_TITLES = {
 def runs(text: str, *, bold=False, italic=False, size=None) -> str:
     """Convert **bold** / *italic* markdown into w:r runs."""
     out = []
+    text = text.replace("\\*", "\x00")  # escaped asterisk is a literal character
     for piece in re.split(r"(\*\*.+?\*\*|\*[^*\n]+?\*|`[^`\n]+`)", text):
         if not piece:
             continue
@@ -71,6 +72,7 @@ def runs(text: str, *, bold=False, italic=False, size=None) -> str:
         if size:
             rpr += f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
         rpr = f"<w:rPr>{rpr}</w:rPr>" if rpr else ""
+        piece = piece.replace("\x00", "*")
         out.append(f'<w:r>{rpr}<w:t xml:space="preserve">{escape(piece)}</w:t></w:r>')
     return "".join(out)
 

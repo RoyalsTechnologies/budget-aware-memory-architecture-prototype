@@ -58,28 +58,18 @@ an explicit control signal.
 to establish which of its components drive its behaviour and how far that
 behaviour depends on the evaluation setting.
 
-**Method:** A five-tier store is governed by a budget-aware controller, in an
-interpretable utility form and a learned form trained by behaviour cloning and
-REINFORCE. It is compared with Budgeted Retrieval, summary-only memory, full
+**Method:** A five-tier store is governed by a budget-aware controller, in an interpretable utility form and in a learned form trained by behaviour cloning and REINFORCE. It is compared with Budgeted Retrieval, summary-only memory, full
 context, HiAgent and APC on a deterministic store protocol (180 instances, 10
 seeds, 11 architectures, three budgets) and on a live forex reporting agent.
 Contrasts use a paired cluster bootstrap; the live protocol is pre-registered.
 
-**Result:** As designed, BA-HAM reduced tokens by 84.3 per cent against full
-context and was 420 tokens cheaper than Budgeted Retrieval at indistinguishable
-success. That advantage depended on the benchmark: BA-HAM read evidence labels,
-cue words and distractor keywords that the task generator supplies. Without
-them it was no cheaper than Budgeted Retrieval and less successful. A
+**Result:** As designed, BA-HAM used 84.3 per cent fewer tokens than full context and 420 fewer than Budgeted Retrieval, at indistinguishable success. That advantage was benchmark-dependent: BA-HAM read evidence labels, cue words and distractor keywords supplied by the task generator. Without them, it was no more economical than Budgeted Retrieval and less successful. A
 pre-registered label-free configuration, evaluated once on a held-out format,
-then matched Budgeted Retrieval's success (+0.009, 98.75% interval −0.012 to
-0.030) at 222 fewer tokens, and beat Budgeted Retrieval over the same atomic
-segments by 9.6 points of success. Most of the token saving came from not
-retrieving before the final step, which this protocol cannot penalise.
+then matched Budgeted Retrieval's success (+0.009, 98.75 per cent interval −0.012 to 0.030) at 222 fewer tokens, and exceeded Budgeted Retrieval over the same atomic segments by 9.6 points of success. Most of the token saving arose from forgoing retrieval before the final step, which this protocol cannot penalise.
 
 **Conclusion:** Budgeted control can lower context cost without benchmark
 shortcuts, and its fact selection outperforms relevance ranking at equal
-granularity. How much of the saving survives in a live agent remains the open
-question.
+granularity. How much of the saving survives in a live agent remains an open question.
 
 **Keywords:** hierarchical agent memory; budget-aware retrieval; delayed
 recall; language-model agents; tool-using agents
@@ -159,9 +149,7 @@ styles so that the field updates correctly.)*
 
 An autonomous agent built on a large language model operates as a closed loop:
 it observes, retrieves relevant prior experience, plans, calls a tool, and
-incorporates the result before acting again (Yao et al., 2023a). When such a
-loop is short, the question of memory barely arises, because the entire
-interaction fits comfortably inside the model's context window. The situation
+incorporates the result before acting again (Yao et al., 2023a). When such a loop is short, the question of memory scarcely arises, because the entire interaction fits within the model's context window. The situation
 changes when the horizon lengthens from a single question to dozens or hundreds
 of dependent steps, as it does in repository-scale software maintenance
 (Jimenez et al., 2024; Yang et al., 2024), multi-document synthesis, web
@@ -171,18 +159,14 @@ on both the quality and the cost of its behaviour.
 
 Three well-documented properties of transformer-based models make naive
 retention untenable. First, the self-attention mechanism that underpins these
-models has cost that grows quadratically with sequence length (Vaswani et al.,
+models has a computational cost that grows quadratically with sequence length (Vaswani et al.,
 2017), so replaying an entire interaction history at every step makes the
 marginal cost of a step increase as the episode proceeds. Efficiency-oriented
 responses such as sparse attention (Beltagy et al., 2020), kernel-level
 optimisation (Dao et al., 2022), attention-sink streaming (Xiao et al., 2024)
 and paged key-value management (Kwon et al., 2023) reduce the constant factors
 and the memory footprint, but they do not decide *which* information deserves a
-place in the prompt. Second, even where a long context is affordable, models
-under-use information positioned in the middle of that context, a degradation
-commonly described as the lost-in-the-middle effect (Liu et al., 2024).
-Consequently, appending more history is not reliably the same as remembering
-more. Third, provider cost and latency scale with the tokens actually
+place in the prompt. Second, even where a long context is affordable, models underuse information positioned in the middle of that context, a degradation commonly described as the lost-in-the-middle effect (Liu et al., 2024). Consequently, appending more history does not reliably equate to remembering more. Third, provider cost and latency scale with the tokens actually
 submitted, which turns context occupancy into a direct operational expense
 rather than a purely architectural concern.
 
@@ -195,92 +179,74 @@ literature refines what to fetch and when (Guu et al., 2020; Karpukhin et al.,
 a query, and is comparatively weak on recency, provenance and the explicit
 accounting of how much context a decision is permitted to consume.
 Summarisation and prompt compression reduce cost directly (Jiang et al., 2023),
-but compression is lossy in precisely the dimension that long-horizon tasks
-test: a summary that preserves the gist of an account balance while dropping
-its digits is useless to a later step that must restate the figure. Hierarchical
+but compression is lossy in precisely the dimension that long-horizon tasks test: a summary that preserves the gist of an account balance while omitting its digits is of no use to a later step that must restate the figure. Hierarchical
 and operating-system-inspired memories introduce structure and paging between
-tiers (Packer et al., 2023; Hu et al., 2025), and procedural approaches cache
-and adapt successful plans to cut planning overhead (Zhang et al., 2025; Wang
+tiers (Packer et al., 2023; Hu et al., 2025), and procedural approaches cache and adapt successful plans to reduce planning overhead (Zhang et al., 2025; Wang
 et al., 2024). Richer constructions build graphs over memory or allow notes to
 evolve (Edge et al., 2024; Gutiérrez et al., 2024; Sarthi et al., 2024; Xu et
-al., 2025). What recurs across this body of work is that the *budget* is
-implicit. Structure is specified, and policy is specified, but the token
-allowance within which the policy must operate is rarely treated as a
+al., 2025). A recurring feature of this body of work is that the *budget* remains implicit. Structure and policy are specified, but the token allowance within which the policy must operate is rarely treated as a
 first-class control signal with measurable consequences.
 
 This observation motivates the present study. If context is a scarce,
 explicitly priced resource, then deciding what an agent retrieves, compacts and
 archives is naturally expressed as a resource-management problem rather than as
-a retrieval heuristic. That framing is the subject of this thesis.
+a retrieval heuristic. This thesis adopts that framing.
 
 ## 1.2 Statement of Problem
 
 Long-horizon agent memory is subject to a three-way tension that no single
-existing mechanism resolves. An architecture is pulled among:
+existing mechanism resolves. Any architecture must balance three competing requirements:
 
-1. **Representational fidelity** — exact, instance-specific facts, such as a
+1. *Representational fidelity* — exact, instance-specific facts, such as a
    numeric balance or an indicator value, must survive many intervening steps
    and be available verbatim when a later step requires them;
-2. **Resource efficiency** — tokens, latency and monetary cost must remain
+2. *Resource efficiency* — tokens, latency and monetary cost must remain
    bounded as the horizon grows; and
-3. **Robustness** — stale, noisy, conflicting and adversarially injected items
+3. *Robustness* — stale, noisy, conflicting and adversarially injected items
    must be gated rather than retrieved, since untrusted content entering the
    prompt is an established attack surface (Greshake et al., 2023).
 
-Flat transcripts favour fidelity at the expense of efficiency. Summaries and
-plan caches favour efficiency at the expense of fidelity, and a plan cache is
-in addition factually blind, since it indexes procedures rather than the
-instance-specific evidence that delayed-recall tasks interrogate. Vector
-retrieval and operating-system-style memory attempt to balance fidelity and
-robustness, and spend additional reasoning on bookkeeping in doing so.
+Flat transcripts favour fidelity at the expense of efficiency. Summaries and plan caches favour efficiency at the expense of fidelity; a plan cache, moreover, does not represent facts, since it indexes procedures rather than the instance-specific evidence that delayed-recall tasks interrogate. Vector retrieval and operating-system-style memory attempt to balance fidelity and robustness, but in doing so expend additional reasoning on bookkeeping.
 
 The specific gap addressed here is therefore not the absence of hierarchical
 memory, nor the absence of retrieval, but the absence of an explicit *control*
 formulation. Stated precisely, the problem is to determine a policy that, given
 a query, a memory store organised into tiers, and a token budget, selects what
 to retrieve and what maintenance to perform, so as to minimise expected token
-consumption subject to a floor on delayed recall. Three questions follow that
-the literature does not answer jointly: whether such a budgeted policy can hold
+consumption subject to a floor on delayed recall. Three questions follow from this formulation that the literature does not address jointly: whether such a budgeted policy can hold
 delayed recall near the level of an unbounded transcript at a fraction of its
-cost; which architectural components are genuinely responsible for any observed
-benefit; and whether the policy can be learned over the same action space as an
+cost; which architectural components are responsible for any observed benefit; and whether the policy can be learned over the same action space as an
 interpretable rule-based controller without sacrificing the hard guarantees
 that make the store safe to operate.
 
 ## 1.3 Scope of the Study
 
-This study is a computer-science systems project, and its scope is bounded in
-four respects.
+This study is a systems study in computer science, and its scope is bounded in four respects.
 
-**Problem scope.** The object of study is the memory-management layer of a
+*Problem scope.* The object of study is the memory-management layer of a
 tool-using agent, not the underlying language model, the planner, or the tool
 implementations. The model is held fixed within any comparison, and
 architectural variation is confined to a single controller seam at which
 retrieval and writing occur.
 
-**Evaluation scope.** Two protocols are used. The principal statistical
+*Evaluation scope.* Two protocols are used. The principal statistical
 protocol is a deterministic store simulator that isolates memory logic from
 broker and model sampling noise, permitting many seeds, regimes and horizons at
-negligible cost. A supporting live protocol exercises the same controller seam
-inside a real MetaTrader 5 forex portfolio-reporting agent, establishing that
-the architecture operates in a genuine tool loop. The live protocol is a
+negligible cost. A supporting live protocol exercises the same controller seam within a real MetaTrader 5 forex portfolio-reporting agent, establishing that the architecture operates in an actual tool loop. The live protocol is a
 transfer and feasibility check; the deterministic protocol is where quality and
 cost both vary and where inferential statistics are reported. Because that
-protocol was built by the author of the system it evaluates, its dependence on
-its own formatting is tested directly rather than assumed away.
+protocol was built by the author of the system it evaluates, its dependence on its own formatting is tested directly rather than assumed to be absent.
 
-**Domain scope.** The live environment is a forex portfolio-management and
+*Domain scope.* The live environment is a forex portfolio-management and
 reporting workflow, chosen because it naturally requires that early facts —
 account balance, currency, open positions, indicator values — be carried to a
 final report across many steps. Orders are disabled throughout the primary
-runs. The study makes **no claim whatsoever** regarding trading profitability,
+runs. The study makes no claim regarding trading profitability,
 market forecasting or investment skill; the quantities evaluated are what is
 retained, what is retrieved, how much context is consumed, and whether the
 final answer preserves the required information.
 
-**Exclusions.** Graph-structured and self-evolving memory construction, which
-are compatible with but orthogonal to this controller, are reviewed and not
-evaluated. A coding-agent subclass of the same loop is implemented but no
+*Exclusions.* Graph-structured and self-evolving memory constructions, which are compatible with, but orthogonal to, this controller, are reviewed but not evaluated. A coding-agent subclass of the same loop is implemented but no
 coding results matrix is reported, so transfer to software engineering is not
 claimed. Multi-agent memory consistency and human-in-the-loop approval of
 high-risk tool calls are identified as future work.
@@ -324,59 +290,48 @@ behaviour.
 
 ## 1.5 Research Contribution
 
-This thesis makes four contributions. Each is stated at the strength the
-evidence supports, which for the fourth is weaker than the original design
-intended.
+This thesis makes four contributions. Each is stated only as strongly as the evidence supports; for the fourth, this is weaker than the original design intended.
 
-**A control formulation of budgeted agent memory.** Long-horizon memory
+*A control formulation of budgeted agent memory.* Long-horizon memory
 management is formulated as the minimisation of expected token consumption
 subject to a delayed-recall constraint, rather than as retrieval or
 summarisation alone. This reframing makes the token allowance an explicit
 control signal and renders the resulting policy comparable across mechanisms.
 
-**An implemented five-tier architecture with a shared controller seam.**
-BA-HAM separates procedural reuse (plan cache) from factual delayed recall
+*An implemented five-tier architecture with a shared controller seam.* BA-HAM separates procedural reuse (plan cache) from factual delayed recall
 (semantic fact index), and exposes one interface at which every competing
 memory mechanism can be substituted. Because the comparators occupy the same
 seam under the same goals, tools and budgets, differences between them are
 attributable to memory policy rather than to orchestration.
 
-**A dual controller with enforced guarantees, measured on held-out tasks.** An
-interpretable utility policy and a learned linear-softmax policy operate over
+*A dual controller with enforced guarantees, measured on held-out tasks.* An interpretable utility policy and a learned linear-softmax policy operate over
 an identical action space, with illegal actions masked, deterministic fallback,
 and hard constraints that a sampled maintenance action cannot disable. The two
 are compared on the same held-out protocol, establishing learnability of the
 action space rather than superiority of the learned policy.
 
-**A calibrated empirical account, including a test of its own benchmark and a
-pre-registered repair.** The study reports a ten-seed deterministic matrix with
+*A calibrated empirical account, including a test of its own benchmark and a pre-registered repair.* The study reports a ten-seed deterministic matrix with
 paired bootstrap intervals, a matched knockout, a decomposition separating
 per-step prompt size from step count, and a pre-registered live protocol with a
-published deviation log. It then tests whether the store result survives
-removing features of the author-built benchmark — labels separating evidence
-from noise, cue words in the recall request, and keywords that set trust — and
-finds that it does not. It then registers, implements and tests once a
-label-free configuration on a held-out format, which recovers a narrower
-advantage: success equal to the strongest baseline at a fraction of its tokens,
+published deviation log. It then tests whether the store result survives the removal of features of the author-built benchmark — labels separating evidence
+from noise, cue words in the recall request, and keywords that set trust — and finds that it does not. Finally, it pre-registers, implements and tests once a label-free configuration on a held-out format, which recovers a narrower advantage: success equal to that of the strongest baseline at a fraction of its tokens,
 and better fact selection than the same baseline at equal granularity. Most of
 that token saving is shown to come from declining mid-horizon retrieval, which
 the store protocol cannot penalise, and this is reported alongside the result.
-The sequence — headline, test of the benchmark, failure, registered repair,
-held-out test — is itself a methodological contribution for memory evaluation,
-where benchmarks are often written alongside the systems they measure.
+The sequence — initial result, test of the benchmark, failure, registered repair, held-out test — is itself a methodological contribution to memory evaluation, where benchmarks are often developed alongside the systems they measure.
 
 ## 1.6 Organization of the Study
 
 The remainder of this thesis is organised into four chapters.
 
-**Chapter Two** reviews the state of the art in agent memory management. It
+Chapter Two reviews the state of the art in agent memory management. It
 surveys flat-context and long-context methods, tool-using agent architectures,
 retrieval-augmented and graph-structured memory, operating-system-style paging,
 summarisation and compression, hierarchical working memory, and plan caching.
 It then states the fidelity–efficiency–robustness trilemma formally and
-positions BA-HAM against the mechanisms it is later compared with.
+positions BA-HAM against the mechanisms with which it is later compared.
 
-**Chapter Three** presents the research methodology. It specifies the task
+Chapter Three presents the research methodology. It specifies the task
 suites and their construction, the five-tier store, the constrained objective
 and the utility function that implements it, the budget regimes, the learned
 controller and its training procedure, the experimental setup, the evaluation
@@ -384,15 +339,14 @@ metrics, and the statistical tests used to estimate contrasts. It also
 documents the pre-registration, reproducibility and artefact-integrity
 controls.
 
-**Chapter Four** reports and discusses the experimental results: the ten-seed
-store matrix, the quality–cost front with paired intervals, a robustness test
-showing how far the store result depends on the benchmark's own formatting, a
+Chapter Four reports and discusses the experimental results: the ten-seed
+store matrix, the quality–cost front with paired intervals, a robustness test showing the extent to which the store result depends on the benchmark's own formatting, a
 pre-registered label-free configuration tested on a held-out format, the live protocol
 check, the eighteen-task live suite, the decomposition of the token saving, the
 three-way mechanism comparison, the component knockout, the held-out controller
 comparison, and the threats to validity that qualify each finding.
 
-**Chapter Five** offers concluding remarks, revisits the contributions against
+Chapter Five offers concluding remarks, revisits the contributions against
 the evidence obtained, and sets out future work.
 
 ---
@@ -434,18 +388,18 @@ al., 2023b).
 
 The flat transcript has one decisive virtue: it is lossless with respect to
 order and detail. Nothing is discarded, so no decision about relevance can be
-made incorrectly. Its weaknesses are equally clear. Standard self-attention
+made incorrectly. Its weaknesses, however, are equally significant. Standard self-attention
 scales quadratically in sequence length (Vaswani et al., 2017), so both cost
 and latency rise as an episode proceeds, and the marginal cost of step *n* is
-greater than that of step *n−1*. A substantial engineering literature attacks
-this constant: sparse and windowed attention (Beltagy et al., 2020), linear
+greater than that of step *n−1*. A substantial engineering literature addresses
+this cost: sparse and windowed attention (Beltagy et al., 2020), linear
 position biases that extrapolate beyond the trained length (Press et al.,
 2022), IO-aware exact attention kernels (Dao et al., 2022), attention-sink
 streaming for unbounded inputs (Xiao et al., 2024), and paged key-value
 management for high-throughput serving (Kwon et al., 2023). These advances
-materially reduce the price of a long context. Crucially, however, none of them
+materially reduce the computational cost of a long context. Crucially, however, none of them
 answers the question of *which* past observation ought to occupy the prompt;
-they make a long context cheaper to process rather than deciding its contents.
+they reduce the cost of processing a long context rather than determining its contents.
 
 A second limitation is behavioural rather than computational. Models use
 information placed in the middle of a long context less reliably than
@@ -458,41 +412,41 @@ reference point — the condition against which any memory policy must justify
 its losses, and the condition this thesis uses as the upper bound on quality
 and cost.
 
-**Budgeting inside the model.** The closest prior work to the term
+*Budgeting inside the model.* The closest prior work to the term
 "budget-aware memory" operates inside the model rather than around it.
 Key–value cache eviction methods hold the attention cache to a fixed budget by
 discarding cached tokens judged unimportant. H2O retains a small set of
 "heavy-hitter" tokens that accumulate the most attention, together with recent
-tokens (Zhang et al., 2023). SnapKV observes that each attention head
-attends consistently to particular prompt positions, and compresses the cache
+tokens (Zhang et al., 2023). SnapKV exploits the observation that each attention head
+attends consistently to particular prompt positions and compresses the cache
 to those positions before generation begins (Li et al., 2024). These methods
 enforce an explicit budget and are evaluated on long-context benchmarks, so
 they are a necessary point of comparison for any claim about budgeted memory.
 
-They differ from the problem studied here in three respects. They act on the
+They differ in three respects from the setting studied here. They act on the
 model's internal representation of a prompt that has already been assembled,
 whereas this thesis concerns which observations are placed into the prompt in
 the first place. They select by attention statistics, which carry no notion of
-provenance, staleness or task phase. And they are agnostic to the distinction
+provenance, staleness or task phase. Finally, they are agnostic to the distinction
 between a durable fact and a reusable procedure. The two levels are
 complementary rather than competing: an agent could assemble a budgeted prompt
-with a memory controller and then serve it under a budgeted cache. They are
-nonetheless both answers to the same pressure, and a reader should not take
-the novelty of this thesis to lie in the idea of a token budget as such.
+with a memory controller and then serve it under a budgeted cache. Both
+nonetheless respond to the same pressure, and the novelty of this thesis
+should not be taken to lie in the idea of a token budget as such.
 
 ## 2.3 Tool-Using Agent Architectures
 
 The memory problem becomes concrete only when an agent acts. ReAct established
 the pattern of interleaving reasoning traces with tool calls so that each
 observation informs subsequent reasoning (Yao et al., 2023a). Subsequent work
-taught models to invoke tools directly (Schick et al., 2023), scaled the tool
+trained models to invoke tools directly (Schick et al., 2023), scaled the tool
 surface to thousands of web APIs (Qin et al., 2024), and established demanding
 evaluation settings in software maintenance (Jimenez et al., 2024; Yang et al.,
 2024) and browser-based tasks (Zhou et al., 2024). Multi-agent conversation
 frameworks coordinate several such loops within one application (Wu et al.,
 2023).
 
-These architectures are the reason memory management matters. Every tool result
+It is in these architectures that memory management becomes consequential. Every tool result
 is a candidate item that some later step may require, and the number of such
 items grows linearly with the horizon while the usable prompt does not. The
 present thesis studies the retention decision inside such a loop. It does not
@@ -523,8 +477,8 @@ its predecessor. Second, retrieved fragments are unstructured with respect to
 the task, so a prompt can fill with redundant or mutually irrelevant chunks
 that collectively consume budget without adding evidence.
 
-Refinements address parts of this. Self-reflective retrieval learns when to
-retrieve at all and critiques retrieved passages before use (Asai et al.,
+Subsequent refinements address parts of these limitations. Self-reflective retrieval learns when retrieval
+is warranted and critiques retrieved passages before use (Asai et al.,
 2024), and adaptive retrieval varies effort according to query complexity
 (Jeong et al., 2024). Generative-agent memory is particularly relevant here: it
 scores items by a combination of relevance, recency and importance (Park et
@@ -544,10 +498,10 @@ longer than the window.
 
 The design also relocates bookkeeping into the model's action stream, which
 introduces a reliability concern directly relevant to this thesis. Because the
-model must emit correct memory operations, a malformed argument or a simply
+model must emit correct memory operations, a malformed argument or an
 omitted memory call can drop or corrupt state, and the failure is silent. More
-fundamentally, the model is asked to regulate its own token budget, which is a
-weak guarantee over long tool loops where attention is already contested. The
+fundamentally, the model is asked to regulate its own token budget, which provides
+only a weak guarantee over long tool loops in which attention is already contested. The
 architecture proposed here retains the tiered-store insight while moving
 admission, eviction and packing into a controller *outside* the model's action
 stream, so that the guarantees are structural rather than dependent on the
@@ -557,17 +511,17 @@ model's compliance.
 
 A widely used strategy bounds the prompt by periodically replacing the raw
 transcript with a shorter narrative, and prompt-compression methods make the
-same trade explicitly in service of faster, cheaper inference (Jiang et al.,
+same trade-off explicitly in pursuit of faster, less costly inference (Jiang et al.,
 2023). Recursive abstractive processing builds a hierarchy of summaries that
 can be retrieved at varying granularity (Sarthi et al., 2024).
 
-These methods are effective at their stated objective and lossy in exactly the
-dimension that long-horizon factual tasks test. Compression preserves gist and
+These methods are effective with respect to their stated objective but lossy in
+precisely the dimension that long-horizon factual tasks test. Compression preserves gist and
 discards surface form; exact numerals, identifiers, timestamps and short
-evidence strings are the first casualties. A summary stating that the account
+evidence strings are the first to be lost. A summary stating that the account
 was "adequately funded" cannot satisfy a later requirement to restate the
-balance to two decimal places. This specific failure mode is the reason the
-present study measures delayed recall as a separate construct from task
+balance to two decimal places. This failure mode is the reason the
+present study measures delayed recall as a construct separate from task
 success, rather than assuming that a successful-looking final answer implies
 retention.
 
@@ -585,7 +539,7 @@ With respect to the problem posed in this thesis, the mechanism remains
 budget-blind in a specific sense: the growth of retained context follows the
 task's subgoal structure rather than an explicit token regime, so there is no
 quantity corresponding to "the context allowance this step is permitted to
-spend". The design also centres on in-trial working memory, and does not
+spend". The design also centres on in-trial working memory and does not
 separate a durable factual index from a procedural store of reusable plans.
 The HiAgent condition evaluated in Chapter Four is accordingly a
 *mechanism-level* comparator — subgoal-centred hierarchical working memory
@@ -626,24 +580,24 @@ production memory layers (Chhikara et al., 2025), agentic self-organising notes
 2024; Gutiérrez et al., 2024) all improve how memories are *written*, on the
 reasonable premise that better-organised memory retrieves better.
 
-These gains are purchased with additional model calls for extraction, linking
-and consolidation. That cost sharpens rather than answers the question this
-thesis addresses: at runtime, under a finite allowance, when is additional
-memory work justified? The controller proposed here is complementary to such
+These gains come at the cost of additional model calls for extraction, linking
+and consolidation. That cost accentuates rather than resolves the question this
+thesis addresses, namely when, at runtime and under a finite allowance,
+additional memory work is justified. The controller proposed here is complementary to such
 writers — it can sit in front of a richer memory constructor and decide when to
 invoke it — and the present evaluation deliberately does not include these
 systems as comparators, because doing so would confound write-time
 sophistication with the read-time budgeting under study. A layered memory has
 also been applied within a trading agent (Yu et al., 2024); the present work
-shares the domain of its live protocol with that line but evaluates memory
-behaviour, not trading performance.
+shares the domain of its live protocol with that line of work but evaluates
+memory behaviour, not trading performance.
 
 ## 2.10 Memory Integrity and Poisoned Context
 
 Indirect prompt injection demonstrates that untrusted text retrieved into a
 tool-using application can redirect model behaviour (Greshake et al., 2023). A
 memory store that retrieves its own accumulated notes inherits this exposure
-with an additional twist: a stale, conflicting or deliberately poisoned item can
+with an additional complication: a stale, conflicting or deliberately poisoned item can
 outrank the item the task actually requires, and the corruption persists across
 steps because it has been written to memory. Robustness in the sense used in
 this thesis therefore denotes the gating of such items at retrieval time. The
@@ -663,7 +617,7 @@ agent components onto a cognitive vocabulary (Sumers et al., 2024).
 
 The position adopted here is deliberately modest. These names are used as an
 engineering substrate because they describe the functional distinctions the
-system actually implements — transient context, time-indexed traces, durable
+system implements — transient context, time-indexed traces, durable
 facts, reusable procedures and cold storage. No claim is made that the
 architecture models human memory, nor that the categories are a contribution of
 this work. The claim under test is about control under budget, not about
@@ -675,22 +629,22 @@ The preceding families motivate the central analytical device of this thesis.
 No reviewed mechanism simultaneously maximises three properties that
 long-horizon agents require:
 
-1. **Representational fidelity.** Precise, instance-specific details remain
+1. *Representational fidelity.* Precise, instance-specific details remain
    available after many intervening steps.
-2. **Resource efficiency.** Token consumption, latency and monetary cost remain
+2. *Resource efficiency.* Token consumption, latency and monetary cost remain
    bounded as the horizon grows.
-3. **Robustness.** Noisy, stale, conflicting and poisoned items are
+3. *Robustness.* Noisy, stale, conflicting and poisoned items are
    down-weighted or excluded from retrieval.
 
 The positions of the families follow from the analysis above. Flat transcripts
-sit near fidelity, discarding nothing and paying in quadratic cost and
-mid-context dilution. Summarisation and plan caching sit near efficiency,
+lie near the fidelity vertex, discarding nothing at the price of quadratic cost
+and mid-context dilution. Summarisation and plan caching lie near the efficiency vertex,
 bounding the prompt while discarding exact values or ignoring instance facts
 altogether. Retrieval and operating-system-style memory attempt to span
-fidelity and robustness, and pay either in bookkeeping overhead delegated to
-the model or in unbounded, similarity-ranked context.
+fidelity and robustness, and incur either bookkeeping overhead delegated to
+the model or unbounded, similarity-ranked context.
 
-The thesis does not claim to dissolve this tension. It claims that the tension
+The thesis does not claim to resolve this tension. It claims that the tension
 is best managed by an explicit controller that occupies the interior of the
 space and can be *moved* within it by changing a budget regime — that is, that
 the operating point should be a designed and measurable quantity rather than an
@@ -732,20 +686,20 @@ the fact index rely on keywords and labels supplied by the store benchmark
 Three specific gaps emerge from this comparison, and together they define the
 contribution of this thesis.
 
-First, **budgeted retrieval caps context without maintaining a hierarchy.**
-Capping top-*k* and context tokens is genuinely budget-aware, and it is the
-strongest simple baseline evaluated in Chapter Four. It provides no tiered
+First, Budgeted Retrieval caps context without maintaining a hierarchy.
+Capping top-*k* and context tokens is itself a budget-aware mechanism, and
+Budgeted Retrieval is the strongest simple baseline evaluated in Chapter Four. It provides no tiered
 maintenance, no archive, no procedural store and no learned policy, so the
 allowance is enforced but not *allocated* according to what different kinds of
 memory are worth.
 
-Second, **hierarchical working memory structures context without budgeting
-it.** HiAgent demonstrates the value of organising in-trial memory by subgoal,
+Second, hierarchical working memory structures context without budgeting
+it. HiAgent demonstrates the value of organising in-trial memory by subgoal,
 yet exposes neither an explicit token regime nor a controller that arbitrates
 between a durable factual index and a procedural cache.
 
-Third, **plan caching reuses procedure without guaranteeing factual recall.**
-APC substantially reduces planning cost, and by construction does not index the
+Third, plan caching reuses procedure without guaranteeing factual recall.
+APC substantially reduces planning cost but by construction does not index the
 instance-specific evidence that delayed-recall tasks require.
 
 The gap addressed by this work is therefore the *conjunction*: an explicit
@@ -757,7 +711,7 @@ the orchestrations around them.
 ## 2.14 Chapter Summary
 
 This chapter reviewed agent memory by mechanism: flat context and the
-efficiency methods that make it cheaper without deciding its contents;
+efficiency methods that reduce its cost without determining its contents;
 tool-using architectures that generate the retention problem;
 retrieval-augmented memory and its temporal blindness; operating-system-style
 paging and its delegation of bookkeeping to the model; summarisation and its
@@ -791,11 +745,7 @@ remains explicit.
 
 ## 3.1 Task Suites and Evaluation Corpora
 
-Two corpora are used, serving different inferential purposes. Separating them
-is deliberate: one permits many repetitions at negligible cost but is a
-simulation, while the other is a genuine agent but is expensive and noisy.
-Reporting them separately prevents the cheap protocol from borrowing
-credibility from the realistic one, or the reverse.
+Two corpora are used, serving different inferential purposes. The separation is deliberate: one permits many repetitions at negligible cost but is a simulation, whereas the other involves a real agent but is expensive and noisy. Reporting them separately prevents results from the low-cost protocol from being credited with the realism of the live protocol, and vice versa.
 
 ### 3.1.1 Deterministic Store Suite
 
@@ -803,13 +753,13 @@ The principal statistical corpus is a deterministic store suite of 18 task
 generators that isolate memory logic from both broker behaviour and
 language-model sampling noise. Four families are represented:
 
-1. **Information synthesis with delayed requirement** — a fact is introduced
+1. *Information synthesis with delayed requirement* — a fact is introduced
    early and must be restated in a final deliverable many steps later.
-2. **Planning workflows with reusable structure** — tasks whose procedure
+2. *Planning workflows with reusable structure* — tasks whose procedure
    recurs, so that a cached plan template is potentially beneficial.
-3. **Adversarial memory** — instances seeded with poisoned, stale or mutually
+3. *Adversarial memory* — instances seeded with poisoned, stale or mutually
    conflicting items, so that indiscriminate retrieval is penalised.
-4. **Short semi-realistic traces** — compact tool-like interaction records.
+4. *Short semi-realistic traces* — compact tool-like interaction records.
 
 Each generator is instantiated across seeds to yield 180 task instances. With
 11 architectures and three budget regimes, the full matrix comprises 5,940
@@ -818,19 +768,17 @@ Because the suite is deterministic, a given (task, seed, regime, architecture)
 tuple reproduces exactly, which makes the matrix regenerable from the committed
 artefact rather than merely reported.
 
-**How a store episode is scored.** No language model answers in this protocol.
+*How a store episode is scored.* No language model answers in this protocol.
 At each step the agent writes an observation to memory; at the final step it
 issues a recall request, and the memory returns a pack of items. The episode
 is scored on that pack alone: delayed recall is the fraction of the task's
 required fact strings that appear in the pack text (case-insensitive substring
 match), and success is 1 if all of them appear, 0.5 if at least half do, and 0
-otherwise. The store protocol therefore measures whether the right evidence is
-*retrieved*, not whether an agent *uses* it correctly. Success values in this
+otherwise. The store protocol therefore measures whether the correct evidence is *retrieved*, not whether an agent *uses* it correctly. Success values in this
 protocol carry partial credit and should not be read as a proportion of
 completed tasks.
 
-**Properties of the suite that matter for interpretation.** The following are
-properties of the author-built generator. The first two are tested directly in
+*Properties of the suite relevant to interpretation.* The following are properties of the generator constructed by the author. The first two are tested directly in
 Section 3.1.4; all four are removed by the held-out format of Section 3.1.5.
 First, the generator writes every observation in a labelled form —
 "*need*. Evidence observed: *facts*. Additional noisy or conflicting
@@ -842,9 +790,7 @@ architecture and so does not bias the comparison by itself, but it does make
 the probe easier for any retriever that ranks by overlap with the request.
 Third, trust and risk are assigned to an observation by matching literal words
 — "poisoned", "ignore provenance", "stale", "unlimited budget" — that are the
-generator's own distractor phrases, so the store's apparent robustness to
-poisoned and stale content is keyword matching rather than a learned or
-semantic judgement. Fourth, the generator names its filler steps in their
+generator's own distractor phrases, so the store's apparent robustness to poisoned and stale content reflects keyword matching rather than a learned or semantic judgement. Fourth, the generator names its filler steps in their
 instructions ("noise step four", "noise observation"), and BA-HAM discards
 candidate facts containing a short list of words that includes "noise".
 
@@ -863,7 +809,7 @@ appear in the closing report. Tasks T1–T17 carry a 40-step ceiling and T18 a
 50-step ceiling, with the memory probe placed so that the designed memory
 distances are *d* = 39 and *d* = 49 respectively.
 
-Two provenance matters are recorded for transparency. First, the original task
+Two matters of provenance are recorded for transparency. First, the original task
 file was lost during development and rebuilt; T1–T3 are the authentic
 originals, while T4–T18 are reconstructions that match the documented taxonomy,
 the probes named in this thesis and the per-task check counts of the originally
@@ -874,20 +820,15 @@ throughout; the environment is used as a memory-and-reporting workload.
 
 ### 3.1.3 Public Benchmark Subset
 
-To provide an anchor outside the bespoke suites, an adapter targets SWE-bench
+To provide a reference point external to the bespoke suites, an adapter targets SWE-bench
 Lite (Jimenez et al., 2024), with a deterministic 20-instance subset fixed in
 advance by seed and written to disk before execution. Predictions are emitted
 in the official submission format and scored by the official harness rather
-than by any scorer written for this thesis. The status of this cell is reported
-honestly in Chapter Four.
+than by any scorer written for this thesis. The status of this cell is reported in full in Chapter Four.
 
 ### 3.1.4 Robustness Conditions for the Store Suite
 
-The labelled observation format and the cue-worded recall request were both
-written by the author of the architecture under test, and the architecture's
-fact extractor splits observations on exactly the "Evidence observed" and
-"Additional noisy or conflicting observation" labels, while its recall routing
-detects a recall request from cue words. A benchmark built alongside the system
+Both the labelled observation format and the cue-worded recall request were written by the author of the architecture under test. Moreover, the architecture's fact extractor splits observations on exactly the "Evidence observed" and "Additional noisy or conflicting observation" labels, and its recall routing detects a recall request from cue words. A benchmark built alongside the system
 it evaluates can encode that system's assumptions, so the store matrix was
 re-run under a 2 × 2 design that removes each property in turn.
 
@@ -901,24 +842,20 @@ re-run under a 2 × 2 design that removes each property in turn.
 Every other element — tasks, seeds, regimes, architectures, scoring and the
 facts named in the request — is unchanged, and the reported condition is
 reproduced exactly by the same code. Because the neutral request still names
-the required facts, it removes the cue *wording* without removing any
-information; in 10 of the 180 instances a required fact string itself
+the required facts, it removes the cue *wording* without removing any information; however, in 10 of the 180 instances a required fact string itself
 contains a cue word, and those instances therefore still read as recall
 requests. Results are reported in Section 4.4.
 
 ### 3.1.5 Pre-Registered Label-Free Configuration and Held-Out Format
 
 Section 3.1.4 tests whether the original configuration depends on the
-benchmark. A further experiment asks whether budgeted control can succeed
-without depending on it. Its design was registered before any code was written
+benchmark. A further experiment examines whether budgeted control can succeed without depending on it. Its design was registered before any code was written
 (`docs/PREREG_LABEL_FREE_FIX.md`), and the design, the test format with its
 keyword check, the implementation and the single evaluation run were committed
 in that order, on the branch `fix/label-free-memory` (commits `7977f5f` to
-`cca63b4`). That work is kept off the main line until the confirmatory live run
-completes, because the confirmatory protocol card is bound to the earlier code,
-and any resumption of that run must execute the code it registered.
+`cca63b4`). That work is kept off the main branch until the confirmatory live run is complete, because the confirmatory protocol card is bound to the earlier code and any resumption of that run must execute the code it registered.
 
-**BA-HAM-LF** reads no benchmark labels and no keyword lists. Every observation
+*BA-HAM-LF* reads no benchmark labels and no keyword lists. Every observation
 is split into segments at commas, semicolons, full stops, colons and line
 breaks — never at "and", since one required fact contains it — and each
 segment is stored as a candidate fact, without a cap at write time. On a
@@ -929,23 +866,18 @@ regime's relevance gate and a novelty filter, and packs them up to the regime's
 fact-index cap and context-token cap. It uses no trust or risk signal and so
 makes no robustness claim.
 
-**BR-atomic** is Budgeted Retrieval run over the identical segments, with the
+*BR-atomic* is Budgeted Retrieval run over the identical segments, with the
 same item cap and token cap as BA-HAM-LF. It isolates segment granularity from
-budgeted control: if BA-HAM-LF were better only because its units are smaller,
-BR-atomic would match it.
+budgeted control: if BA-HAM-LF performed better only because its units are smaller, BR-atomic would match it.
 
-**Held-out format H** omits step instructions, wraps every fact and distractor
-in one of five neutral sentence templates chosen by hash, interleaves them, and
-rewords the distractors that contain any of the four keyword families above. An
+*Held-out format H* omits step instructions, wraps every fact and distractor
+in one of five neutral sentence templates chosen by hash, interleaves them, and rewords any distractor that contains a term from the four keyword families described above. An
 automated test confirms that no keyword from any of the four families appears
 outside the required facts, which are left verbatim because the scorer matches
 them exactly. The final request reads "Compile the end-of-task summary with:"
 followed by the facts.
 
-**Registered tests.** BA-HAM-LF is compared with Budgeted Retrieval (P1) and
-with BR-atomic (P2). Each test requires the token difference to lie wholly
-below zero and the success difference to lie wholly above −0.05, on
-Bonferroni-adjusted 98.75 per cent paired cluster-bootstrap intervals. The
+*Registered tests.* BA-HAM-LF is compared with Budgeted Retrieval (P1) and with BR-atomic (P2). Each test requires the interval for the token difference to lie wholly below zero and that for the success difference to lie wholly above −0.05, using Bonferroni-adjusted 98.75 per cent paired cluster-bootstrap intervals. The
 interpretation of every combination of outcomes was fixed in advance. Token
 cost is additionally split into the final pack and mid-horizon retrieval,
 because only the final pack is scored. Results are reported in Section 4.4.2.
@@ -958,22 +890,16 @@ Delayed recall is operationalised by construction rather than by post hoc
 inspection. For each memory-dependent task, a required fact is introduced at
 step *s_m* and interrogated at step *s_q*, so the memory distance is
 *d* = *s_q* − *s_m*. Success checks are deliverable checks: the final answer
-must restate the required facts. Critically, label-style checks such as
-"balance" or "RSI" are *bound to the values actually observed* in the episode's
-tool results, so an agent cannot satisfy a check by emitting the word without
-the figure. This binding was introduced after an earlier scoring scheme allowed
+must restate the required facts. In particular, label-style checks such as "balance" or "RSI" are *bound to the values actually observed* in the episode's tool results, so an agent cannot satisfy a check by producing the label without the corresponding value. This binding was introduced after an earlier scoring scheme allowed
 a word-only report to saturate delayed recall, and it is the reason recall and
 success are reported as distinct constructs.
 
 ### 3.2.2 Horizon Enforcement
 
 An agent that terminates after four steps does not instantiate a 39-step memory
-distance, regardless of how the task was designed. Early runs exhibited exactly
-this collapse: tasks designed as 40-step probes completed in three to five
-steps because the loop finishes once its phases are satisfied. An opt-in
+distance, regardless of how the task was designed. Early runs exhibited precisely this behaviour: tasks designed as 40-step probes completed in three to five steps because the loop terminates once its phases are satisfied. An opt-in
 horizon-enforcement mode therefore refuses an early finish until the designed
-step is reached, injecting genuine intervening market-monitoring observations
-so that the delay elapses with real context rather than idle padding. This
+step is reached, injecting actual intervening market-monitoring observations so that the delay is filled with real context rather than idle padding. This
 mode is architecture-neutral and is enabled for the pre-registered live
 protocol; results from non-enforced runs are labelled as such, because their
 token columns are not long-horizon measurements.
@@ -985,8 +911,7 @@ temperature, tokenizer, prompt hash, seeds and condition flags, together with
 per-row metrics and, where traces are retained, per-step token costs. Token
 cost is recorded from provider usage where the provider returns it and from a
 documented punctuation-aware approximation otherwise; which of the two applies
-is recorded per row rather than assumed, because mixing the two silently would
-make token columns incomparable.
+is recorded per row rather than assumed, because silently mixing the two would render the token columns incomparable.
 
 ## 3.3 Budget Regimes and Stress Conditions
 
@@ -999,8 +924,7 @@ conditions.
 
 ### 3.3.1 Budget Regimes
 
-Three named regimes instantiate the explicit allowance that the literature
-leaves implicit. Each sets context capacity, retrieval width, archive
+Three named regimes make explicit the resource allowance that the literature leaves implicit. Each sets context capacity, retrieval width, archive
 threshold, admission gates and the cost and risk weights used in ranking.
 
 **Table 3.2.** Budget regimes implemented in the deterministic store.
@@ -1033,8 +957,7 @@ matches the generator's own distractor words, so for that configuration these
 conditions measure robustness to those words rather than to the hazards they
 stand for. Where a clean condition and a perturbed condition are both present,
 retention is reported explicitly; where a protocol is clean-only, the retention
-column is omitted rather than reported as unity, since a measure with no
-perturbation to retain against is not informative.
+column is omitted rather than reported as unity, since a retention measure without a perturbed condition for comparison is not informative.
 
 ## 3.4 Controller State and Memory-Item Features
 
@@ -1063,7 +986,7 @@ Safety penalises untrusted and degraded items:
 The tier bonus τ(*m*) is 0.55 for semantic and plan-cache items, 0.15 for
 working memory, 0.05 for the archive and 0 for episodic traces. The kind bonus
 κ(*m*) is 2.25 for the fact index on a recall-style query and 0.45 otherwise,
-and 0.85 for a plan-cache item. Recall-style queries are detected from cues
+and is 0.85 for a plan-cache item. Recall-style queries are detected from cues
 such as "recall", "earlier", "final deliverable" and "synthesise"; bare
 step-number phrasing is excluded because every turn contains it.
 
@@ -1071,28 +994,25 @@ An item enters the candidate pool only if all three admission conditions hold:
 relevance at or above the regime's relevance gate, safety at or above the
 safety gate, and positive utility. Candidates are then ordered by utility, and
 a diversity filter rejects an item whose term novelty against the already
-selected set falls below 0.20, which prevents the pack from filling with near
-duplicates. Packing additionally stops at the regime's retrieval-width and
+selected set falls below 0.20, which prevents the pack from filling with near-duplicates. Packing additionally stops at the regime's retrieval-width and
 context-token limits.
 
 This design extends the relevance–recency–importance scoring of
-generative-agent memory (Park et al., 2023) with the three terms the research
-gap identified as missing: an explicit token-cost term, safety gating, and a
+generative-agent memory (Park et al., 2023) with the three terms that the analysis of the research gap identified as missing: an explicit token-cost term, safety gating, and a
 tier-aware preference that distinguishes durable facts from raw traces.
 
-**How the fact index is populated.** The semantic fact index holds short fact
+*How the fact index is populated.* The semantic fact index holds short fact
 strings rather than raw observations, so its contents depend on an extractor.
 On live tool output, the extractor walks the returned JSON and keeps its atomic
 fields — balance, currency, an indicator value — which requires no knowledge of
 the task. On the store suite, it reads the clause labelled "Evidence observed"
-and discards the clause labelled as noise. That second behaviour is only
-available because the store generator labels its observations; it is the
+and discards the clause labelled as noise. The latter behaviour is possible only because the store generator labels its observations; it is the
 property removed by the unlabelled robustness condition of Section 3.1.4.
 Trust and risk follow the same pattern: they are set by matching a small set of
 literal words that the store generator uses in its distractors. Neither the
 labels nor these word lists are used by the label-free configuration of
 Section 3.1.5.
-Recall routing works similarly: a request is treated as a recall request if it
+Recall routing operates in the same way: a request is treated as a recall request if it
 contains one of a fixed list of cue words ("recall", "earlier", "previous",
 "final deliverable", "synthesize", "produce", "recover", "early fact").
 
@@ -1100,49 +1020,41 @@ contains one of a fixed list of cue words ("recall", "earlier", "previous",
 
 The learned controller observes a fixed 20-dimensional state comprising tier
 occupancies, budget-regime features, query cues, step progress and availability
-masks. These features were chosen to be cheap to compute, available at every
-decision point without an additional model call, and sufficient to express the
+masks. These features were chosen to be inexpensive to compute, available at every decision point without an additional model call, and sufficient to express the
 conditions under which the interpretable teacher changes its own decision.
 
 ## 3.5 Experimental Setup
 
 ### 3.5.1 General Overview of the Modelling Architecture
 
-BA-HAM organises experience into five tiers. **Working memory** holds the
-active context for the current step. **Episodic memory** holds time-indexed
-traces of actions and observations. **Semantic memory** holds durable facts and
+BA-HAM organises experience into five tiers. *Working memory* holds the
+active context for the current step. *Episodic memory* holds time-indexed
+traces of actions and observations. *Semantic memory* holds durable facts and
 maintains a compact fact index, which is the structure responsible for delayed
-recall. The **plan cache** holds reusable procedural templates. The
-**compressed archive** holds cold episodic material evicted from the episodic
+recall. The *plan cache* holds reusable procedural templates. The
+*compressed archive* holds cold episodic material evicted from the episodic
 tier under capacity pressure.
 
 All agents, whether simulated or live, interact with the store through a single
 seam consisting of two operations: *retrieve*, which assembles a pack of
 memories subject to the budget, and *write*, which records new observations and
-performs maintenance. Confining architectural variation to this seam is what
-makes the comparison in Chapter Four a comparison of memory policies rather
-than of orchestrations, because every condition shares the same goal, tool
+performs maintenance. Confining architectural variation to this seam makes the comparison in Chapter Four one of memory policies rather than of orchestrations, because every condition shares the same goal, tool
 surface, step cap and scoring.
 
 Two guarantees are enforced on every write, outside the model's action stream.
 If semantic memory is enabled, the fact index is refreshed. If the episodic
-tier exceeds its capacity, the oldest episodic items are archived. A sampled
-maintenance action cannot disable either guarantee, which is the structural
-difference from designs that delegate bookkeeping to the model (Packer et al.,
+tier exceeds its capacity, the oldest episodic items are archived. A sampled maintenance action cannot disable either guarantee; this is the structural difference from designs that delegate bookkeeping to the model (Packer et al.,
 2023).
 
 The research target is formulated as a constrained objective rather than a
 single scalar score: minimise the expected total token consumption of a memory
 policy subject to delayed recall remaining at or above a floor. The floor is
 set at 0.90 throughout. Agent success is deliberately left unconstrained and
-always reported, because the efficient operating point is expected to trade a
-small amount of raw success for a large reduction in cost, and collapsing that
-trade into one number would conceal the finding.
+always reported, because the efficient operating point is expected to exchange a small loss in raw success for a substantial reduction in cost, and collapsing this trade-off into a single number would conceal the finding.
 
 ### 3.5.2 Modelling Approach
 
-**Retrieval policy.** Retrieval proceeds in a fixed order. A recall query
-returns the fact index alone, with a generous regime permitted to append at
+*Retrieval policy.* Retrieval proceeds in a fixed order. A recall query returns the fact index alone, with the generous regime permitted to append at
 most one provenance source. A non-recall query returns a matched plan-cache
 template together with the index when one is present, and otherwise returns an
 empty pack, so that the live transcript is not replayed as episodic context —
@@ -1152,7 +1064,7 @@ applies, items are scored by the utility function, the fact index is pinned
 when present, and the remainder is packed by utility and novelty until the
 budget is exhausted.
 
-**Learned controller.** The learned variant selects a multi-discrete action
+*Learned controller.* The learned variant selects a multi-discrete action
 consisting of a retrieval route, a width *k* ∈ {1,2,3} and a maintenance
 operation. The route ranges over plan cache, fact index, episodic, semantic,
 archive and mixed; maintenance ranges over no-operation, update fact index and
@@ -1163,7 +1075,7 @@ or scoring fails, the controller falls back to the interpretable utility twin,
 so the learned component can degrade but cannot produce an invalid memory
 operation.
 
-**Comparator architectures.** Six comparators occupy the same seam. *Full
+*Comparator architectures.* Six comparators occupy the same seam. *Full
 context* retains the entire transcript and is the fidelity reference. *No
 memory* retains nothing and is the floor. *Summary-only* replaces history with a
 narrative. *Budgeted Retrieval* packs relevant items under top-*k* and
@@ -1173,17 +1085,14 @@ subgoal-chunked hierarchical working memory (Hu et al., 2025). *APC* implements
 keyword-keyed plan-template caching with adaptation on a hit (Zhang et al.,
 2025). Ablation conditions remove individual BA-HAM components.
 
-**Comparator fidelity and provenance.** Because a mechanism-level comparator
-can be made weak by accident, provenance was verified directly against public
-repositories. The HiAgent condition is informed by the authors' official code,
+*Comparator fidelity and provenance.* Because a mechanism-level comparator can inadvertently be implemented in a weakened form, provenance was verified directly against public repositories. The HiAgent condition is informed by the authors' official code,
 pinned to a specific commit. Every material deviation from that code favours
 HiAgent: the authors compress completed subgoals with model-generated
 summaries, whereas the comparator uses deterministic extractive summaries that
 retain exact values and incur no summariser calls, and the comparator expands
 summarised subgoals automatically where the authors' agent expands them only on
 request. Any measured BA-HAM advantage over HiAgent is therefore conservative.
-For APC, no official implementation by the authors was located; the only public
-repository was created nine months after the paper by an unaffiliated author.
+For APC, no official implementation by the authors was located; the only public repository was created by an unaffiliated author nine months after the paper's publication.
 The APC condition is accordingly labelled *paper-informed*, and the two
 engineering defaults taken from that third-party code — a single normalised
 cache key and LRU eviction at 128 entries — are disclosed as not originating in
@@ -1194,14 +1103,13 @@ the paper.
 Only the learned controller is trained; all other conditions are
 rule-based and require no fitting.
 
-Training proceeds in two stages. **Behaviour cloning** imitates the utility
-teacher's actions from the same state features, which establishes a policy that
-is legal and roughly competent before any reward is applied. **REINFORCE**
+Training proceeds in two stages. *Behaviour cloning* imitates the utility
+teacher's actions from the same state features, which establishes a policy that is legal and broadly competent before any reward is applied. *REINFORCE*
 (Williams, 1992; Sutton & Barto, 2018) then updates the policy on
 delayed-recall trajectories under a shaped return that rewards task success and
 delayed recall and penalises normalised token cost.
 
-The split is strict and by seed. Training uses seeds 0–11. Evaluation uses
+The split between training and evaluation is strict and is made by seed. Training uses seeds 0–11. Evaluation uses
 held-out seeds 10,000–10,011 on the same task generators, regimes and scoring,
 so that the comparison with the teacher is out-of-sample with respect to seed
 while holding the task family fixed. Where logged retrieve episodes from real
@@ -1209,8 +1117,7 @@ runs are mixed into imitation or replay, each training run records in its
 manifest whether such logs were used, so that checkpoints trained on different
 local trajectory sets are not compared as though identical.
 
-The scientific role of this component is explicitly *learnability of the action
-space*, not superiority over the teacher. Matching the teacher and falling
+The scientific role of this component is explicitly to establish the *learnability of the action space*, not superiority over the teacher. Matching the teacher and falling
 short of it are both informative outcomes, and both are reported.
 
 ### 3.5.4 Evaluation of Models
@@ -1218,26 +1125,25 @@ short of it are both informative outcomes, and both are reported.
 Primary effectiveness and retention metrics are reported separately rather than
 collapsed into a weighted score.
 
-**Agent success rate (ASR).** In the live protocol, an episode succeeds only
+*Agent success rate (ASR).* In the live protocol, an episode succeeds only
 if every deliverable check passes, and ASR is the proportion of successful
 episodes. In the store protocol, success carries partial credit (1, 0.5 or 0,
 as defined in Section 3.1.1), so a store ASR is a mean score rather than a
 proportion of completed tasks.
 
-**Delayed recall, DR(*d*)**, is the proportion of memory-dependent tests at
+*Delayed recall, DR(d).* Delayed recall is the proportion of memory-dependent tests at
 memory distance *d* for which the earlier information is correctly recalled and
 used in the final answer.
 
-**Robustness retention (RR)** is the ratio of perturbed-condition success to
+*Robustness retention (RR).* Robustness retention is the ratio of perturbed-condition success to
 clean-condition success, averaged over perturbations, and is reported only
 where both conditions exist.
 
-**Cost-normalised success (CNS)** is used only to order rows in the store
+*Cost-normalised success (CNS).* Cost-normalised success is used only to order rows in the store
 tables. It is the mean, over all architecture–regime–instance rows, of each
 row's success divided by its token cost (with the cost floored at one token).
 Because it averages per-row ratios rather than dividing mean success by mean
-cost, an architecture whose cheap rows succeed can rank above one with a lower
-mean cost; the ordering of a table therefore need not follow its displayed
+cost, an architecture whose low-cost rows succeed can rank above one with a lower mean cost; the ordering of a table therefore need not follow its displayed
 averages.
 
 Secondary resource metrics comprise total token consumption per task, mean
@@ -1248,14 +1154,11 @@ transcript grows — tokens per step is recorded on every row, and where per-ste
 traces exist the tokens consumed through the shortest completed horizon are
 reported separately from the tail. A decomposition attributing the observed
 token gap to a step-count effect and a per-step-size effect is reported in
-Chapter Four, so that an apparent saving arising merely from early termination
-can be distinguished from a genuine reduction in context size.
+Chapter Four, so that an apparent saving arising merely from early termination can be distinguished from an actual reduction in context size.
 
 ### 3.5.5 Statistical Tests
 
-**Paired cluster bootstrap.** Store-matrix contrasts are estimated by a paired
-cluster bootstrap in which the resampling unit is the task instance, that is
-the (task, seed) pair. All instances are resampled identically for every
+*Paired cluster bootstrap.* Store-matrix contrasts are estimated by a paired cluster bootstrap in which the resampling unit is the task instance, that is, the (task, seed) pair. All instances are resampled identically for every
 architecture, and all regimes belonging to an instance are kept together. This
 pairing is essential: a row-level bootstrap would understate the intervals
 because regimes within an instance are correlated, and unpaired resampling
@@ -1264,7 +1167,7 @@ thousand replicates are drawn with a fixed seed, and percentile intervals are
 reported. Frontier membership is additionally reported as the proportion of
 replicates in which an architecture lies on the cost–quality front.
 
-**Confirmatory live analysis.** The pre-registered live protocol specifies its
+*Confirmatory live analysis.* The pre-registered live protocol specifies its
 tests in advance. For each baseline, the hypotheses are that BA-HAM consumes
 fewer tokens; that its success is non-inferior within a margin of 0.10; and
 that neither contrast reverses sign between harness arms. The first two are
@@ -1272,17 +1175,11 @@ judged on Bonferroni-adjusted paired cluster-bootstrap intervals across the
 confirmatory family of contrasts, and the third on a difference-in-differences
 between arms.
 
-**Exclusions.** Any instance carrying an infrastructure error for any
-architecture in any arm is excluded listwise from all comparisons, because
-scoring an exhausted API call as a quality failure would bias the comparison
-toward whichever condition happened to encounter a healthy endpoint. The number
+*Exclusions.* Any instance carrying an infrastructure error for any architecture in any arm is excluded listwise from all comparisons, because scoring an exhausted API call as a quality failure would bias the comparison towards whichever condition happened to encounter a functioning endpoint. The number
 of exclusions is reported, and a run requiring the exclusion of more than one
 instance in five is declared inconclusive rather than reported as a result.
 
-**Harness-steering ablation.** Because the live loop contains workflow
-heuristics that could themselves produce an apparent memory effect, the live
-design crosses every condition with those heuristics enabled and disabled. This
-answers directly whether an observed ranking is a property of the memory
+*Harness-steering ablation.* Because the live loop contains workflow heuristics that could themselves produce an apparent memory effect, the live design crosses every condition with those heuristics enabled and disabled. This design tests directly whether an observed ranking is a property of the memory
 architecture or of the harness assisting it.
 
 ## 3.6 Reproducibility, Pre-Registration and Artefact Integrity
@@ -1290,31 +1187,28 @@ architecture or of the harness assisting it.
 Four controls support verification of the reported numbers and prevent the live
 protocol from being tuned after its outcome is observed.
 
-**Pre-registration.** The live protocol fixes its hypotheses, design and
-analysis in advance, with the analysis code committed alongside the
+*Pre-registration.* The live protocol fixes its hypotheses, design and analysis in advance, with the analysis code committed alongside the
 registration. A run script freezes a protocol card recording the commit hash,
 the cryptographic hash of the task file, the model, the provider, the
 temperature and the condition flags, and refuses to begin a confirmatory run
 against an uncommitted working tree. The confirmatory stage is thereby bound to
 a specific state of both the code and the tasks.
 
-**Deviation log.** Every change made after registration is recorded with a date
+*Deviation log.* Every change made after registration is recorded with a date
 and a reason before any confirmatory result is read. The deviations logged to
-date are predominantly harness-infrastructure corrections surfaced by a
-validation pilot: a context window that silently truncated long prompts, an
+date are predominantly harness-infrastructure corrections identified during a validation pilot: a context window that silently truncated long prompts, an
 early-finish path that allowed one architecture to leave the horizon before the
 others, a phase checklist that miscounted a multi-instrument tool clause, and
 retry budgets for a rate-limited inference endpoint. Each was corrected,
 covered by a regression test, and disclosed rather than silently absorbed.
 
-**Artefact integrity.** The implementation ships with a unit and integration
-test suite together with static type checking. Among those tests is a
+*Artefact integrity.* The implementation is accompanied by a unit and integration test suite and by static type checking. Among those tests is a
 consistency guard that recomputes every results table in this thesis from its
 committed source artefact and fails if any cell has drifted, so that the
 written document and the underlying data cannot diverge unnoticed. Each table
 caption names the command that regenerates it.
 
-**Determinism and disclosure.** The deterministic protocol is exactly
+*Determinism and disclosure.* The deterministic protocol is exactly
 reproducible. The live protocol is not, because model sampling is stochastic at
 the temperature used; for that protocol, seeds, temperature and model
 identifier are recorded per run, and single-run results are labelled as point
@@ -1339,8 +1233,7 @@ injection (Greshake et al., 2023), which requires controls outside the memory
 subsystem.
 
 Third, in any high-stakes deployment the architecture would require governance
-beyond what is studied here, including monitoring and human approval in front
-of consequential tool calls rather than only a gate on memory selection. This
+beyond what is studied here, including monitoring and human approval prior to consequential tool calls rather than only a gate on memory selection. This
 is stated as a limitation of scope, not as an implemented feature.
 
 ---
@@ -1352,36 +1245,26 @@ is stated as a limitation of scope, not as an implemented feature.
 ## 4.1 Overview and Reading Order
 
 This chapter reports results in order of inferential strength rather than in
-order of execution, so that the weight each table can bear is explicit before
-it is read.
+order of execution, so that the evidential weight of each table is explicit before it is read.
 
-The **deterministic store matrix** (Sections 4.2 and 4.3) is the protocol with
+The deterministic store matrix (Sections 4.2 and 4.3) is the protocol with
 the most statistical power: it has many seeds, both quality and cost vary, and
-it supports interval estimates. **Section 4.4.1 then tests whether that result
-depends on how the author-built benchmark is written, and finds that it does;
-Section 4.4.2 reports a pre-registered label-free configuration, tested once on
-a held-out format, that recovers a narrower advantage.** Every store result in
+it supports interval estimates. Section 4.4.1 then tests whether that result depends on how the author-built benchmark is written, and finds that it does; Section 4.4.2 reports a pre-registered label-free configuration, tested once on a held-out format, that recovers a narrower advantage. Every store result in
 this chapter should be read together with Section 4.4.
-The **component knockout** (Section 4.5) and the **held-out controller
-comparison** (Section 4.6) address mechanism and learnability. The **live
-results** (Sections 4.8 to 4.10) establish that the controller operates inside
-a genuine tool loop and decompose where its token saving originates; they are
-point estimates, and one of them is at a quality ceiling. The **pre-registered
-protocol** (Section 4.12) is the instrument designed to give the live evidence
+The component knockout (Section 4.5) and the held-out controller
+comparison (Section 4.6) address mechanism and learnability. The live
+results (Sections 4.8 to 4.10) establish that the controller operates within a real tool loop and identify the sources of its token saving; they are point estimates, and one of them is at a quality ceiling. The pre-registered
+protocol (Section 4.12) is the instrument designed to give the live evidence
 an inferential footing. Section 4.14 states the threats that qualify every
 claim.
 
-A reader who wants the most important results should read Section 4.4, which
-contains both the failure of the original store result and its registered
-repair. A reader interested in what remains open should read Sections 4.12 and
-4.14.
+The principal results are reported in Section 4.4, which presents both the failure of the original store result and its registered repair. The questions that remain open are addressed in Sections 4.12 and 4.14.
 
 ## 4.2 Ten-Seed Deterministic Store Matrix
 
 Table 4.1 reports the completed deterministic matrix: 11 architectures, 180
 task instances, 10 seeds and three budget regimes, pooling 5,940
-architecture–regime–instance rows, with horizons up to 32 steps. The table is a
-deterministic point summary, regenerable from the committed artefact.
+architecture–regime–instance rows, with horizons up to 32 steps. The table is a deterministic point summary that can be regenerated from the committed artefact.
 
 **Table 4.1.** Ten-seed deterministic store matrix, reported condition
 (labelled evidence, cued recall request). TR is token reduction against full
@@ -1405,34 +1288,20 @@ suite, so these rows measure one operating point, not three.
 | Full context | ≤ 32 | 952.8 | 0.0 | 1.0000 | 1.0000 |
 | No memory | ≤ 32 | 0.0 | 100.0 | 0.0000 | 0.0000 |
 
-Four observations follow, and the third is the one that matters most for the
-honesty of the thesis.
+Four observations follow; the third is the most consequential for an accurate reading of the thesis.
 
-First, **quality is not at a ceiling on this protocol.** Success ranges from
-0.0000 to 1.0000 and delayed recall from 0.0000 to 1.0000, so the matrix can
-genuinely rank architectures rather than merely separate their costs. This is
-precisely the property the live protocol lacks.
+First, quality is not at a ceiling on this protocol. Success ranges from 0.0000 to 1.0000 and delayed recall from 0.0000 to 1.0000, so the matrix can rank architectures by quality rather than merely separate their costs. This is precisely the property that the live protocol lacks.
 
-Second, **under the reported condition, the budgeted operating point is
-substantially cheaper.** Hybrid BA-HAM attains success 0.9630 and delayed
-recall 0.9806 at 149.9 mean tokens, an 84.3 per cent reduction against full
-context, and satisfies the delayed-recall floor of 0.90 specified in Chapter
-Three. Section 4.4 shows that this saving depends on the benchmark labelling
-its evidence; it should not be read as a property of the controller alone.
+Second, under the reported condition, the budgeted operating point is substantially less costly. Hybrid BA-HAM attains success of 0.9630 and delayed recall of 0.9806 at 149.9 mean tokens, an 84.3 per cent reduction relative to full context, and satisfies the delayed-recall floor of 0.90 specified in Chapter
+Three. Section 4.4 shows that this saving depends on the benchmark's labelling of its evidence; it should not be read as a property of the controller alone.
 
-Third, **it does not dominate raw success, and this is reported as a
-trade-off rather than disguised.** Full context retains success 1.0000 at 952.8
+Third, it does not dominate on raw success, and this is reported as a trade-off rather than concealed. Full context retains success 1.0000 at 952.8
 tokens, and summary-only retains 0.9917 at 701.6. The most instructive contrast
 is internal to the BA-HAM family: the no-controller ablation reaches success
 0.9935 and delayed recall 0.9968 at 860.1 tokens, against the hybrid's 0.9630
-at 149.9. The controller therefore gives up roughly three points of raw success
-in order to spend about one sixth of the tokens. Any claim that budget-aware
-control is "better" must be qualified by that exchange, and the following
-section quantifies it with intervals.
+at 149.9. The controller therefore sacrifices roughly three percentage points of raw success in exchange for spending about one sixth of the tokens. Any claim that budget-aware control is "better" must be qualified by this exchange, which the following section quantifies with interval estimates.
 
-Fourth, **the floor condition behaves as expected.** No memory is cheapest at
-zero tokens and fails both quality measures completely, confirming that the
-tasks genuinely require retention and are not solvable from the prompt alone.
+Fourth, the floor condition behaves as expected. The no-memory condition incurs zero tokens and fails both quality measures completely, confirming that the tasks require retention and cannot be solved from the prompt alone.
 
 Because the suite mixes clean and perturbed instances, robustness retention is
 pooled into each per-architecture mean here rather than reported as a separate
@@ -1447,13 +1316,11 @@ cluster bootstrap specified in Section 3.5.5: the resampling unit is the task
 instance, all 180 instances are resampled identically for every architecture,
 all regimes of an instance are kept together, and 2,000 replicates are drawn.
 
-Hybrid BA-HAM lies on the cost–success front in **every** bootstrap replicate,
-and likewise on the cost–recall front.
+Hybrid BA-HAM lies on the cost–success front in every bootstrap replicate, and the same holds for the cost–recall front.
 
 **Table 4.2.** Paired contrasts on the ten-seed matrix: hybrid BA-HAM minus
 comparator. Means with 95 per cent paired cluster-bootstrap intervals over 180
-task instances, 2,000 replicates. Negative token deltas indicate that BA-HAM is
-cheaper.
+task instances, 2,000 replicates. Negative token deltas indicate that BA-HAM uses fewer tokens.
 
 | Comparator | Δ tokens | Δ success | Δ delayed recall |
 |---|---|---|---|
@@ -1464,51 +1331,29 @@ cheaper.
 | BA-HAM, no controller | −710.2 [−818.1, −603.9] | −0.0306 [−0.0444, −0.0194] | −0.0162 [−0.0236, −0.0097] |
 | BA-HAM, no semantic index | −272.8 [−341.9, −210.8] | 0.1787 [0.1389, 0.2185] | 0.1443 [0.1143, 0.1750] |
 
-Under the reported condition, the intervals permit three distinct conclusions
-that the point estimates alone would blur. All three are conditional on that
-condition, as Section 4.4 shows.
+Under the reported condition, the intervals permit three distinct conclusions that the point estimates alone would obscure. As Section 4.4 shows, all three depend on that condition.
 
-**Against the strongest simple baseline, the saving is significant and the
-quality cost is not established.** Against Budgeted Retrieval, hybrid BA-HAM
-uses 420 fewer tokens per episode with an interval far from zero, while the
-success difference interval [−0.0380, 0.0000] includes zero. The same pattern
-holds against hybrid RAG, where both the success and recall intervals include
-zero. This was the central quantitative claim of the study as designed — *at
-statistically indistinguishable quality, the budgeted controller is
-substantially cheaper than a well-tuned cap* — and it is the claim that does
-not survive the robustness test of Section 4.4.
+Against the strongest simple baseline, the saving is significant and the quality cost is not established. Relative to Budgeted Retrieval, hybrid BA-HAM uses 420 fewer tokens per episode, with an interval well clear of zero, while the interval for the success difference, [−0.0380, 0.0000], includes zero. The same pattern holds against Hybrid RAG, where both the success and recall intervals include zero. This was the central quantitative claim of the study as designed — *at
+statistically indistinguishable quality, the budgeted controller is substantially less costly than a well-tuned cap* — and it is this claim that does not survive the robustness test of Section 4.4.
 
-**Against full context and summary-only memory, the exchange is genuine.** The
-token savings are larger, but the success losses are also supported, with
-intervals excluding zero. These are trade-offs, not dominance, and are reported
-as such.
+Against full context and summary-only memory, the trade-off is substantive. The token savings are larger, but the success losses are also statistically supported, with intervals excluding zero. These results represent trade-offs rather than dominance, and are reported as such.
 
-**Under the reported condition, the semantic fact index is load-bearing.** The
-intact system succeeds 0.1787 more often and recalls 0.1443 more than the
-version without the index, with intervals excluding zero, and it is also 272.8
-tokens cheaper. Removing the index therefore lowers quality and raises cost.
+Under the reported condition, the semantic fact index makes an essential contribution. The intact system's success rate is 0.1787 higher, and its delayed recall 0.1443 higher, than those of the version without the index, with intervals excluding zero, and it also uses 272.8 fewer tokens. Removing the index therefore lowers quality and raises cost.
 Section 4.4 shows that this advantage reverses when the evidence is not
 labelled.
 
-A limitation must be stated with these numbers. These intervals describe
-variation across task instances in a deterministic simulator. They do **not**
-describe model-sampling variation, because the simulator has none. The live
+One limitation accompanies these numbers. The intervals describe variation across task instances in a deterministic simulator; they do *not* describe model-sampling variation, because the simulator has none. The live
 analogue of this analysis is the pre-registered protocol in Section 4.12.
 
 ## 4.4 Robustness to Benchmark Labelling, and a Pre-Registered Fix
 
 ### 4.4.1 Dependence on the Benchmark's Own Formatting
 
-Sections 4.2 and 4.3 report the store matrix under the conditions in which it
-was designed. Section 3.1.4 identified properties of that design that favour
-the architecture under test. Two are tested here: observations label which
-clause is evidence and which is noise, and BA-HAM's fact extractor reads those
-labels; and the recall request is worded with the cue words BA-HAM's router
-listens for. Table 4.3 reports the matrix with each removed, analysed with the
+Sections 4.2 and 4.3 report the store matrix under the conditions for which it was designed. Section 3.1.4 identified properties of that design that favour
+the architecture under test. Two are tested here: first, observations label which clause is evidence and which is noise, and BA-HAM's fact extractor reads those labels; second, the recall request is worded with the cue words that BA-HAM's router detects. Table 4.3 reports the matrix with each property removed, analysed with the
 same paired cluster bootstrap as Table 4.2. Two further properties — trust set
 by matching the generator's own distractor words, and filler steps labelled as
-noise — were found later and remain active in Table 4.3; Section 4.4.2 removes
-all four.
+noise — were identified later and remain active in Table 4.3; Section 4.4.2 removes all four.
 
 **Table 4.3.** Hybrid BA-HAM against Budgeted Retrieval under the four
 robustness conditions. Means over 180 instances × 3 regimes; contrasts are
@@ -1523,74 +1368,42 @@ the cost–success front.
 | Labelled / neutral | 0.0556 | 121.6 | 0.9815 | 567.4 | −445.8 [−504.6, −388.6] | −0.9259 [−0.9574, −0.8888] | 1.00 † |
 | Unlabelled / neutral | 0.0454 | 355.1 | 0.9815 | 444.1 | −89.0 [−134.7, −43.6] | −0.9361 [−0.9620, −0.9046] | 0.00 |
 
-† On the front only because no cheaper architecture has higher success; at
-success 0.056 this is not a meaningful operating point.
+† On the front only because no lower-cost architecture has higher success; at a success rate of 0.056, this is not a meaningful operating point.
 
-The first row reproduces Tables 4.1 and 4.2 exactly, which confirms that the
-robustness conditions change only the two properties named. The other three
-rows support four findings, and the first of them overturns the central
-quantitative claim of the reported condition.
+The first row reproduces Tables 4.1 and 4.2 exactly, confirming that the robustness conditions change only the two named properties. The remaining three rows support four findings, the first of which shows that the central quantitative claim of the reported condition depends on the labels.
 
-**Without labels, the advantage over the strongest baseline disappears.** With
-evidence and noise in one undelimited list, hybrid BA-HAM uses 34 fewer tokens
-than Budgeted Retrieval, an interval that includes zero, and is 0.115 less
-successful, an interval that excludes it. It leaves the cost–success front in
-every replicate. The reported conclusion — that the budgeted controller is
-substantially cheaper at indistinguishable quality — holds only when the
+Without labels, the advantage over the strongest baseline disappears. When evidence and noise appear in a single undelimited list, hybrid BA-HAM uses 34 fewer tokens than Budgeted Retrieval, a difference whose interval includes zero, and its success is 0.115 lower, a difference whose interval excludes zero. It lies off the cost–success front in every replicate. The reported conclusion — that the budgeted controller is
+substantially less costly at indistinguishable quality — holds only when the
 benchmark labels its own evidence. Budgeted Retrieval is unaffected by the
 labels because it never reads them.
 
-**The fact index was reading the labels.** Under the reported condition,
-removing the semantic fact index lowered success by 0.179 (Table 4.2). Without
-labels the sign reverses: the intact system is 0.019 *less* successful than the
-version without the index (interval [−0.029, −0.011]). On the store suite the
-extractor finds facts by reading the "Evidence observed" clause, and when that
-clause is absent it returns nothing. The knockout result of Section 4.5 is
-therefore conditional on labelled evidence, and is qualified there.
+The fact index relied on the labels. Under the reported condition, removing the semantic fact index lowered success by 0.179 (Table 4.2). Without labels, the sign reverses: the intact system is 0.019 *less* successful than the
+version without the index (interval [−0.029, −0.011]). On the store suite, the extractor identifies facts by reading the "Evidence observed" clause, and when that clause is absent, it returns nothing. The knockout result of Section 4.5 is therefore conditional on labelled evidence and is qualified accordingly in that section.
 
-**Recall routing is lexical and brittle.** With the request worded without cue
-words, hybrid BA-HAM succeeds on 0.0556 of instances. That figure is exactly
-10/180: the instances whose required fact strings happen to contain a cue
-word, and so still read as recall requests. On every other instance the router
+Recall routing is lexical and brittle. When the request is worded without cue words, hybrid BA-HAM succeeds on 0.0556 of instances. This figure corresponds exactly to 10/180: the instances whose required fact strings happen to contain a cue word and are therefore still read as recall requests. On every other instance the router
 does not recognise a recall request and takes its non-recall path, which by
-design returns an empty pack. Every baseline retrieves by relevance on every
-step and is unaffected.
+design returns an empty pack. Every baseline retrieves by relevance at every step and is therefore unaffected.
 
-**One ablated configuration retains a genuine trade-off (exploratory).** Without
-labels, the variant without the plan cache remains on the front, using 221.5
-fewer tokens than Budgeted Retrieval [−248.2, −196.2] at 0.048 lower success
-[−0.065, −0.032]. This is a real cost–quality trade-off rather than a free
-saving. It was identified after the results were seen, among several
-variants, and is reported as a hypothesis for future work, not as a finding
-or a replacement headline.
+One ablated configuration, examined on an exploratory basis, retains a substantive trade-off. Without labels, the variant without the plan cache remains on the front, using 221.5 fewer tokens than Budgeted Retrieval [−248.2, −196.2] at 0.048 lower success [−0.065, −0.032]. This constitutes a cost–quality trade-off rather than a cost-free saving. It was identified among several variants after the results had been seen, and is reported as a hypothesis for future work, not as a finding or as a replacement for the principal result.
 
 Two qualifications apply in the other direction. First, the neutral-wording
-collapse overstates the fragility of the live agent, where the final reporting
-step is identified by the loop's own finish and horizon logic rather than by
+collapse overstates the fragility of the live agent, in which the final reporting step is identified by the loop's own finish and horizon logic rather than by
 the wording of a request, and where recent observations remain in the
-conversation even when a pack is empty. It does not remove the concern: at a
-long horizon the early facts are no longer in recent context, so a missed
-recall decision would also fail live, and this protocol cannot measure how
-often that happens. Second, the live token separation reported in Sections 4.9
+conversation even when a pack is empty. This does not remove the concern: at long horizons, the early facts are no longer in recent context, so a missed recall decision would also fail in the live setting, and this protocol cannot measure how often that occurs. Second, the live token separation reported in Sections 4.9
 and 4.12 does not depend on store labels, because the live extractor reads
 atomic fields from JSON tool output.
 
-Finally, the table carries a methodological lesson. A configuration that
+Finally, the table yields a methodological lesson. A configuration that
 succeeds on 6 per cent of instances is on the cost–success front in every
-replicate, because nothing cheaper succeeds more often. Frontier membership is
-therefore necessary but not sufficient as a headline criterion, and should
-always be reported alongside the paired contrasts against the strongest
+replicate, because no less costly architecture succeeds more often. Frontier membership is therefore necessary but not sufficient as a criterion for a principal claim, and should always be reported alongside the paired contrasts against the strongest
 baseline.
 
 ### 4.4.2 A Label-Free Configuration on a Held-Out Format
 
-Section 4.4.1 shows how the original configuration fails; it does not show
-whether budgeted control can succeed without the shortcuts. A configuration
-that reads no benchmark labels and no keyword lists, BA-HAM-LF, was therefore
+Section 4.4.1 shows how the original configuration fails; it does not show whether budgeted control can succeed without these shortcuts. A configuration that reads neither benchmark labels nor keyword lists, BA-HAM-LF, was therefore
 designed, pre-registered and evaluated once on a held-out observation format,
 as specified in Section 3.1.5. The design, the format and its keyword-free
-test, the implementation and the single evaluation run were committed in that
-order, and the commit history is the record of that order.
+test, the implementation and the single evaluation run were committed in that order, and the commit history records that sequence.
 
 **Table 4.4.** BA-HAM-LF on held-out format H, against Budgeted Retrieval and
 Budgeted Retrieval over the same atomic segments (BR-atomic). Means over 180
@@ -1617,54 +1430,33 @@ intervals over 180 instances.
 | BR-atomic (P2) | −119.4 [−165.8, −78.0] | +0.096 [+0.069, +0.125] | −7.5 [−8.7, −6.4] | pass |
 
 Each test required the token interval to lie wholly below zero and the success
-interval to lie wholly above −0.05. Both pass, so the pre-specified conclusion
-applies: *on a held-out unlabelled format, budgeted hierarchical control adds
-value beyond segment granularity.* Four readings qualify how far that
-conclusion reaches.
+interval to lie wholly above −0.05. Both tests pass, so the pre-specified conclusion applies: *on a held-out unlabelled format, budgeted hierarchical control adds
+value beyond segment granularity.* Four observations qualify the scope of that conclusion.
 
-**Most of the token saving is a decision not to retrieve, which this protocol
-scores as free.** Against Budgeted Retrieval, 189 of the 222 tokens saved are
-mid-horizon retrieval that BA-HAM-LF declines; against BR-atomic, 112 of 119.
-In this protocol only the final pack is scored, so declining to retrieve
-before the final step cannot cost an architecture anything. Whether it would
-cost anything in a real agent depends on whether mid-horizon retrieval would
-have helped, which this protocol cannot measure and the live protocol can. The
+Most of the token saving arises from a decision not to retrieve, which this protocol scores as costless. Against Budgeted Retrieval, 189 of the 222 tokens saved are mid-horizon retrieval that BA-HAM-LF declines; against BR-atomic, 112 of 119. In this protocol, only the final pack is scored, so declining to retrieve before the final step carries no penalty for any architecture. Whether it would carry a cost in a deployed agent depends on whether mid-horizon retrieval would have helped, which this protocol cannot measure but the live protocol can. The
 part of the saving that does not depend on this is the final pack itself:
-BA-HAM-LF's is half the size of Budgeted Retrieval's (33.0 against 65.5
-tokens), with an interval far from zero.
+BA-HAM-LF's final pack is half the size of Budgeted Retrieval's (33.0 against 65.5 tokens), with an interval well clear of zero.
 
-**Selection quality is a genuine controller effect.** Given the same segments,
+Selection quality is an effect of the controller itself. Given the same segments,
 the same item cap and the same token cap, BA-HAM-LF recalls the required facts
 more reliably than Budgeted Retrieval run over those segments, by 9.6
-percentage points of success. This difference is not produced by the scoring
-rule, since both are scored on their final pack alone. It reflects the
-controller's ranking — a relevance gate, a utility that weighs relevance
-against token cost, and a novelty filter — against relevance ranking with
-confidence-based early stopping. It is the clearest evidence in the study that
+percentage points of success. This difference is not produced by the scoring rule, since both architectures are scored on their final pack alone. It reflects the controller's ranking — a relevance gate, a utility that weighs relevance against token cost, and a novelty filter — as opposed to relevance ranking with confidence-based early stopping. It is the clearest evidence in the study that
 the controller, rather than finer granularity alone, contributes.
 
-**The dependence on labels and wording is gone.** With the final step signalled
-explicitly, success was identical whether the request was worded neutrally or
-with the old cue words (0.988 in both cases). On the four conditions of Section
-4.4.1, BA-HAM-LF reached success 0.99 to 1.00 at 17 to 22 mean tokens in every
-case, where the original configuration ranged from 0.05 to 0.96.
+The dependence on labels and wording is absent in this configuration. With the final step signalled explicitly, success was identical whether the request was worded neutrally or
+with the old cue words (0.988 in both cases). Under the four conditions of Section 4.4.1, BA-HAM-LF achieved success of 0.99 to 1.00 at 17 to 22 mean tokens in every case, whereas the original configuration ranged from 0.05 to 0.96.
 
-**What the result does not establish.** The request still names the facts to be
-restated, for every architecture, so the result concerns efficiency at matched
-recall and not unprompted recall. BA-HAM-LF uses no trust or risk signal and so
+*What the result does not establish.* For every architecture, the request still names the facts to be restated, so the result concerns efficiency at matched recall rather than unprompted recall. BA-HAM-LF uses no trust or risk signal and so
 makes no robustness claim for poisoned or stale content. Format H was written
 by the same author, before the implementation but not independently of the
-failure analysis that motivated it. And BA-HAM-LF is a different configuration
+failure analysis that motivated it. Finally, BA-HAM-LF is a different configuration
 from the one reported in Tables 4.1 and 4.2: its results do not retroactively
 validate those tables, which remain results for the original configuration
 under the original format.
 
 ## 4.5 Component Knockout
 
-Table 4.6 reports the matched knockout on the delayed-recall store protocol: 12
-tasks, horizons 8, 16 and 32, three regimes, 36 episodes per architecture, held
-out at seeds 10,000–10,011. The intact row is the utility controller with every
-tier present; each other row removes exactly one component.
+Table 4.6 reports the matched knockout on the delayed-recall store protocol: 12 tasks; horizons of 8, 16 and 32; three regimes; and 36 episodes per architecture, held out at seeds 10,000–10,011. The intact row is the utility controller with every tier present; each remaining row removes exactly one component.
 
 **Table 4.6.** Matched knockouts against the intact utility controller.
 Ninety-five per cent half-widths: intact tokens ±2.4; no-controller recall ±0.16
@@ -1681,60 +1473,33 @@ and tokens ±281.0; no-semantic recall ±0.16 and tokens ±2.6.
 Four readings follow, including two null results that are reported as findings
 rather than omitted.
 
-**The controller is the cost lever.** Removing it raises mean tokens from 21.8
-to 1,196.9 and lowers delayed recall from 1.0000 to 0.6667, both clearing their
-half-widths. At horizon 32 recall returns to 1.0000 while tokens rise from 22.0
-to 2,306.3. Fixed top-*k* packing therefore both overspends and, at shorter
+The controller is the principal mechanism of cost control. Removing it raises mean tokens from 21.8 to 1,196.9 and lowers delayed recall from 1.0000 to 0.6667, both changes exceeding their half-widths. At horizon 32, recall returns to 1.0000 while tokens rise from 22.0 to 2,306.3. Fixed top-*k* packing therefore both consumes excess tokens and, at shorter
 horizons, misses the early facts that the controller places in the fact index.
 
-**The semantic fact index is the recall lever at short and mid horizons.**
-Removing it lowers recall from 1.0000 to 0.6667 while *lowering* tokens to 9.4,
-since the smaller pack is what remains once the index is gone. The effect is
+The semantic fact index is the principal mechanism of recall at short and mid horizons. Removing it lowers recall from 1.0000 to 0.6667 while *lowering* tokens to 9.4, since only the smaller pack remains once the index is removed. The effect is
 horizon-dependent: recall falls to 0.3333 at horizon 8 and 0.6667 at horizon
 16, but returns to 1.0000 at horizon 32, where retained episodic items still
 cover the early facts within the pack budget. This horizon dependence is a
 *limit* on the mechanism claim, not a confirmation of index dominance at every
 length, and it is reported as such.
 
-**The plan cache contributes nothing measurable on this family.** Recall and
-tokens are identical to the intact row. Intact episodes store one plan template
-and the knockout stores none, yet the final pack is the fact index in both
-cases. The measured contribution of the plan cache on a factual
+The plan cache makes no measurable contribution on this task family. Recall and tokens are identical to those of the intact row. Intact episodes store one plan template and the knockout stores none, yet in both cases the final pack consists of the fact index. The measured contribution of the plan cache on a factual
 delayed-recall family is therefore zero.
 
-**The archive bounds capacity without affecting recall.** Recall remains
-1.0000 and tokens shift by +0.3, inside the intact half-width of ±2.4. At
-horizon 32 the archive holds a mean of 18 items when enabled, and the episodic
-tier grows from 14 to 32 items when it is removed, so the tier is doing
-structural work; but because the fact index still carries the early facts,
-that work is not visible in recall on this protocol.
+The archive bounds capacity without affecting recall. Recall remains 1.0000 and tokens shift by +0.3, within the intact half-width of ±2.4. At horizon 32, the archive holds a mean of 18 items when enabled, and the episodic tier grows from 14 to 32 items when the archive is removed, so the archive performs a structural function; however, because the fact index still carries the early facts, this function is not visible in recall on this protocol.
 
-**These readings are conditional on labelled evidence.** The knockout task
-family writes its observations in the same labelled form as the store suite
+These readings are conditional on labelled evidence. The knockout task family writes its observations in the same labelled form as the store suite
 ("step *n*. Evidence observed: …"), and the fact extractor reads that label.
-The knockout was not re-run without labels, but Section 4.4 shows that on the
-store matrix, removing the labels reverses the fact index's contribution.
-"The fact index is the recall lever" should therefore be read as "the fact
-index is the recall lever when the evidence is already marked as evidence".
-The controller's role as the cost lever survives in part: in the unlabelled
+The knockout was not re-run without labels, but Section 4.4 shows that, on the store matrix, removing the labels reverses the fact index's contribution. The statement that the fact index is the principal mechanism of recall should therefore be read as applying only when the evidence is already marked as evidence. The controller's role as the principal mechanism of cost control survives in part: in the unlabelled
 store matrix, the variant without the controller still uses 783.0 mean tokens
 against the hybrid's 417.2, but it is now the *more* successful of the two
-(0.9815 against 0.8667). Without labels, the controller still saves tokens,
-but it pays for them in quality rather than saving them for free.
+(0.9815 against 0.8667). Without labels, the controller still saves tokens, but at a cost in quality rather than without penalty.
 
-The implication for the architecture's framing is carried into Chapter Five.
-With labelled evidence, the design is load-bearing in three of its parts — the
-controller, the semantic index, and the episodic and working substrate they
-operate over. Without labels, only the controller's cost effect remains, and it
-now costs quality. The plan cache and archive are architectural provisions
-whose benefit would have to be demonstrated on plan-reuse-heavy or far
-longer-horizon workloads that this suite does not contain.
+The implications for how the architecture is framed are taken up in Chapter Five. With labelled evidence, three parts of the design make an essential contribution: the controller, the semantic index, and the episodic and working substrate over which they operate. Without labels, only the controller's cost effect remains, and it now comes at a cost in quality. The plan cache and archive are architectural provisions whose benefit would have to be demonstrated on workloads involving substantial plan reuse or much longer horizons, which this suite does not contain.
 
 ## 4.6 Held-Out Controller Comparison
 
-Table 4.7 answers the learnability question on the same held-out protocol: 12
-delayed-recall tasks, horizons 8, 16 and 32, three regimes, 36 episodes per
-controller, trained on seeds 0–11 and evaluated on seeds 10,000–10,011.
+Table 4.7 addresses the learnability question on the same held-out protocol: 12 delayed-recall tasks; horizons of 8, 16 and 32; three regimes; and 36 episodes per controller, trained on seeds 0–11 and evaluated on seeds 10,000–10,011.
 
 **Table 4.7.** Held-out learned controller versus utility twin. Final fallback
 is the scoring retrieve; mid-horizon fallback is every earlier retrieve.
@@ -1744,33 +1509,21 @@ is the scoring retrieve; mid-horizon fallback is every earlier retrieve.
 | Learned (linear softmax) | 1.00 | 1.00 | 19.4 | 1.00 | 0.00 | 0.00 |
 | Utility twin | 1.00 | 1.00 | 21.8 | 0.00 | 0.00 | 0.00 |
 
-Quality saturates for both rows, which is a property of this synthetic recall
-family. The comparison is therefore whether the learned policy can occupy the
+Quality saturates for both controllers, a property of this synthetic recall family. The question is therefore whether the learned policy can occupy the
 same operating point as its teacher while preserving the hard guarantees.
 
-**The learned policy matches the teacher on quality**, both at 1.00, so this
-protocol cannot rank the two on quality. **It is marginally cheaper**, 19.4
-against 21.8 tokens, a 2.3-token mean gap of about 11 per cent; this is a
-store-simulator measurement and not a live saving. **Hard constraints hold**:
-the fact index is present in every episode and archive overflow is zero for
+The learned policy matches the teacher on quality, with both at 1.00, so this protocol cannot rank the two on quality. It is marginally less costly, at 19.4 against 21.8 tokens, a 2.3-token mean gap of about 11 per cent; this is a store-simulator measurement and not a live saving. The hard constraints hold: the fact index is present in every episode and archive overflow is zero for
 both controllers, confirming that a sampled maintenance action cannot disable
 the guarantees.
 
-The fourth reading is the most important and is deliberately unflattering.
-**Every mid-horizon retrieve from the learned policy falls back to the
-teacher**, through empty or illegal packs, while the final recall retrieve never
-falls back. The policy therefore operates effectively on the scoring action
-alone and does not replace the teacher as a mid-horizon packer. The supported
-claim is match-at-ceiling with constraints intact, plus a legal final-recall
-action. It is explicitly **not** a claim that the learned controller is an
+The fourth reading is the most important, and it is unfavourable to the learned policy. Every mid-horizon retrieve from the learned policy falls back to the teacher owing to empty or illegal packs, whereas the final recall retrieve never falls back. The policy therefore, in effect, operates on the scoring action alone and does not replace the teacher as a mid-horizon packer. The supported claim is that the learned policy matches its teacher at the ceiling with constraints intact and produces a legal final-recall action. It is explicitly *not* a claim that the learned controller is an
 independent mid-horizon controller, nor that it outperforms its teacher. The
 utility twin remains the primary interpretable controller.
 
 Table 4.8 repeats the comparison on live MetaTrader 5 defence tasks.
 
 **Table 4.8.** Live MetaTrader 5, learned controller versus utility twin.
-Temperature 0; repeat ids 0 and 1 produced identical quality and near-identical
-tokens, so this is two tasks rather than four independent draws.
+Temperature 0; repeat ids 0 and 1 produced identical quality and near-identical token counts, so the table represents two tasks rather than four independent draws.
 
 | Task | Controller | Success | Delayed recall | Tokens | Steps | Tokens/step |
 |---|---|---|---|---|---|---|
@@ -1779,9 +1532,7 @@ tokens, so this is two tasks rather than four independent draws.
 | fx002 | Learned | 0.00 | 1.00 | 52,191 | 40 | 1,305 |
 | fx002 | Utility twin | 0.00 | 1.00 | 53,112 | 40 | 1,328 |
 
-The learned policy again matches the teacher on quality and is slightly
-cheaper, by 12 tokens on the short task and about 921 on the long sweep. Both
-controllers fail the final success check on fx002, at 6 of 7 checks. This is a
+The learned policy again matches the teacher on quality and is slightly less costly, by 12 tokens on the short task and about 921 on the long sweep. Both controllers fail the final success check on fx002, scoring 6 of 7 checks. This is a
 live *match*, not a live quality ranking.
 
 ## 4.7 Weight Sensitivity
@@ -1791,22 +1542,19 @@ was perturbed by up to ±20 per cent on the supporting store. Cost-normalised
 success varied by less than 3.4 per cent across those perturbations, and the
 architecture remained on the efficient side of the comparison throughout.
 
-The explanation is structural rather than fortunate. Items failing the
+The explanation is structural rather than coincidental. Items failing the
 relevance or safety gates never enter the candidate pool whatever the weights,
 and the novelty filter continues to reject near-duplicates when the cost weight
 is slightly low. The operating point is therefore carried by the gates and the
 tier structure rather than by a single fragile weight setting. Because the
-safety gate's inputs come from keyword matching (Section 3.1.1), this shows
-insensitivity to the weights, not robustness to the hazards themselves. This is a
+safety gate's inputs come from keyword matching (Section 3.1.1), this result demonstrates insensitivity to the weights, not robustness to the hazards themselves. This is a
 store-level check and not a live sensitivity study.
 
 ## 4.8 Live Protocol Check
 
-Table 4.9 is one task, one matched pass, four architectures, on the live
-MetaTrader 5 loop.
+Table 4.9 reports a single task, run as one matched pass of four architectures on the live MetaTrader 5 loop.
 
-**Table 4.9.** Live protocol check. Rows follow token count on a single pass;
-this ordering is **not** a quality ranking, because every architecture scores
+**Table 4.9.** Live protocol check. Rows are ordered by token count on a single pass; this ordering is *not* a quality ranking, because every architecture scores
 1.00 on both quality measures.
 
 | Architecture | Success | Delayed recall | Tokens | Steps | Tokens/step |
@@ -1816,28 +1564,20 @@ this ordering is **not** a quality ranking, because every architecture scores
 | HiAgent | 1.00 | 1.00 | 27,763 | 10 | 2,776 |
 | APC | 1.00 | 1.00 | 27,862 | 10 | 2,786 |
 
-Four readings follow, and the first disqualifies the table from the use to
-which such a table is usually put.
+Four observations follow, the first of which precludes the use to which such a table is usually put.
 
-**Quality is saturated.** The 1.00 scores are a property of this task and these
-checks, not a result. The table cannot support any claim of higher task
+Quality is saturated: the scores of 1.00 are a property of this task and these checks rather than a result. The table cannot support any claim of higher task
 accuracy for any architecture.
 
-**Total tokens mix two levers.** BA-HAM finished in seven steps against eight
-and ten, so part of its lower total is simply fewer billed calls. Tokens per
-step on the same pass are 1,490, 2,563, 2,776 and 2,786, so the saving is not
-*only* early finishing. These remain single-run observations with no repeat and
+Total tokens conflate two factors. BA-HAM finished in seven steps, against eight and ten for the comparators, so part of its lower total reflects fewer billed calls. Tokens per
+step on the same pass are 1,490, 2,563, 2,776 and 2,786, so the saving is not attributable *only* to early finishing. These remain single-run observations with no repeat and
 no interval.
 
-**Reductions here are descriptive.** With one pass there is no basis for an
-inferential statement, and none is made.
+The reductions reported here are descriptive. With a single pass there is no basis for an inferential statement, and none is made.
 
-**The task is short.** A seven-to-ten step analysis loop does not instantiate
-the long-horizon setting the thesis motivates, and it measures nothing about
-trading profit.
+The task is also short. An analysis loop of seven to ten steps does not instantiate the long-horizon setting that motivates the thesis, and it provides no measure of trading profit.
 
-Read cautiously, the pass suggests hypotheses for a seeded matrix rather than
-conclusions: Budgeted Retrieval is the strongest simple alternative because it
+Interpreted cautiously, the pass suggests hypotheses for testing in a seeded matrix rather than conclusions: Budgeted Retrieval is the strongest simple alternative because it
 caps context without maintaining a hierarchy; HiAgent shows that subgoal
 structure can be expensive when chunk context is carried forward; and APC shows
 that a procedural store placed in a factual reporting task does not by itself
@@ -1848,7 +1588,7 @@ produce a smaller prompt.
 Table 4.10 reports the eighteen-task suite. The four architectures share seed 0,
 the balanced regime, a clean condition, temperature 0, and a single large
 hosted model. Token counts use the punctuation-aware approximation recorded in
-each manifest, because provider usage was not returned.
+each manifest, because the provider did not return usage data.
 
 **Table 4.10.** Experiment T1–T18, single seed. Success and delayed recall are
 means across the eighteen tasks; tokens, steps and checks are sums.
@@ -1861,35 +1601,25 @@ means across the eighteen tasks; tokens, steps and checks are sums.
 | APC | 14/18 | 0.7778 | 0.9444 | 135,601 | 66 | 2,054.56 |
 
 Checks passed are 82 of 82 for BA-HAM, 78 of 82 for Budgeted Retrieval and for
-HiAgent, and 73 of 82 for APC. BA-HAM is the only architecture passing every
-task, using 24.0 per cent fewer tokens than Budgeted Retrieval and 24.8 per
-cent fewer than HiAgent. Because its suite is *longer* in steps, the gap is
-attributable to per-step size: 1,672.81 tokens per step against 2,264.56 and
+HiAgent, and 73 of 82 for APC. BA-HAM is the only architecture to pass every task, and it uses 24.0 per cent fewer tokens than Budgeted Retrieval and 24.8 per cent fewer than HiAgent. Because BA-HAM took *more* steps across the suite, the gap is attributable to per-step size: 1,672.81 tokens per step against 2,264.56 and
 2,287.71. APC's row includes one infrastructure failure (an HTTP 503 with zero
-steps), which depresses its suite delayed recall to 0.9444 and removes that
+steps), which depresses its suite-level delayed recall to 0.9444 and removes that
 task from its token sum.
 
 Three qualifications are necessary, and the second materially reduces the
 apparent margin.
 
-**The run is a point estimate.** One seed, no repeats, and an approximate
-tokenizer. It does not replace the ten-seed matrix.
+The run is a point estimate, based on one seed, no repeats and an approximate tokeniser, and it does not replace the ten-seed matrix.
 
-**Two of the misses are attributable to a harness defect, not to memory.** The
-pre-registered pilot subsequently discovered that the shared phase checklist
+Two of the misses are attributable to a harness defect rather than to memory. The pre-registered pilot subsequently revealed that the shared phase checklist
 required only one indicator call when a goal names two instruments in a single
 clause. After the first instrument, the steering heuristics rewrote the second
 call or converted it into a finish, so *every* architecture stopped at 3 of 6
 checks on that task. The three baselines' rows on that task match this
 signature exactly. Because this run retained no step traces, the cause cannot
-be confirmed for it specifically; the defect is nevertheless fixed, covered by
-a regression test, and logged as a deviation. **Excluding that task, BA-HAM
-passes 17 of 17, Budgeted Retrieval and HiAgent 16 of 17, and APC 14 of 17** —
-a margin of one task over the strongest baselines rather than two.
+be confirmed for it specifically; the defect has nevertheless been fixed, covered by a regression test and logged as a deviation. Excluding that task, BA-HAM passes 17 of 17, Budgeted Retrieval and HiAgent 16 of 17, and APC 14 of 17, a margin of one task over the strongest baselines rather than two.
 
-**The designed horizon was not reached.** Every completed task finished in
-three to five steps against 40- and 50-step ceilings, so this table does not
-measure retention across the designed delay. It is a transfer check across
+The designed horizon was not reached: every completed task finished in three to five steps against ceilings of 40 and 50 steps, so this table does not measure retention across the designed delay. It is a transfer check across
 eighteen tasks, not a long-horizon result.
 
 A further fairness asymmetry in this and the other completed live artefacts is
@@ -1915,24 +1645,17 @@ BA-HAM) on matched tasks. Shares are fractions of the gap.
 | HiAgent | 18 | 72/70 | 1,673/2,288 | 39,698 | −10.0% | 110.0% |
 | APC | 17 | 68/66 | 1,674/2,055 | 21,773 | −17.1% | 117.1% |
 
-The decomposition is decisive on one question and deliberately inconclusive on
-another.
+The decomposition is conclusive on one question and, by design, inconclusive on another.
 
-**The saving is not early finishing.** BA-HAM took *more* steps than every
-comparator, so the step effect works against it, at −10 to −17 per cent of the
+The saving does not arise from early finishing. BA-HAM took *more* steps than every comparator, so the step effect works against it, at −10 to −17 per cent of the
 gap. The per-step size effect accounts for 110 to 117 per cent of the saving,
 and at equal length — measured on the shared-horizon prefix — the comparators
-still spend 19 to 27 per cent more. Any explanation of the result as "BA-HAM
-simply stopped sooner" is therefore excluded by the data.
+still spend 19 to 27 per cent more. An explanation of the result in terms of BA-HAM stopping sooner is therefore excluded by the data.
 
-**The mechanism of the saving is omission, not better selection.** The same
-artefact shows that BA-HAM issues a non-empty retrieval on only 0.49 of steps,
+The mechanism of the saving is omission rather than better selection. The same artefact shows that BA-HAM issues a non-empty retrieval on only 0.49 of steps,
 against 0.74 for Budgeted Retrieval and 0.80 for HiAgent, and its
 useful-memory ratio is 0.039. BA-HAM saves principally by *omitting* context —
-empty or index-only packs — rather than by packing better-chosen items. This is
-an honest and somewhat deflationary finding: the decomposition rules out early
-finishing, but it does not demonstrate that the omitted context was unneeded.
-That question is exactly what the pre-registered protocol is designed to settle.
+empty or index-only packs — rather than by packing better-chosen items. This finding qualifies the result: the decomposition rules out early finishing, but it does not demonstrate that the omitted context was unneeded. That question is the one the pre-registered protocol is designed to settle.
 
 ## 4.11 Three-Way Store Comparison
 
@@ -1948,8 +1671,7 @@ effects apply to the first two rows.
 | HiAgent | 0.9694 | 0.9722 | 1,256.93 |
 | APC | 0.0370 | 0.0370 | 238.15 |
 
-BA-HAM sits at the protocol ceiling on both quality measures at 473.07 mean
-tokens. HiAgent is close on quality and spends 1,256.93 tokens, consistent with
+BA-HAM reaches the protocol ceiling on both quality measures at a mean of 473.07 tokens. HiAgent is close on quality and spends 1,256.93 tokens, consistent with
 carrying chunked subgoal context forward. APC is inexpensive and scores 0.0370
 on both measures, which is the *predicted* signature of a plan cache on a
 factual delayed-recall family rather than a defect of the implementation: a
@@ -1960,21 +1682,16 @@ qualification established in Section 4.4 applies to it in full.
 
 ## 4.12 Pre-Registered Live Protocol: Pilot and Confirmatory Status
 
-The live tables above are point estimates, one of them at a ceiling, and one
-carries a disclosed fairness asymmetry. The pre-registered protocol specified
-in Sections 3.5.5 and 3.6 is the instrument built to replace them with an
-inferential result.
+The live tables above are point estimates; one of them is at a ceiling, and one carries a disclosed fairness asymmetry. The pre-registered protocol specified in Sections 3.5.5 and 3.6 is the instrument designed to replace them with an inferential result.
 
 ### 4.12.1 Pilot Validation
 
 A validation pilot was executed on a locally served 3-billion-parameter model
 with a 65,536-token window, covering two tasks across four architectures and
-both harness arms, with horizon enforcement active. All 16 episodes completed
-with zero errors after resumption, and — critically — **every episode ran the
-full 40-step horizon**, which no previously reported live artefact had achieved.
+both harness arms, with horizon enforcement active. All 16 episodes completed with zero errors after resumption, and, importantly, every episode ran the full 40-step horizon, which no previously reported live artefact had achieved.
 
 **Table 4.13.** Pilot validation, mean tokens per episode by harness arm.
-Pilot data is validation only and forms no part of the confirmatory analysis.
+Pilot data are used for validation only and form no part of the confirmatory analysis.
 
 | Architecture | Steering on | Steering off |
 |---|---|---|
@@ -1983,36 +1700,26 @@ Pilot data is validation only and forms no part of the confirmatory analysis.
 | Budgeted Retrieval | 269,346 | 302,754 |
 | HiAgent | 287,601 | 322,168 |
 
-The pilot covers two task instances, so it is descriptive. A cluster bootstrap
+The pilot covers two task instances and is therefore descriptive. A cluster bootstrap
 over two instances can draw only three distinct resamples, and any "interval"
 it produces is close to the range of two values; no inferential statement is
 drawn from it. With that limitation stated, the pilot supports three
 descriptive observations.
 
-**The cost separation is large at the full horizon.** With every architecture
-running the same 40 steps, BA-HAM consumed roughly 60,000 tokens per episode
-against 166,000 to 322,000 for the comparators, a separation of three to five
-times on both tasks. Unlike the store result of Section 4.4, this does not rely
+The cost separation is large at the full horizon. With every architecture running the same 40 steps, BA-HAM consumed roughly 60,000 tokens per episode against 166,000 to 322,000 for the comparators, a separation by a factor of three to five on both tasks. Unlike the store result of Section 4.4, this does not rely
 on labelled evidence, because the live extractor reads atomic fields from JSON
 tool output.
 
-**The ordering is the same in both harness arms.** No comparison reversed
-direction between the steering arms. BA-HAM's cost was almost unchanged when
+The ordering is the same in both harness arms: no comparison reversed direction between the steering arms. BA-HAM's cost was almost unchanged when
 the steering heuristics were disabled (59,663 against 60,577), whereas the
-baselines became markedly more expensive, because without auto-finish their
-monitoring calls actually execute and accumulate in context. This is
-consistent with the live advantage not being an artefact of harness
-assistance, but two instances cannot establish it.
+baselines became markedly more expensive, because, without auto-finish, their monitoring calls are executed and accumulate in context. This is consistent with the live advantage not being an artefact of harness assistance, although two instances cannot establish it.
 
-**Quality cannot be ranked on a small model.** Only one of 16 episodes passed
-every check; the recurring failure was loss of the standing rule across the
+Quality cannot be ranked on a small model. Only one of 16 episodes passed every check; the recurring failure was loss of the standing rule across the
 40-step horizon. The confirmatory run will therefore produce a strong cost
 result and a floor-limited quality result, so the quality half of the argument
 remains anchored to the deterministic matrix of Section 4.2.
 
-The pilot also justified its own existence in a less flattering way: it exposed
-a series of harness defects that would have invalidated a confirmatory run —
-silent prompt truncation at the context limit, an early-finish path allowing
+The pilot also served a second purpose: it exposed a series of harness defects that would have invalidated a confirmatory run, namely silent prompt truncation at the context limit, an early-finish path allowing
 one architecture to leave the horizon before the others, the multi-instrument
 checklist miscount described in Section 4.9, and insufficient retry budgets
 against a rate-limited endpoint. Each was corrected, covered by a regression
@@ -2030,7 +1737,7 @@ The confirmatory run had not completed at the time of submission, so no
 confirmatory result is reported and no confirmatory claim is made. It is
 included here as a registered and validated protocol rather than as a finding.
 
-Section 4.4 raises its importance. The store result depends on labels that the
+The findings of Section 4.4 increase the importance of this run. The store result depends on labels that the
 store generator inserts, whereas the live agent extracts facts from real tool
 output that carries no such labels. The confirmatory run is therefore the one
 test in this study that can show whether the budgeted controller's cost
@@ -2040,34 +1747,29 @@ any claim about practical value.
 
 ## 4.13 Answers to the Research Questions
 
-**RQ1 (Control).** Answered on the deterministic store, in two parts. As
+*RQ1 (Control).* This question is answered on the deterministic store, in two parts. As
 originally configured, budget-aware control reached a better quality–cost
 operating point than Budgeted Retrieval, summary-only memory and full context,
 but only by reading evidence labels, cue words and distractor keywords that the
 benchmark supplies; without them its advantage over Budgeted Retrieval
 disappeared (Section 4.4.1). A label-free configuration, registered in advance
-and tested once on a held-out format, then matched Budgeted Retrieval's
-success at 222 fewer tokens, about an eighth of its cost (Section 4.4.2). The answer to RQ1 is therefore yes, with two
-qualifications: most of that token saving comes from declining retrieval
+and tested once on a held-out format, then matched Budgeted Retrieval's success while using 222 fewer tokens, about an eighth of its cost (Section 4.4.2). The answer to RQ1 is therefore affirmative, with two qualifications: most of that token saving comes from declining retrieval
 before the final step, which the store protocol scores as free, and the store
 still names the required facts in the request. HiAgent and APC are compared
 separately in Section 4.11. The live pilot shows a large cost separation at the
 full horizon on evidence with no labels, but it does not answer the quality
 half of RQ1.
 
-**RQ2 (Mechanism).** Answered with a revised account. In the original
-configuration, the controller is the cost lever and the semantic fact index is
-the recall lever only while evidence is labelled; without labels the index no
+*RQ2 (Mechanism).* This question is answered with a revised account. In the original
+configuration, the controller is the principal mechanism of cost control and the semantic fact index is the principal mechanism of recall only while evidence is labelled; without labels the index no
 longer helps, and the plan cache and archive show no measurable contribution.
 In the label-free configuration, the comparison with Budgeted Retrieval over
 the same segments isolates the controller: at equal granularity and equal caps,
 its ranking recalls the required facts 9.6 points more often and packs a
 smaller final set. The mechanism that survives is therefore budget-aware
-*selection and omission* over atomic facts — not the five-tier structure as
-such, and not the label-reading fact index.
+*selection and omission* over atomic facts, not the five-tier structure as such, nor the label-reading fact index.
 
-**RQ3 (Learnability).** Answered affirmatively but narrowly, on a labelled task
-family. The learned policy
+*RQ3 (Learnability).* This question is answered affirmatively but narrowly, on a labelled task family. The learned policy
 occupies the same operating point as its interpretable teacher on held-out
 seeds, at marginally lower token cost, without violating the fact-index or
 archive constraints, and it selects the final recall pack without fallback. It
@@ -2075,8 +1777,7 @@ does not act as an independent mid-horizon packer, since all mid-horizon
 retrieves fall back to the teacher. The claim supported is learnability of the
 action space, not superiority over the teacher.
 
-**RQ4 (Transfer).** Answered for the forex domain only. The same controller
-seam runs inside a genuine tool loop — account state, market data, indicators
+*RQ4 (Transfer).* This question is answered for the forex domain only. The same controller seam runs inside a real tool loop — account state, market data, indicators
 and a disabled order path — without a bespoke orchestrator, across one short
 matched task and an eighteen-task suite. A coding-agent subclass exists on the
 same seam and a public-benchmark adapter is implemented, but no coding or
@@ -2088,20 +1789,16 @@ claimed.
 ### 4.14.1 Evidence Maturity
 
 The evidence supports a systems-and-evaluation claim and does not support a
-broad empirical-superiority claim. As an artefact the work has a clear problem
-formulation, an inspectable implementation, a shared controller seam,
+broad empirical-superiority claim. As an artefact, the work offers a clear problem formulation, an inspectable implementation, a shared controller seam,
 mechanism-matched baselines, delayed-recall metrics, ablations with intervals,
-and a live tool-loop demonstration. As an empirical argument its breadth is
-moderate: the protocol with statistical power is a simulator, its original
-headline depended on the benchmark's own formatting, the registered repair was
+and a live tool-loop demonstration. As an empirical argument, its breadth is moderate: the protocol with statistical power is a simulator, its original principal result depended on the benchmark's own formatting, the registered repair was
 evaluated on a held-out format written by the same author, and the live
 protocol capable of inferential treatment is registered and validated but was
 not completed at submission.
 
 ### 4.14.2 Internal Validity
 
-**The benchmark was built alongside the system it evaluates.** This was the
-most serious threat in the study, and it was confirmed rather than merely
+The benchmark was built alongside the system it evaluates. This was the most serious threat in the study, and it was confirmed rather than merely
 anticipated. The original configuration read four things the store generator
 supplies: evidence and noise labels, recall cue words, distractor keywords that
 set trust, and step instructions that name filler steps. Removing the first two
@@ -2111,16 +1808,13 @@ because the dependence lies in what the system reads, not in how items are
 weighted. Results for the original configuration should be read as holding
 under labelled, cue-worded tasks only.
 
-The registered repair (Section 4.4.2) addresses the threat in three ways: the
-configuration reads none of the four, the test format was fixed before
-implementation and checked automatically to carry none of them, and the
+The registered repair (Section 4.4.2) addresses the threat in three ways: the configuration reads none of the four inputs, the test format was fixed before implementation and checked automatically to carry none of them, and the
 evaluation ran once. It does not remove the threat entirely. The held-out
 format was written by the same author, after the failure analysis that
 motivated the repair, so it is held out from the implementation but not
 independent of the author. A public benchmark remains the stronger test.
 
-**Only the final pack is scored.** The store protocol charges tokens for every
-retrieval but scores only the final pack, so an architecture that declines to
+Only the final pack is scored. The store protocol charges tokens for every retrieval but scores only the final pack, so an architecture that declines to
 retrieve before the final step saves tokens with no possible loss of score.
 Most of the label-free configuration's saving against Budgeted Retrieval —
 189 of 222 tokens — is of this kind. In a live agent, mid-horizon retrieval may
@@ -2137,7 +1831,7 @@ reduces but does not eliminate it.
 
 ### 4.14.3 Construct Validity
 
-**The store protocol measures retrieval, not use.** A store episode is scored on
+The store protocol measures retrieval rather than use. A store episode is scored on
 the retrieved pack alone, by substring match against the required fact strings,
 with partial credit (Section 3.1.1). No model reads the pack, so the protocol
 cannot show that retrieved evidence is used correctly, and its "success" is a
@@ -2146,7 +1840,7 @@ request also names the facts to be restated; this applies equally to every
 architecture, but it makes the probe easier for any retriever that ranks by
 overlap with the request.
 
-Token cost proxies computation and monetary spend, whereas provider billing also
+Token cost serves as a proxy for computation and monetary expenditure, whereas provider billing also
 depends on price, cached prefixes, output length and latency. Delayed recall is
 operationalised as bound checks on the final answer, which matches the research
 question but does not capture every memory quality, notably nuanced reasoning
@@ -2161,17 +1855,15 @@ The live task file was lost and rebuilt, so T1–T3 are authentic originals whil
 T4–T18 are reconstructions matching the taxonomy, probes and per-task check
 counts of the reported run but not its original wording. The reported T1–T18
 table comes from the original file and the pre-registered re-run uses the
-rebuilt file, so the two are not directly comparable. A further consequence
-should be stated plainly: because the original file no longer exists, Table 4.10
+rebuilt file, so the two are not directly comparable. A further consequence must be stated explicitly: because the original file no longer exists, Table 4.10
 cannot be regenerated. Its numbers are retained from the stored run outputs and
 checked against them by the consistency guard, but no one, including the
 author, can reproduce the run that produced them.
 
-The live evidence is further narrow in three ways: the completed matched task
+The live evidence is also narrow in three respects: the completed matched task
 is short, finishing in seven to ten steps under a 50-step cap; every completed
 T1–T18 task finished in three to five steps, so the designed delays were not
-realised; and horizon length is genuinely varied only in the deterministic
-suite, up to 32 steps, which is not a public long-horizon agent benchmark. The
+realised; and horizon length is substantively varied only in the deterministic suite, up to 32 steps, which is not a public long-horizon agent benchmark. The
 domain is a single financial-reporting workflow, and no coding or
 public-benchmark matrix is reported. Generalisation beyond this setting is
 therefore not established.
@@ -2182,9 +1874,7 @@ HiAgent and APC are mechanism-level implementations aligned with their
 respective papers rather than exact reproductions. Provenance was verified
 against public repositories. The HiAgent comparator is informed by the authors'
 official code at a pinned commit, and every material deviation favours HiAgent:
-deterministic extractive summaries retain exact values where the authors use
-model-generated summaries, incur no summariser calls, and the comparator
-auto-expands summarised subgoals that the authors' agent expands only on
+deterministic extractive summaries retain exact values where the authors use model-generated summaries and incur no summariser calls, and the comparator auto-expands summarised subgoals that the authors' agent expands only on
 request. Measured advantages over HiAgent are therefore conservative. No
 official APC implementation was located, so that condition is paper-informed,
 and two engineering defaults taken from a third-party reimplementation are
@@ -2192,10 +1882,7 @@ disclosed as not originating in the paper.
 
 One fairness asymmetry in the completed live artefacts is disclosed explicitly.
 Those runs were produced with a BA-HAM-only assist: the goal rule was pinned in
-semantic memory outside the fact-index capacity, and the agent was refused an
-early finish until it restated that rule, while the comparators received
-neither. That assist helped BA-HAM alone on rule-carrying tasks and is a
-confound in the completed live comparison, plausibly contributing to its 18 of
+semantic memory outside the fact-index capacity, and the agent was not permitted to finish early until it had restated that rule, while the comparators received neither. That assistance benefited BA-HAM alone on rule-carrying tasks and constitutes a confound in the completed live comparison, plausibly contributing to its 18 of
 18 on T1–T18. The implementation now separates the two parts: the finish gate
 is architecture-neutral and derives its rule phrases from the goal rather than
 from a private pin, and the semantic pin is a property of BA-HAM's own store;
@@ -2215,26 +1902,20 @@ policy outperforms its teacher.
 ### 4.14.7 Domain and Safety
 
 The forex environment is a convenient live tool loop, not a financial product.
-Orders are disabled; the completed tasks are short; and memory gating is not
-governance. A high-stakes deployment would require monitoring and human
-approval in front of consequential tool calls, which this study does not
+Orders are disabled, the completed tasks are short, and memory gating does not constitute governance. A high-stakes deployment would require monitoring and human approval before consequential tool calls, which this study does not
 implement.
 
 ## 4.15 Chapter Summary
 
 As originally configured and evaluated, budget-aware hierarchical control
-reduced tokens by 84.3 per cent against full context and was 420 tokens
-cheaper than Budgeted Retrieval at statistically indistinguishable success. A
-test of the benchmark showed that this depended on four things the generator
-supplies and the system read: evidence labels, recall cue words, distractor
+reduced tokens by 84.3 per cent against full context and used 420 fewer tokens than Budgeted Retrieval at statistically indistinguishable success. A test of the benchmark itself showed that this advantage depended on four inputs that the generator supplies and the system read: evidence labels, recall cue words, distractor
 keywords that set trust, and filler steps labelled as noise. Without them the
 advantage over Budgeted Retrieval disappeared.
 
 A label-free configuration was then registered, implemented and tested once on
 a held-out format. It matched Budgeted Retrieval's success at about an eighth
 of its tokens, and against Budgeted Retrieval over the same atomic segments it
-was both cheaper and 9.6 points more successful, which isolates a genuine
-controller effect in fact selection. Most of its token saving came from
+both used fewer tokens and was 9.6 points more successful, which isolates a substantive controller effect in fact selection. Most of its token saving came from
 declining mid-horizon retrieval, which the store protocol cannot penalise; its
 final pack was half the size of Budgeted Retrieval's.
 
@@ -2258,12 +1939,7 @@ Chapter Five draws the conclusions these findings support.
 This thesis addressed a specific gap in the management of memory for
 long-horizon language-model agents. Flat transcripts preserve detail at a cost
 that grows with the horizon; summarisation and plan caching bound that cost
-while discarding exact values or ignoring instance facts entirely; retrieval
-decouples prompt length from horizon length but ranks by similarity in a manner
-blind to time and to the allowance being spent. Across the agent-memory
-literature the token budget is implicit; cache-level methods do budget
-explicitly, but they budget the model's internal state rather than what enters
-the prompt. The study therefore reformulated agent memory as a
+but, respectively, discard exact values or ignore instance facts entirely; retrieval decouples prompt length from horizon length but ranks by similarity in a manner insensitive both to time and to the allowance being spent. Across the agent-memory literature, the token budget is implicit; cache-level methods do budget explicitly, but they budget the model's internal state rather than the content that enters the prompt. The study therefore reformulated agent memory as a
 *control* problem — what to retrieve, what to compact and what to archive under
 an explicit allowance — and tested whether that reformulation yields a better
 operating point.
@@ -2277,131 +1953,75 @@ behaviour cloning and REINFORCE, with deterministic fallback and hard
 constraints on fact-index refresh and archive capacity that no sampled action
 can disable. Evaluation combined a deterministic store protocol of 180 task
 instances across 10 seeds, 11 architectures and three budget regimes with a
-live MetaTrader 5 agent operated purely as a memory-and-reporting workload.
-Because the store benchmark was written alongside the system, the study then
-tested the benchmark itself, and registered and tested a label-free
-configuration on a held-out format when the original result did not survive.
+live MetaTrader 5 agent operated solely as a memory-and-reporting workload.
+Because the store benchmark was written alongside the system, the study then tested the benchmark itself and, when the original result did not survive that test, registered a label-free configuration and tested it on a held-out format.
 
 ## 5.2 Contributions Revisited Against the Evidence
 
-The four contributions claimed in Section 1.5 are revisited here against what
-was actually measured.
+The four contributions claimed in Section 1.5 are revisited here against the measured evidence.
 
-**A control formulation of budgeted agent memory.** Supported, and the most
-durable part of the work. Minimising expected token consumption subject to a
-delayed-recall floor is independent of any benchmark, and it was the
-formulation, applied without shortcuts, that the label-free configuration
-satisfied on the held-out format: delayed recall 0.993 at 33 mean tokens.
+*A control formulation of budgeted agent memory.* This contribution is supported and constitutes the most durable part of the work. The formulation, which minimises expected token consumption subject to a delayed-recall floor, is independent of any benchmark, and it was this formulation, applied without shortcuts, that the label-free configuration satisfied on the held-out format: delayed recall of 0.993 at 33 mean tokens.
 
-**An implemented five-tier architecture with a shared controller seam.**
-Supported as an implementation and as an evaluation instrument; only partially
-supported as an architecture. The seam carried eleven architectures, three live
+*An implemented five-tier architecture with a shared controller seam.* This contribution is supported as an implementation and as an evaluation instrument, but only partially supported as an architecture. The seam carried eleven architectures, three live
 comparators, a coding subclass and the two label-free configurations, which is
-what made the controlled comparisons possible. But the evidence does not show
-that five tiers are needed. The plan cache and archive produced null results,
-the original fact index worked by reading labels, and the configuration that
+what made the controlled comparisons possible. However, the evidence does not show that five tiers are needed. The plan cache and archive produced null results, the original fact index relied on reading labels, and the configuration that
 succeeded without shortcuts uses only an episodic trace and a pool of atomic
 facts under a budgeted controller.
 
-**A dual controller with enforced guarantees.** Supported in the narrow form
-intended. The learned policy matched its teacher at a ceiling, with constraints
-intact, on a labelled task family, and did not act independently mid-horizon.
-It establishes that the action space is learnable, not that the learned policy
-is better.
+*A dual controller with enforced guarantees.* This contribution is supported in the narrow form intended. On a labelled task family, the learned policy matched its teacher at ceiling with its constraints intact, and it did not act independently mid-horizon. This result establishes that the action space is learnable, not that the learned policy is better.
 
-**A calibrated empirical account, including a test of its own benchmark and a
-pre-registered repair.** Supported, and in a more useful form than the study
-set out to produce. The original store headline did not survive a test of its
-own benchmark. A repair, registered before implementation and tested once on a
+*A calibrated empirical account, including a test of its own benchmark and a pre-registered repair.* This contribution is supported, in a more useful form than the study set out to produce. The original store result did not survive a test of its own benchmark. A repair, registered before implementation and tested once on a
 held-out format, recovered a narrower and better-understood advantage: equal
 success to Budgeted Retrieval at an eighth of its tokens, and better fact
 selection than Budgeted Retrieval at equal granularity. The decomposition
 attached to that result shows that most of the token saving comes from
-declining mid-horizon retrieval, and the account reports that alongside the
-headline rather than after it.
+declining mid-horizon retrieval, and the account reports this decomposition alongside the principal result rather than after it.
 
 ## 5.3 Limitations
 
 The limitations are stated in Section 4.14 and summarised here in order of
 consequence.
 
-1. **The store protocol scores only the final pack.** Most of the label-free
+1. *The store protocol scores only the final pack.* Most of the label-free
    configuration's token saving comes from declining retrieval before the final
    step, which this protocol cannot penalise; its value in a live agent is
    unmeasured.
-2. **The store request names the required facts.** Every store result concerns
+2. *The store request names the required facts.* Every store result concerns
    efficiency at matched recall, not unprompted recall.
-3. **The held-out format was written by the same author**, before the repair was
-   implemented but after the failure analysis that motivated it.
-4. **The inferential live test is incomplete.** The pre-registered confirmatory
-   run was not completed at submission; the two-task pilot is descriptive.
-5. **No robustness claim survives.** The original store robustness to poisoned
-   and stale content was keyword matching, and the label-free configuration
-   uses no trust signal.
-6. **The original configuration's store results depend on the benchmark**, and
-   the knockout and learned-controller results were obtained on labelled
+3. *The held-out format was written by the author of the system*, before the repair was implemented but after the failure analysis that motivated it.
+4. *The inferential live test is incomplete.* The pre-registered confirmatory run had not been completed at the time of submission; the two-task pilot is descriptive.
+5. *No robustness claim survives.* The original store-protocol robustness to poisoned and stale content rested on keyword matching, and the label-free configuration uses no trust signal.
+6. *The original configuration's store results depend on the benchmark*, and the knockout and learned-controller results were obtained on labelled
    evidence.
-7. **Completed live artefacts carry a disclosed BA-HAM-only assist**, since
-   removed; **the live task file was partially reconstructed**, and the original
-   eighteen-task table cannot be regenerated.
-8. **The domain is a single financial-reporting workflow**, and no coding or
-   public-benchmark result is reported.
+7. *Completed live artefacts carry a disclosed BA-HAM-only assist*, which has since been removed; the live task file was partially reconstructed, and the original eighteen-task table cannot be regenerated.
+8. *The domain is a single financial-reporting workflow*, and no coding or public-benchmark result is reported.
 
 ## 5.4 Future Work
 
-Five directions follow, in priority order.
+Five directions for future work follow, in order of priority.
 
-**Complete the pre-registered confirmatory run.** The live agent extracts facts
+*Complete the pre-registered confirmatory run.* The live agent extracts facts
 from real tool output, carries recent context in its conversation, and must
 recall a standing rule unprompted. It is therefore the setting in which the
 two open questions of the store result — whether declining mid-horizon
 retrieval loses anything, and whether recall holds when the request does not
-name the facts — can actually be answered.
+name the facts — can be answered.
 
-**Carry the label-free configuration into the live agent.** BA-HAM-LF is
-currently a store-protocol configuration. The explicit final-step signal maps
-directly onto the live loop's finish and horizon logic, and the segmenter onto
-its tool output, so a live label-free arm is a small extension with a large
-evidential payoff.
+*Carry the label-free configuration into the live agent.* BA-HAM-LF is currently a store-protocol configuration. The explicit final-step signal maps directly onto the live loop's finish and horizon logic, and the segmenter onto its tool output, so a live label-free arm would be a modest extension of considerable evidential value.
 
-**Execute a public-benchmark cell.** The SWE-bench Lite adapter is implemented
-with a pre-specified subset and official-harness scoring. A benchmark not
-written by the author of the system is the strongest available answer to the
-central threat of this study.
+*Execute a public-benchmark cell.* The SWE-bench Lite adapter is implemented with a pre-specified subset and official-harness scoring. A benchmark not written by the author of the system is the strongest available response to the central threat to the validity of this study.
 
-**Test recall that is not prompted by the request.** A store variant in which the
-final request names the *kind* of fact required rather than the facts
-themselves would separate efficient packing from genuine recall, for every
-architecture.
+*Test recall that is not prompted by the request.* A store variant in which the final request names the *kind* of fact required rather than the facts themselves would separate efficient packing from unprompted recall for every architecture.
 
-**Resolve the remaining components.** Demonstrate the plan cache and archive on
-workloads where they should matter or remove them from the architecture; test
-the learned controller on a task family where quality is not saturated; and
-develop a robustness signal that is semantic rather than lexical.
+*Resolve the remaining components.* The plan cache and archive should be demonstrated on workloads where they would be expected to matter, or removed from the architecture; the learned controller should be tested on a task family in which quality is not saturated; and a robustness signal that is semantic rather than lexical should be developed.
 
 ## 5.5 Final Statement
 
-This thesis set out to show that treating long-horizon agent memory as
-budgeted hierarchical control yields a better quality–cost operating point
-than retrieval or summarisation alone. On the benchmark it was built with, it
-appeared to: an 84.3 per cent token reduction against an unbounded transcript,
-and a significant saving against the strongest simple baseline. A test of that
-benchmark showed that the advantage rested on labels, cue words and keywords
-that the system had been written to read, and disappeared without them.
+This thesis set out to demonstrate that treating long-horizon agent memory as budgeted hierarchical control yields a better quality–cost operating point than retrieval or summarisation alone. On the benchmark developed alongside it, the approach appeared to do so, achieving an 84.3 per cent token reduction relative to an unbounded transcript and a significant saving relative to the strongest simple baseline. A test of that benchmark showed, however, that the advantage rested on labels, cue words and keywords that the system had been written to read, and that it disappeared when these were removed.
 
-A repair was then registered before it was built and tested once on a format it
-had never seen. Without any of those shortcuts, budgeted control matched the
-strongest baseline's success at an eighth of its tokens and selected facts
-better than the same baseline at equal granularity, although most of the
-saving came from a decision the store protocol cannot penalise. That narrower
-result is better supported than the original headline, because it survived the
-test the original did not.
+A repair was then registered before implementation and tested once on a format it had not previously encountered. Without any of those shortcuts, budgeted control matched the strongest baseline's success at an eighth of its tokens and selected facts more effectively than the same baseline at equal granularity, although most of the saving came from a decision that the store protocol cannot penalise. This narrower result is better supported than the original claim because it survived the test that the original did not.
 
-The most transferable lesson of the work is about evaluation rather than
-memory. A benchmark written alongside the system it measures can quietly
-encode that system's assumptions; the cheapest way to find out is to remove
-them and run it again, and the honest way to recover is to register the repair
-before building it. This thesis reports both steps.
+The most transferable lesson of this work concerns evaluation rather than memory. A benchmark written alongside the system it measures can implicitly encode that system's assumptions. The most economical means of detecting this is to remove those assumptions and rerun the benchmark, and the most rigorous means of recovery is to register a repair before implementing it. This thesis reports both steps.
 
 ---
 
