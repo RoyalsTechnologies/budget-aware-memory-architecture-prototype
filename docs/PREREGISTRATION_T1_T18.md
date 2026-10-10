@@ -251,3 +251,12 @@ confirmatory analysis is read.
   The supervisor now checks Docker and bridge health every minute and recovers
   this class of failure automatically.
 
+### Resume ledger (confirmatory stage)
+
+| Time (UTC, 2026-10-10) | Arm in progress | Cause | Counted toward the limit |
+|---|---|---|---|
+| 04:40 | steering on | Host reboot | Yes, #1 |
+| 10:19 | steering on | MT5 authorisation drop (D11) | No |
+| 13:38 | steering on | Docker VM outage (D12) | No (would have been #2 under the original rule) |
+| 13:50 | steering on | Operator error: the run was stopped while its supervisor was being replaced | Yes, #2 |
+
