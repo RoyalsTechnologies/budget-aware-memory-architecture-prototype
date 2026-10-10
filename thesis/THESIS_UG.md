@@ -1,0 +1,391 @@
+# UNIVERSITY OF GHANA
+
+## COLLEGE OF BASIC AND APPLIED SCIENCES
+
+**BUDGET-AWARE MEMORY ARCHITECTURE FOR LONG-HORIZON AGENTIC SYSTEMS**
+
+BY
+
+**ALEXANDER ADADE**
+
+(ID: __________)
+
+A THESIS SUBMITTED TO THE SCHOOL OF GRADUATE STUDIES IN PARTIAL FULFILMENT OF
+THE AWARD OF DEGREE OF MASTER OF PHILOSOPHY
+
+DEPARTMENT OF COMPUTER SCIENCE
+
+MONTH, YEAR
+
+---
+
+# DECLARATION
+
+I hereby declare that this thesis is the result of my own original research
+carried out in the Department of Computer Science, University of Ghana, under
+supervision. It has not been presented in whole or in part for any other degree
+in this or any other university. All sources of information have been duly
+acknowledged.
+
+**STUDENT**
+
+Name: Alexander Adade
+
+Signature: ............................................  Date: ....................
+
+**SUPERVISOR**
+
+Name: Prof. Isaac Wiafe
+
+Signature: ............................................  Date: ....................
+
+**CO-SUPERVISOR**
+
+Name: ............................................
+
+Signature: ............................................  Date: ....................
+
+---
+
+# ABSTRACT
+
+**Context:** Language-model agents that call tools over many steps must retain
+task-critical facts without replaying every prior observation. A flat
+transcript preserves the full sequence but makes context cost grow with the
+horizon, while summarisation and plan caching reduce cost by discarding the
+exact measurements a later answer may be required to restate. Although
+retrieval-augmented and hierarchical memories address parts of this tension,
+the management of agent memory under an *explicit token budget* remains
+underspecified as a control problem.
+
+**Aim:** This study designs and evaluates a budget-aware hierarchical memory
+architecture, BA-HAM, that preserves delayed recall of early facts while
+reducing context-token consumption, and it determines which of its components
+are actually responsible for that behaviour.
+
+**Method:** Experience is organised into five tiers — working, episodic,
+semantic, plan-cache and compressed archive — over which a budget-aware
+controller decides what to retrieve and what to maintain. Two controllers share
+the same action space and store: an interpretable multi-objective utility
+policy and a learned linear-softmax policy trained by behaviour cloning and
+REINFORCE, with utility fallback and hard constraints on fact-index refresh and
+archive capacity. Evaluation uses a deterministic store protocol of 180 task
+instances across 10 seeds, 11 architectures and three budget regimes, with
+horizons up to 32 steps, together with a live MetaTrader 5 forex
+portfolio-reporting agent in which orders are disabled. Comparators are
+Budgeted Retrieval, summary-only memory, full context, a HiAgent-style
+hierarchical working memory and an APC-style plan cache, all under shared
+goals, tools, budgets and scoring. Contrasts are estimated with a paired
+cluster bootstrap over task instances, and the live protocol is
+pre-registered with a frozen protocol card and a published deviation log.
+
+**Result:** On the deterministic matrix, hybrid BA-HAM attains mean agent
+success 0.9630 and delayed recall 0.9806 at 149.9 mean tokens, an 84.3 per cent
+token reduction against full context, which retains success 1.0000 at 952.8
+tokens. Hybrid BA-HAM lies on the cost–quality front in every bootstrap
+replicate; against the strongest simple baseline it uses 420 fewer tokens with
+a success difference whose interval includes zero. A matched component knockout
+identifies the controller as the cost lever, raising mean tokens from 21.8 to
+1,196.9 when removed, and the semantic fact index as the recall lever at short
+and mid horizons, lowering delayed recall from 1.0000 to 0.6667; the plan-cache
+and archive removals leave delayed recall unchanged on this family. The learned
+policy matches the utility teacher at a quality ceiling without violating hard
+constraints. Live evidence is weaker by design of the available protocol: a
+short matched run saturates quality for every architecture, and a single-seed
+eighteen-task suite is a point estimate.
+
+**Conclusion:** Treating long-horizon agent memory as budgeted hierarchical
+control yields a substantially better quality–cost operating point than
+retrieval or summarisation alone, and the benefit is attributable to the
+controller and the semantic fact index rather than to the tier count. The
+contribution is a reproducible systems-and-evaluation result; a live quality
+ranking is not established and is identified as the next required evidence.
+
+**Keywords:** hierarchical agent memory; budget-aware retrieval; delayed
+recall; language-model agents; tool-using agents
+
+---
+
+# DEDICATION
+
+*(To be completed.)*
+
+---
+
+# ACKNOWLEDGEMENT
+
+*(To be completed. Acknowledge supervision by Prof. Isaac Wiafe, the Department
+of Computer Science, and any institutional or family support.)*
+
+---
+
+# TABLE OF CONTENTS
+
+*(Auto-generated on conversion to Word. Headings use built-in Heading 1/2/3
+styles so that the field updates correctly.)*
+
+---
+
+# LIST OF FIGURES
+
+*(Populated as figures are inserted.)*
+
+---
+
+# LIST OF TABLES
+
+*(Populated as tables are inserted.)*
+
+---
+
+# LIST OF ABBREVIATIONS
+
+| Abbreviation | Expansion |
+|---|---|
+| APC | Agentic Plan Caching |
+| ASR | Agent Success Rate |
+| BA-HAM | Budget-Aware Hierarchical Agent Memory |
+| BC | Behaviour Cloning |
+| CI | Confidence Interval |
+| DR(d) | Delayed Recall at memory distance *d* |
+| LLM | Large Language Model |
+| MT5 | MetaTrader 5 |
+| RAG | Retrieval-Augmented Generation |
+| RL | Reinforcement Learning |
+| RR | Robustness Retention |
+| RSI | Relative Strength Index |
+| TR | Token Reduction |
+
+---
+
+# CHAPTER ONE
+
+# INTRODUCTION
+
+## 1.1 Background and Motivation
+
+An autonomous agent built on a large language model operates as a closed loop:
+it observes, retrieves relevant prior experience, plans, calls a tool, and
+incorporates the result before acting again (Yao et al., 2023). When such a
+loop is short, the question of memory barely arises, because the entire
+interaction fits comfortably inside the model's context window. The situation
+changes when the horizon lengthens from a single question to dozens or hundreds
+of dependent steps, as it does in repository-scale software maintenance
+(Jimenez et al., 2024; Yang et al., 2024), multi-document synthesis, web
+navigation (Zhou et al., 2024), and continuous monitoring workflows. At that
+scale, what the agent chooses to carry forward becomes the binding constraint
+on both the quality and the cost of its behaviour.
+
+Three well-documented properties of transformer-based models make naive
+retention untenable. First, the self-attention mechanism that underpins these
+models has cost that grows quadratically with sequence length (Vaswani et al.,
+2017), so replaying an entire interaction history at every step makes the
+marginal cost of a step increase as the episode proceeds. Efficiency-oriented
+responses such as sparse attention (Beltagy et al., 2020), kernel-level
+optimisation (Dao et al., 2022), attention-sink streaming (Xiao et al., 2024)
+and paged key-value management (Kwon et al., 2023) reduce the constant factors
+and the memory footprint, but they do not decide *which* information deserves a
+place in the prompt. Second, even where a long context is affordable, models
+under-use information positioned in the middle of that context, a degradation
+commonly described as the lost-in-the-middle effect (Liu et al., 2024).
+Consequently, appending more history is not reliably the same as remembering
+more. Third, provider cost and latency scale with the tokens actually
+submitted, which turns context occupancy into a direct operational expense
+rather than a purely architectural concern.
+
+The established alternatives each relieve one pressure while introducing
+another. Retrieval-augmented generation bounds the prompt by fetching a small
+number of relevant passages on demand (Lewis et al., 2020), and a substantial
+literature refines what to fetch and when (Guu et al., 2020; Karpukhin et al.,
+2020; Borgeaud et al., 2022; Asai et al., 2024; Jeong et al., 2024; Gao et al.,
+2024). Retrieval, however, is typically organised around semantic similarity to
+a query, and is comparatively weak on recency, provenance and the explicit
+accounting of how much context a decision is permitted to consume.
+Summarisation and prompt compression reduce cost directly (Jiang et al., 2023),
+but compression is lossy in precisely the dimension that long-horizon tasks
+test: a summary that preserves the gist of an account balance while dropping
+its digits is useless to a later step that must restate the figure. Hierarchical
+and operating-system-inspired memories introduce structure and paging between
+tiers (Packer et al., 2023; Hu et al., 2025), and procedural approaches cache
+and adapt successful plans to cut planning overhead (Zhang et al., 2025; Wang
+et al., 2024). Richer constructions build graphs over memory or allow notes to
+evolve (Edge et al., 2024; Gutiérrez et al., 2024; Sarthi et al., 2024; Xu et
+al., 2025). What recurs across this body of work is that the *budget* is
+implicit. Structure is specified, and policy is specified, but the token
+allowance within which the policy must operate is rarely treated as a
+first-class control signal with measurable consequences.
+
+This observation motivates the present study. If context is a scarce,
+explicitly priced resource, then deciding what an agent retrieves, compacts and
+archives is naturally expressed as a resource-management problem rather than as
+a retrieval heuristic. That framing is the subject of this thesis.
+
+## 1.2 Statement of Problem
+
+Long-horizon agent memory is subject to a three-way tension that no single
+existing mechanism resolves. An architecture is pulled among:
+
+1. **Representational fidelity** — exact, instance-specific facts, such as a
+   numeric balance or an indicator value, must survive many intervening steps
+   and be available verbatim when a later step requires them;
+2. **Resource efficiency** — tokens, latency and monetary cost must remain
+   bounded as the horizon grows; and
+3. **Robustness** — stale, noisy, conflicting and adversarially injected items
+   must be gated rather than retrieved, since untrusted content entering the
+   prompt is an established attack surface (Greshake et al., 2023).
+
+Flat transcripts favour fidelity at the expense of efficiency. Summaries and
+plan caches favour efficiency at the expense of fidelity, and a plan cache is
+in addition factually blind, since it indexes procedures rather than the
+instance-specific evidence that delayed-recall tasks interrogate. Vector
+retrieval and operating-system-style memory attempt to balance fidelity and
+robustness, and spend additional reasoning on bookkeeping in doing so.
+
+The specific gap addressed here is therefore not the absence of hierarchical
+memory, nor the absence of retrieval, but the absence of an explicit *control*
+formulation. Stated precisely, the problem is to determine a policy that, given
+a query, a memory store organised into tiers, and a token budget, selects what
+to retrieve and what maintenance to perform, so as to minimise expected token
+consumption subject to a floor on delayed recall. Three questions follow that
+the literature does not answer jointly: whether such a budgeted policy can hold
+delayed recall near the level of an unbounded transcript at a fraction of its
+cost; which architectural components are genuinely responsible for any observed
+benefit; and whether the policy can be learned over the same action space as an
+interpretable rule-based controller without sacrificing the hard guarantees
+that make the store safe to operate.
+
+## 1.3 Scope of the Study
+
+This study is a computer-science systems project, and its scope is bounded in
+four respects.
+
+**Problem scope.** The object of study is the memory-management layer of a
+tool-using agent, not the underlying language model, the planner, or the tool
+implementations. The model is held fixed within any comparison, and
+architectural variation is confined to a single controller seam at which
+retrieval and writing occur.
+
+**Evaluation scope.** Two protocols are used. The principal statistical
+protocol is a deterministic store simulator that isolates memory logic from
+broker and model sampling noise, permitting many seeds, regimes and horizons at
+negligible cost. A supporting live protocol exercises the same controller seam
+inside a real MetaTrader 5 forex portfolio-reporting agent, establishing that
+the architecture operates in a genuine tool loop. The live protocol is a
+transfer and feasibility check; the deterministic protocol is where quality and
+cost both vary and where inferential statistics are reported.
+
+**Domain scope.** The live environment is a forex portfolio-management and
+reporting workflow, chosen because it naturally requires that early facts —
+account balance, currency, open positions, indicator values — be carried to a
+final report across many steps. Orders are disabled throughout the primary
+runs. The study makes **no claim whatsoever** regarding trading profitability,
+market forecasting or investment skill; the quantities evaluated are what is
+retained, what is retrieved, how much context is consumed, and whether the
+final answer preserves the required information.
+
+**Exclusions.** Graph-structured and self-evolving memory construction, which
+are compatible with but orthogonal to this controller, are reviewed and not
+evaluated. A coding-agent subclass of the same loop is implemented but no
+coding results matrix is reported, so transfer to software engineering is not
+claimed. Multi-agent memory consistency and human-in-the-loop approval of
+high-risk tool calls are identified as future work.
+
+## 1.4 Research Objectives
+
+### 1.4.1 Global Objective
+
+To design, implement and empirically evaluate a budget-aware hierarchical
+memory architecture for long-horizon language-model agents that reduces
+context-token consumption while preserving delayed recall of task-critical
+facts, and to establish which of its components account for the observed
+behaviour.
+
+### 1.4.2 Specific Objectives
+
+1. To analyse prevailing agent-memory paradigms — flat context, retrieval
+   augmentation, summarisation, operating-system-style paging, hierarchical
+   working memory and plan caching — and to characterise the fidelity,
+   efficiency and robustness trade-off that they jointly expose.
+2. To formulate agent memory management as a constrained control problem that
+   minimises expected token consumption subject to a delayed-recall floor, and
+   to specify a five-tier store and a budget-aware controller realising that
+   formulation.
+3. To implement two controllers over one shared store and action space: an
+   interpretable multi-objective utility policy, and a learned discrete policy
+   trained by behaviour cloning and REINFORCE with utility fallback and
+   enforced hard constraints.
+4. To evaluate the architecture against Budgeted Retrieval, summary-only
+   memory, full context, a HiAgent-style hierarchical working memory and an
+   APC-style plan cache under shared goals, tools, budget regimes and scoring.
+5. To quantify the quality–cost trade-off with paired interval estimates, and
+   to isolate the contribution of each component through a matched knockout
+   ablation.
+6. To determine whether the learned controller matches the interpretable
+   teacher on held-out delayed-recall tasks without violating hard index and
+   archive constraints.
+7. To demonstrate transfer of the same controller seam to a live tool-using
+   agent, and to document a reproduction path recording model, temperature,
+   tokenizer, seeds and protocol provenance.
+
+## 1.5 Research Contribution
+
+This thesis makes four contributions that its artefact and measurements
+support.
+
+**A control formulation of budgeted agent memory.** Long-horizon memory
+management is formulated as the minimisation of expected token consumption
+subject to a delayed-recall constraint, rather than as retrieval or
+summarisation alone. This reframing makes the token allowance an explicit
+control signal and renders the resulting policy comparable across mechanisms.
+
+**An implemented five-tier architecture with a shared controller seam.**
+BA-HAM separates procedural reuse (plan cache) from factual delayed recall
+(semantic fact index), and exposes one interface at which every competing
+memory mechanism can be substituted. Because the comparators occupy the same
+seam under the same goals, tools and budgets, differences between them are
+attributable to memory policy rather than to orchestration.
+
+**A dual controller with enforced guarantees, measured on held-out tasks.** An
+interpretable utility policy and a learned linear-softmax policy operate over
+an identical action space, with illegal actions masked, deterministic fallback,
+and hard constraints that a sampled maintenance action cannot disable. The two
+are compared on the same held-out protocol, establishing learnability of the
+action space rather than superiority of the learned policy.
+
+**A calibrated empirical account of the quality–cost trade-off.** The study
+reports a ten-seed deterministic matrix in which both quality and cost vary,
+paired bootstrap intervals for every headline contrast, a matched knockout that
+localises the effect to the controller and the fact index, a decomposition
+separating per-step prompt size from step count, a pre-registered live protocol
+with a published deviation log, and an explicit statement of what the evidence
+does *not* support. Negative and null results — a saturated live protocol, two
+tiers with no measurable contribution on the tested family, and a learned
+policy that matches rather than beats its teacher — are reported as such.
+
+## 1.6 Organization of the Study
+
+The remainder of this thesis is organised into four chapters.
+
+**Chapter Two** reviews the state of the art in agent memory management. It
+surveys flat-context and long-context methods, tool-using agent architectures,
+retrieval-augmented and graph-structured memory, operating-system-style paging,
+summarisation and compression, hierarchical working memory, and plan caching.
+It then states the fidelity–efficiency–robustness trilemma formally and
+positions BA-HAM against the mechanisms it is later compared with.
+
+**Chapter Three** presents the research methodology. It specifies the task
+suites and their construction, the five-tier store, the constrained objective
+and the utility function that implements it, the budget regimes, the learned
+controller and its training procedure, the experimental setup, the evaluation
+metrics, and the statistical tests used to estimate contrasts. It also
+documents the pre-registration, reproducibility and artefact-integrity
+controls.
+
+**Chapter Four** reports and discusses the experimental results: the ten-seed
+store matrix, the quality–cost front with paired intervals, the live protocol
+check, the eighteen-task live suite, the decomposition of the token saving, the
+three-way mechanism comparison, the component knockout, the held-out controller
+comparison, and the threats to validity that qualify each finding.
+
+**Chapter Five** offers concluding remarks, revisits the contributions against
+the evidence obtained, and sets out future work.
