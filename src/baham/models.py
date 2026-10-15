@@ -30,10 +30,17 @@ class Architecture(str, Enum):
     BAHAM_NO_PLAN_CACHE = "baham_no_plan_cache"
     BAHAM_NO_ARCHIVE = "baham_no_archive"
     BAHAM_NO_CONTROLLER = "baham_no_controller"
+    # Label-free configurations (docs/PREREG_LABEL_FREE_FIX.md); store protocol.
+    BAHAM_LF = "baham_lf"
+    FIXED_RAG_ATOMIC = "fixed_rag_atomic"
 
     @property
     def is_baham_family(self) -> bool:
         return self.value.startswith("baham")
+
+    @property
+    def is_label_free(self) -> bool:
+        return self in {Architecture.BAHAM_LF, Architecture.FIXED_RAG_ATOMIC}
 
     @property
     def uses_rl_controller(self) -> bool:

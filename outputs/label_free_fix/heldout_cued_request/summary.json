@@ -1,0 +1,32 @@
+{
+  "kind": "baham_store_matrix_v1",
+  "created_at": "2026-10-10T07:21:26.333558+00:00",
+  "n_base_tasks": 18,
+  "n_seeds": 10,
+  "n_instances": 180,
+  "regimes": [
+    "strict",
+    "balanced",
+    "generous"
+  ],
+  "architectures": [
+    "baham_lf"
+  ],
+  "n_rows": 540,
+  "max_horizon_steps": 32,
+  "scoring": "delayed_recall_store_protocol",
+  "evidence_style": "heldout",
+  "query_style": "cued",
+  "note": "Reconstructed current-code generator for Table tab:seed10. Numbers are produced by the shipped store engine and are not identical to the lost original artifact. Rank is by mean cost-normalized success.",
+  "summaries": [
+    {
+      "architecture": "baham_lf",
+      "n": 540,
+      "mean_success": 0.987963,
+      "mean_delayed_recall": 0.992963,
+      "mean_cost": 32.238889,
+      "mean_cost_normalized_success": 0.037558,
+      "token_reduction_vs_full_context_pct": 0.0
+    }
+  ]
+}

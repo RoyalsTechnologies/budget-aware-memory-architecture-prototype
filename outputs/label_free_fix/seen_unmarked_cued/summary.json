@@ -1,0 +1,52 @@
+{
+  "kind": "baham_store_matrix_v1",
+  "created_at": "2026-10-10T07:21:49.387280+00:00",
+  "n_base_tasks": 18,
+  "n_seeds": 10,
+  "n_instances": 180,
+  "regimes": [
+    "strict",
+    "balanced",
+    "generous"
+  ],
+  "architectures": [
+    "baham_lf",
+    "fixed_rag",
+    "fixed_rag_atomic"
+  ],
+  "n_rows": 1620,
+  "max_horizon_steps": 32,
+  "scoring": "delayed_recall_store_protocol",
+  "evidence_style": "unmarked",
+  "query_style": "cued",
+  "note": "Reconstructed current-code generator for Table tab:seed10. Numbers are produced by the shipped store engine and are not identical to the lost original artifact. Rank is by mean cost-normalized success.",
+  "summaries": [
+    {
+      "architecture": "baham_lf",
+      "n": 540,
+      "mean_success": 0.997222,
+      "mean_delayed_recall": 0.997222,
+      "mean_cost": 21.598148,
+      "mean_cost_normalized_success": 0.05449,
+      "token_reduction_vs_full_context_pct": 0.0
+    },
+    {
+      "architecture": "fixed_rag_atomic",
+      "n": 540,
+      "mean_success": 0.863889,
+      "mean_delayed_recall": 0.929907,
+      "mean_cost": 290.244444,
+      "mean_cost_normalized_success": 0.008138,
+      "token_reduction_vs_full_context_pct": 0.0
+    },
+    {
+      "architecture": "fixed_rag",
+      "n": 540,
+      "mean_success": 0.981481,
+      "mean_delayed_recall": 0.988889,
+      "mean_cost": 451.322222,
+      "mean_cost_normalized_success": 0.003946,
+      "token_reduction_vs_full_context_pct": 0.0
+    }
+  ]
+}

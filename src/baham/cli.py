@@ -520,13 +520,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     store_matrix.add_argument(
         "--evidence-style",
-        choices=["marked", "unmarked"],
+        choices=["marked", "unmarked", "heldout"],
         default="marked",
         help="unmarked removes the benchmark's evidence/noise labels (robustness check)",
     )
     store_matrix.add_argument(
         "--query-style",
-        choices=["cued", "neutral"],
+        choices=["cued", "neutral", "heldout"],
         default="cued",
         help="neutral removes the controller's recall-cue words from the final query",
     )

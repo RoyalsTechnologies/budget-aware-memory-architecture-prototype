@@ -185,7 +185,9 @@ class SimulatedAgent:
             maintenance=maintenance,
         )
 
-    def _retrieve(self, query: str):
+    def _retrieve(self, query: str, *, final: bool = False):
+        if self.architecture.is_label_free:
+            return self._retrieve_label_free(query, final=final)
         if self.architecture is Architecture.NO_MEMORY:
             return []
         if self.architecture is Architecture.FULL_CONTEXT:
@@ -242,18 +244,58 @@ class SimulatedAgent:
             items = attach_policy_rule(self.memory, items, query, self.budget)
         return items
 
+    # -- Label-free configurations (docs/PREREG_LABEL_FREE_FIX.md) -----------
+    def _write_label_free(self, task: Task, step: int, observation: str) -> None:
+        from .label_free import SALIENCE, segment
+
+        if self.architecture is Architecture.BAHAM_LF:
+            # Uniform trust: no keyword-derived trust or risk (F4). The episodic
+            # trace keeps BA-HAM's maintenance unchanged; segments are the
+            # candidate facts, stored uncapped (F2).
+            self.memory.add(
+                Tier.EPISODIC, observation, task.id, step, salience=SALIENCE
+            )
+            for part in segment(observation):
+                self.memory.add(Tier.SEMANTIC, part, task.id, step, salience=SALIENCE)
+            self.memory.archive_old(self.budget)
+            return
+        for part in segment(observation):
+            self.memory.add(Tier.EPISODIC, part, task.id, step, salience=SALIENCE)
+
+    def _retrieve_label_free(self, query: str, *, final: bool) -> list[MemoryItem]:
+        from .label_free import pack_cap, pack_label_free
+
+        if self.architecture is Architecture.BAHAM_LF:
+            if not final:
+                return []  # C3: non-final step, empty pack
+            return pack_label_free(
+                self.memory.owned_tier(Tier.SEMANTIC), query, self.budget
+            )
+        # BR-atomic: Budgeted Retrieval over segments, same item cap (C4).
+        return self.memory.retrieve_fixed(
+            query, pack_cap(self.budget), max_tokens=self.budget.max_context_tokens
+        )
+
     # -- MemoryController seam -------------------------------------------------
     # Public, framework-agnostic entry points used by agent orchestrators. These
     # satisfy ``baham.memory_controller.MemoryController`` and delegate to the
     # architecture-specific policies below.
 
-    def retrieve(self, query: str) -> list[MemoryItem]:
-        """Return the budgeted memory items relevant to ``query``."""
-        return self._retrieve(query)
+    def retrieve(self, query: str, *, final: bool = False) -> list[MemoryItem]:
+        """Return the budgeted memory items relevant to ``query``.
+
+        ``final`` marks the step at which a final report is due. Only the
+        label-free configurations route on it; every other architecture
+        ignores it, so their behaviour is unchanged.
+        """
+        return self._retrieve(query, final=final)
 
     def write(self, task: Task, step: int, observation: str, plan: str) -> None:
         """Commit a step observation into tiered memory under budget policy."""
         self._step_counter = step
+        if self.architecture.is_label_free:
+            self._write_label_free(task, step, observation)
+            return
         if task.horizon_steps:
             self._rl_horizon = max(self._rl_horizon, task.horizon_steps)
         self._write_memory(task, step, observation, plan)

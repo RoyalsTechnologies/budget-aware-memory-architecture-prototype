@@ -1,0 +1,226 @@
+{
+  "level": 0.9875,
+  "margin": 0.05,
+  "primary": {
+    "P1_vs_BR": {
+      "d_tokens": {
+        "mean": -221.72592592592596,
+        "low": -284.2171527777778,
+        "high": -164.79439814814805,
+        "level": 0.9875
+      },
+      "d_success": {
+        "mean": 0.009259259259259365,
+        "low": -0.012037037037037034,
+        "high": 0.029629629629629634,
+        "level": 0.9875
+      },
+      "cheaper": true,
+      "non_inferior": true,
+      "pass": true
+    },
+    "P2_vs_BR_atomic": {
+      "d_tokens": {
+        "mean": -119.35555555555555,
+        "low": -165.79914351851852,
+        "high": -78.02976851851844,
+        "level": 0.9875
+      },
+      "d_success": {
+        "mean": 0.09629629629629635,
+        "low": 0.06851851851851852,
+        "high": 0.1245428240740742,
+        "level": 0.9875
+      },
+      "cheaper": true,
+      "non_inferior": true,
+      "pass": true
+    }
+  },
+  "s3_final_pack": {
+    "P1_vs_BR": {
+      "mean": -32.477777777777774,
+      "low": -35.228807870370375,
+      "high": -29.90923611111111,
+      "level": 0.9875
+    },
+    "P2_vs_BR_atomic": {
+      "mean": -7.520370370370367,
+      "low": -8.745497685185187,
+      "high": -6.371215277777777,
+      "level": 0.9875
+    }
+  },
+  "conclusion": "controller adds value beyond segment granularity",
+  "primary_means": {
+    "baham_lf": {
+      "architecture": "baham_lf",
+      "n": 540,
+      "mean_success": 0.987963,
+      "mean_delayed_recall": 0.992963,
+      "mean_cost": 33.048148,
+      "mean_cost_normalized_success": 0.036835,
+      "token_reduction_vs_full_context_pct": 95.7501
+    },
+    "fixed_rag_atomic": {
+      "architecture": "fixed_rag_atomic",
+      "n": 540,
+      "mean_success": 0.891667,
+      "mean_delayed_recall": 0.945031,
+      "mean_cost": 152.403704,
+      "mean_cost_normalized_success": 0.018269,
+      "token_reduction_vs_full_context_pct": 80.4014
+    },
+    "fixed_rag": {
+      "architecture": "fixed_rag",
+      "n": 540,
+      "mean_success": 0.978704,
+      "mean_delayed_recall": 0.986667,
+      "mean_cost": 254.774074,
+      "mean_cost_normalized_success": 0.010046,
+      "token_reduction_vs_full_context_pct": 67.2369
+    },
+    "summary_only": {
+      "architecture": "summary_only",
+      "n": 540,
+      "mean_success": 1.0,
+      "mean_delayed_recall": 1.0,
+      "mean_cost": 619.718519,
+      "mean_cost_normalized_success": 0.005057,
+      "token_reduction_vs_full_context_pct": 20.3062
+    },
+    "full_context": {
+      "architecture": "full_context",
+      "n": 540,
+      "mean_success": 1.0,
+      "mean_delayed_recall": 1.0,
+      "mean_cost": 777.624074,
+      "mean_cost_normalized_success": 0.003635,
+      "token_reduction_vs_full_context_pct": 0.0
+    }
+  },
+  "s1": {
+    "heldout_request": 0.987963,
+    "cued_request": 0.987963,
+    "abs_diff": 0.0,
+    "within_0.02": true
+  },
+  "s2_seen": {
+    "seen_marked_cued": {
+      "baham_lf": {
+        "architecture": "baham_lf",
+        "n": 540,
+        "mean_success": 0.994444,
+        "mean_delayed_recall": 0.994444,
+        "mean_cost": 18.498148,
+        "mean_cost_normalized_success": 0.065388,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag_atomic": {
+        "architecture": "fixed_rag_atomic",
+        "n": 540,
+        "mean_success": 0.87963,
+        "mean_delayed_recall": 0.940741,
+        "mean_cost": 291.17037,
+        "mean_cost_normalized_success": 0.008165,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag": {
+        "architecture": "fixed_rag",
+        "n": 540,
+        "mean_success": 0.981481,
+        "mean_delayed_recall": 0.988889,
+        "mean_cost": 569.946296,
+        "mean_cost_normalized_success": 0.003288,
+        "token_reduction_vs_full_context_pct": 0.0
+      }
+    },
+    "seen_marked_neutral": {
+      "baham_lf": {
+        "architecture": "baham_lf",
+        "n": 540,
+        "mean_success": 1.0,
+        "mean_delayed_recall": 1.0,
+        "mean_cost": 16.883333,
+        "mean_cost_normalized_success": 0.075267,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag_atomic": {
+        "architecture": "fixed_rag_atomic",
+        "n": 540,
+        "mean_success": 0.87963,
+        "mean_delayed_recall": 0.940741,
+        "mean_cost": 288.816667,
+        "mean_cost_normalized_success": 0.008884,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag": {
+        "architecture": "fixed_rag",
+        "n": 540,
+        "mean_success": 0.981481,
+        "mean_delayed_recall": 0.988889,
+        "mean_cost": 567.425926,
+        "mean_cost_normalized_success": 0.003278,
+        "token_reduction_vs_full_context_pct": 0.0
+      }
+    },
+    "seen_unmarked_cued": {
+      "baham_lf": {
+        "architecture": "baham_lf",
+        "n": 540,
+        "mean_success": 0.997222,
+        "mean_delayed_recall": 0.997222,
+        "mean_cost": 21.598148,
+        "mean_cost_normalized_success": 0.05449,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag_atomic": {
+        "architecture": "fixed_rag_atomic",
+        "n": 540,
+        "mean_success": 0.863889,
+        "mean_delayed_recall": 0.929907,
+        "mean_cost": 290.244444,
+        "mean_cost_normalized_success": 0.008138,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag": {
+        "architecture": "fixed_rag",
+        "n": 540,
+        "mean_success": 0.981481,
+        "mean_delayed_recall": 0.988889,
+        "mean_cost": 451.322222,
+        "mean_cost_normalized_success": 0.003946,
+        "token_reduction_vs_full_context_pct": 0.0
+      }
+    },
+    "seen_unmarked_neutral": {
+      "baham_lf": {
+        "architecture": "baham_lf",
+        "n": 540,
+        "mean_success": 1.0,
+        "mean_delayed_recall": 1.0,
+        "mean_cost": 20.7,
+        "mean_cost_normalized_success": 0.058298,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag_atomic": {
+        "architecture": "fixed_rag_atomic",
+        "n": 540,
+        "mean_success": 0.863889,
+        "mean_delayed_recall": 0.929907,
+        "mean_cost": 288.425926,
+        "mean_cost_normalized_success": 0.008601,
+        "token_reduction_vs_full_context_pct": 0.0
+      },
+      "fixed_rag": {
+        "architecture": "fixed_rag",
+        "n": 540,
+        "mean_success": 0.981481,
+        "mean_delayed_recall": 0.988889,
+        "mean_cost": 444.094444,
+        "mean_cost_normalized_success": 0.003982,
+        "token_reduction_vs_full_context_pct": 0.0
+      }
+    }
+  }
+}
