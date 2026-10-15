@@ -1,31 +1,36 @@
 """Train the Adaptive-RAG query-complexity classifier (Jeong et al. 2024, §3.2, §4.4).
 
 §4.4 trains the classifier on queries from the same datasets as the test
-queries, disjoint from them. The live test queries are forex agent steps (goal
-+ latest raw MT5 JSON observation), so the primary training data is IN-DOMAIN:
-synthetic forex-style episodes from ``baham.baselines.adaptive_rag_training``
-(live-format goals and observations whose goals, instruments, settings, values
-and rules are disjoint from T1–T18; enforced by
-tests/test_adaptive_rag_training.py). No T1–T18 goal text or run log is read
-here.
+queries, disjoint from them. The live test queries are forex agent steps
+(``step_query``: goal + last stated thought + latest raw MT5 observation), so
+the primary training data is IN-DOMAIN: synthetic forex-style episodes from
+``baham.baselines.adaptive_rag_training`` that reproduce the STRICT comparison
+harness (no steering, no auto-finish, no repeat rejection, no rule gate; the
+horizon floor stays), with goals, instruments, settings, values and rules
+disjoint from T1–T18 (enforced by tests/test_adaptive_rag_training.py). No
+T1–T18 goal text or run log is read here.
 
 A second configuration adds the store-simulator steps
 (``baham.store_matrix.build_instances`` seeds 0-11, three formats) to the
-training folds. Both are reported; the one with the better held-out accuracy
-on the synthetic forex families is committed.
+training data. Both are reported.
 
-Labels follow §3.2's automatic procedure (``build_label``), with the live
-policy's query, document text, dedup, BM25 and packing: A if goal + latest
-observation already holds the step's needed facts, else B if one BM25
+Labels follow §3.2's automatic procedure (``build_label``) with the live
+policy's query, passages, dedup, BM25 and newest-first IRCoT packing: A if the
+no-retrieval context already holds the step's needed facts, else B if one BM25
 retrieval within the cap adds them, else C if the (simulated) IRCoT multi-step
 retrieval does, else the inductive-bias fallback (B for one needed fact, C for
 several). Labelling uses the balanced regime (k = 3, cap = 130).
 
-Held-out evaluation and checkpoint selection (§4.4: best validation epoch):
-leave-one-family-out cross-validation over the 8 synthetic task families (the
-held-out family never appears in training). The committed model is trained on
-all data of the chosen configuration at the chosen iteration count and written
-to src/baham/baselines/data/adaptive_rag_classifier.json.
+Evaluation (nested, so selection never sees the reported test fold):
+for each of the 8 synthetic task families as the TEST family, two other
+families are the VALIDATION split and the remaining five the inner training
+split. For each configuration the iteration count is selected on validation
+(§4.4: best validation checkpoint), the model is refit on all seven
+non-test families at that count, and scored on the test family. The
+"selected" row picks, per fold, the configuration with the better validation
+accuracy. The committed model uses the configuration and iteration count
+selected most often across folds, trained on all eight families, and is
+written to src/baham/baselines/data/adaptive_rag_classifier.json.
 
 Usage: PYTHONPATH=src .venv/bin/python scripts/train_adaptive_rag_classifier.py
 """
@@ -55,7 +60,8 @@ EPISODES_PER_FAMILY = 40
 GENERATOR_SEED = 0
 STORE_SEEDS = 12  # seeds 0-11
 STORE_FORMATS = (("marked", "cued"), ("unmarked", "neutral"), ("heldout", "heldout"))
-ITERATION_GRID = (200, 400, 800, 1600, 3200)
+ITERATION_GRID = (100, 200, 400, 800, 1600)
+N_VALIDATION_FAMILIES = 2
 
 
 def synthetic_rows(k: int, cap: int) -> list[TrainingExample]:
@@ -87,42 +93,73 @@ def describe(rows: list[TrainingExample]) -> dict:
     }
 
 
-def leave_one_family_out(
-    syn: list[TrainingExample], extra: list[TrainingExample]
-) -> dict:
-    """Held-out accuracy on each synthetic family, trained on the others (+ extra)."""
+def _fit(rows: list[TrainingExample], iterations: int) -> QueryComplexityClassifier:
+    return QueryComplexityClassifier.fit(
+        [r.text for r in rows], [r.label for r in rows], iterations=iterations
+    )
+
+
+def _acc(model: QueryComplexityClassifier, rows: list[TrainingExample]) -> float:
+    return sum(model.predict(r.text) == r.label for r in rows) / max(1, len(rows))
+
+
+def nested_evaluation(syn: list[TrainingExample], configs: dict) -> dict:
     families = sorted({r.base_task_id for r in syn})
-    hits: dict[int, Counter] = {it: Counter() for it in ITERATION_GRID}
-    per_family: dict[int, dict[str, float]] = {it: {} for it in ITERATION_GRID}
-    for family in families:
-        train = [r for r in syn if r.base_task_id != family] + extra
-        val = [r for r in syn if r.base_task_id == family]
-        models = QueryComplexityClassifier.fit_checkpoints(
-            [r.text for r in train],
-            [r.label for r in train],
-            checkpoints=ITERATION_GRID,
+    folds = []
+    for i, test_family in enumerate(families):
+        rest = [f for f in families if f != test_family]
+        val_families = {rest[(i + j) % len(rest)] for j in range(N_VALIDATION_FAMILIES)}
+        inner = [r for r in syn if r.base_task_id in set(rest) - val_families]
+        val = [r for r in syn if r.base_task_id in val_families]
+        outer_train = [r for r in syn if r.base_task_id != test_family]
+        test = [r for r in syn if r.base_task_id == test_family]
+        fold = {"test_family": test_family, "validation": sorted(val_families)}
+        for name, extra in configs.items():
+            models = QueryComplexityClassifier.fit_checkpoints(
+                [r.text for r in inner + extra],
+                [r.label for r in inner + extra],
+                checkpoints=ITERATION_GRID,
+            )
+            val_acc = {it: _acc(m, val) for it, m in models.items()}
+            best_it = max(ITERATION_GRID, key=lambda it: (val_acc[it], -it))
+            model = _fit(outer_train + extra, best_it)
+            hits = Counter()
+            for r in test:
+                hits[r.label] += int(model.predict(r.text) == r.label)
+            fold[name] = {
+                "iterations": best_it,
+                "validation_accuracy": round(val_acc[best_it], 4),
+                "test_accuracy": round(sum(hits.values()) / len(test), 4),
+                "test_hits": dict(hits),
+                "test_n": dict(Counter(r.label for r in test)),
+            }
+            print(f"  fold {test_family} [{name}]: {fold[name]}", flush=True)
+        fold["selected"] = max(
+            configs,
+            key=lambda n: (fold[n]["validation_accuracy"], n == "synthetic"),
         )
-        for it, model in models.items():
-            ok = 0
-            for r in val:
-                hit = int(model.predict(r.text) == r.label)
-                ok += hit
-                hits[it][r.label] += hit
-            per_family[it][family] = round(ok / len(val), 4)
-    n_by_label = Counter(r.label for r in syn)
-    out = {}
-    for it in ITERATION_GRID:
-        out[it] = {
-            "accuracy": round(sum(hits[it].values()) / len(syn), 4),
+        folds.append(fold)
+
+    def pooled(pick) -> dict:
+        hits, n = Counter(), Counter()
+        for fold in folds:
+            res = fold[pick(fold)]
+            hits.update(res["test_hits"])
+            n.update(res["test_n"])
+        return {
+            "test_accuracy": round(sum(hits.values()) / sum(n.values()), 4),
             "recall_by_label": {
-                label: round(hits[it][label] / n_by_label[label], 4)
-                if n_by_label[label]
-                else None
+                label: round(hits[label] / n[label], 4) if n[label] else None
                 for label in LABELS
             },
-            "accuracy_by_family": per_family[it],
+            "accuracy_by_family": {
+                fold["test_family"]: fold[pick(fold)]["test_accuracy"] for fold in folds
+            },
         }
-    return out
+
+    summary = {name: pooled(lambda f, n=name: n) for name in configs}
+    summary["selected"] = pooled(lambda f: f["selected"])
+    return {"folds": folds, "summary": summary}
 
 
 def main() -> None:
@@ -135,36 +172,36 @@ def main() -> None:
     k, cap = budget.max_retrievals_per_step, budget.max_context_tokens
     syn = synthetic_rows(k, cap)
     store = store_rows(k, cap)
-    print("synthetic:", json.dumps(describe(syn)))
-    print("store:", json.dumps(describe(store)))
-    syn_majority = max(Counter(r.label for r in syn).values()) / len(syn)
+    print("synthetic:", json.dumps(describe(syn)), flush=True)
+    print("store:", json.dumps(describe(store)), flush=True)
+    majority = max(Counter(r.label for r in syn).values()) / len(syn)
 
     configs = {"synthetic": [], "synthetic+store": store}
-    cv = {}
-    for name, extra in configs.items():
-        cv[name] = leave_one_family_out(syn, extra)
-        for it in ITERATION_GRID:
-            res = cv[name][it]
-            print(
-                f"[{name}] LOFO held-out @ {it}: acc={res['accuracy']:.4f} "
-                f"recall={res['recall_by_label']}",
-                flush=True,
-            )
-    best_name, best_it = max(
-        ((n, it) for n in configs for it in ITERATION_GRID),
-        key=lambda c: (cv[c[0]][c[1]]["accuracy"], c[0] == "synthetic", -c[1]),
-    )
-    train = syn + configs[best_name]
+    evaluation = nested_evaluation(syn, configs)
+    for name, res in evaluation["summary"].items():
+        print(f"[{name}] nested test: {res}", flush=True)
+
+    config = Counter(f["selected"] for f in evaluation["folds"]).most_common()
+    best_count = config[0][1]
+    chosen = sorted(
+        (name for name, c in config if c == best_count),
+        key=lambda n: n != "synthetic",
+    )[0]
+    its = Counter(f[chosen]["iterations"] for f in evaluation["folds"]).most_common()
+    top = its[0][1]
+    iterations = min(it for it, c in its if c == top)
+    train = syn + configs[chosen]
     info = {
-        "version": 2,
+        "version": 3,
         "paper": "Jeong et al. 2024 (Adaptive-RAG) §3.2, §4.4",
+        "query": "step_query: goal + last stated thought + latest observation",
         "trained_on": (
-            f"{best_name}: synthetic live-format forex episodes "
+            f"{chosen}: synthetic strict-harness live-format forex episodes "
             f"({EPISODES_PER_FAMILY}/family x 8 families, generator seed "
             f"{GENERATOR_SEED})"
             + (
                 f" + store simulator seeds 0-{STORE_SEEDS - 1}"
-                if best_name != "synthetic"
+                if chosen != "synthetic"
                 else ""
             )
         ),
@@ -174,32 +211,25 @@ def main() -> None:
         "synthetic_data": describe(syn),
         "store_data": describe(store),
         "label_distribution": dict(sorted(Counter(r.label for r in train).items())),
-        "configuration": best_name,
-        "iterations": best_it,
+        "configuration": chosen,
+        "iterations": iterations,
         "learning_rate": 1.0,
         "l2": 1e-4,
-        "heldout": "leave-one-synthetic-family-out",
-        "heldout_accuracy": cv[best_name][best_it]["accuracy"],
-        "heldout_recall_by_label": cv[best_name][best_it]["recall_by_label"],
-        "heldout_accuracy_by_family": cv[best_name][best_it]["accuracy_by_family"],
-        "synthetic_majority_baseline": round(syn_majority, 4),
-        "cv_accuracy": {
-            name: {str(it): cv[name][it]["accuracy"] for it in ITERATION_GRID}
-            for name in configs
-        },
-        "cv_recall_at_best_iterations": {
-            name: cv[name][best_it]["recall_by_label"] for name in configs
-        },
+        "evaluation": (
+            "nested: test family held out; iterations and configuration "
+            f"selected on {N_VALIDATION_FAMILIES} other validation families"
+        ),
+        "heldout_accuracy": evaluation["summary"]["selected"]["test_accuracy"],
+        "heldout_recall_by_label": evaluation["summary"]["selected"]["recall_by_label"],
+        "heldout_by_configuration": evaluation["summary"],
+        "folds": evaluation["folds"],
+        "synthetic_majority_baseline": round(majority, 4),
     }
-    model = QueryComplexityClassifier.fit(
-        [r.text for r in train], [r.label for r in train], iterations=best_it
-    )
-    info["train_accuracy_synthetic"] = round(
-        sum(model.predict(r.text) == r.label for r in syn) / len(syn), 4
-    )
+    model = _fit(train, iterations)
+    info["train_accuracy_synthetic"] = round(_acc(model, syn), 4)
     model.info = info
     model.save(args.out)
-    print(json.dumps(info, indent=2))
+    print(json.dumps({k: v for k, v in info.items() if k != "folds"}, indent=2))
     print(f"wrote {args.out}")
 
 

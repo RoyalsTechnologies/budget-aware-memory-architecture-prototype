@@ -108,8 +108,13 @@ def compact_observation_for_prompt(
     architecture: Architecture,
     budget,
     action: str = "",
+    hints: bool = True,
 ) -> str:
     """Budget-aware tool-result compaction for the LLM chat transcript.
+
+    ``hints=False`` (steering off, strict comparison) skips the special-case
+    summaries for ``analyze_pairs_and_trade`` and ``list_instruments``, which
+    embed workflow instructions ("next_action=finish", "next_action_hint").
 
     Baselines keep large raw dumps (up to 4000 chars). BA-HAM replaces JSON
     broker payloads with atomic facts from the same extractor used by the
@@ -117,11 +122,11 @@ def compact_observation_for_prompt(
     without dropping delayed-recall needles.
     """
     raw = observation or ""
-    if action == "analyze_pairs_and_trade":
+    if hints and action == "analyze_pairs_and_trade":
         compact_pair_trade = _compact_pair_trade_result(raw)
         if compact_pair_trade:
             return f"{action} result: {compact_pair_trade}"
-    if action == "list_instruments":
+    if hints and action == "list_instruments":
         try:
             data = json.loads(raw.strip())
             instruments = data.get("instruments") if isinstance(data, dict) else None
@@ -422,6 +427,7 @@ class RealMemoryAgent:
         temperature: float | None = None,
         harness_steering: bool | None = None,
         baseline_options: dict[str, Any] | None = None,
+        strict_comparison: bool | None = None,
     ):
         self.goal = goal
         self.tools = tools
@@ -459,6 +465,18 @@ class RealMemoryAgent:
         # until this step is reached, so a memory probe's designed delay actually
         # elapses instead of collapsing to a 3-5 step loop. 0 (default) is a
         # no-op, so ordinary live runs and step50_live are unchanged.
+        # Strict comparison mode: score the model's own answer and switch off
+        # every harness assist (see config.strict_comparison).
+        from ..config import strict_comparison as cfg_strict_comparison
+
+        self.strict_comparison = (
+            cfg_strict_comparison()
+            if strict_comparison is None
+            else bool(strict_comparison)
+        )
+        if self.strict_comparison:
+            self.harness_steering = False
+            self.policy_rule_assist = False
         self.horizon_floor = max(0, int(horizon_floor))
         self._horizon_ticks = 0
         self.workspace = workspace
@@ -724,6 +742,11 @@ class RealMemoryAgent:
         return next_action, steered, note
 
     def _pair_progress_line(self, logs: list[AgentStepLog]) -> str:
+        if not self.harness_steering:
+            return ""
+        return self._pair_progress_line_text(logs)
+
+    def _pair_progress_line_text(self, logs: list[AgentStepLog]) -> str:
         nxt = self._next_missing_pair_call(logs)
         if nxt is None:
             return ""
@@ -968,9 +991,9 @@ class RealMemoryAgent:
 
         Combines BA-HAM's fact index with the efficient stop rules of the
         baselines: RAG sufficiency, HiAgent completed-subgoal, APC finish-once.
-        Baselines themselves are unchanged.
+        Baselines themselves are unchanged. Off in strict comparison mode.
         """
-        if not self.architecture.is_baham_family:
+        if not self.architecture.is_baham_family or self.strict_comparison:
             return False
         names = set(self._baham_completed_tools())
         if names & {
@@ -1011,9 +1034,10 @@ class RealMemoryAgent:
 
         Never fires up to and including the horizon-floor step: every
         architecture must run the designed horizon and then get its finish turn,
-        or BA-HAM alone could end early or lose its final report.
+        or BA-HAM alone could end early or lose its final report. Off in strict
+        comparison mode.
         """
-        if not self.architecture.is_baham_family:
+        if not self.architecture.is_baham_family or self.strict_comparison:
             return False
         floor = min(self.horizon_floor, self.max_steps)
         if floor > 0 and step <= floor:
@@ -1114,6 +1138,7 @@ class RealMemoryAgent:
             architecture=self.architecture,
             budget=self.budget,
             action=action,
+            hints=self.harness_steering,
         )
 
     def _stored_tool_observation(
@@ -1142,7 +1167,8 @@ class RealMemoryAgent:
         nudge = ""
         goal_l = self.goal.lower()
         if (
-            "place one capped market order for each pair" in goal_l
+            self.harness_steering
+            and "place one capped market order for each pair" in goal_l
             and "eur_usd" in goal_l
             and "gbp_usd" in goal_l
             and "usd_jpy" in goal_l
@@ -1167,7 +1193,7 @@ class RealMemoryAgent:
                 )
             else:
                 nudge += "\n" + self._baham_transcript_digest()
-        elif self.architecture.is_baham_family:
+        elif self.architecture.is_baham_family and not self.strict_comparison:
             progress = self._baham_tool_progress()
             if progress:
                 nudge += "\n" + progress

@@ -71,11 +71,14 @@ class FakeLLM:
         self.agent_contexts: list[list[dict[str, str]]] = []
         self.summaries_before_call: list[int] = []
         self.summary_prompts: list[str] = []
+        self.summary_temperatures: list[float] = []
+        self.agent_temperatures: list[float] = []
 
     def __call__(self, messages, model=None, temperature=0, timeout=None):
         first = messages[0]["content"]
         if SUMMARY_MARK in first:
             self.summary_prompts.append(first)
+            self.summary_temperatures.append(temperature)
             subgoal = first.rsplit("##Subgoal:\n", 1)[1].split("\n###Output:")[0]
             return {
                 "content": SUMMARIES.get(subgoal.strip(), ""),
@@ -83,6 +86,7 @@ class FakeLLM:
                 "latency_ms": 1,
             }
         self.agent_contexts.append([dict(m) for m in messages])
+        self.agent_temperatures.append(temperature)
         self.summaries_before_call.append(len(self.summary_prompts))
         turn = self.turns.pop(0)
         return {
@@ -96,17 +100,31 @@ def _text(context: list[dict[str, str]]) -> str:
     return "\n".join(m["content"] for m in context)
 
 
+GOAL = (
+    "Audit the demo portfolio and report the account balance and EUR_USD "
+    "momentum."
+)
+
+
 def _run(
-    turns: list[dict[str, Any]], *, max_steps: int = 10, horizon_floor: int = 0
+    turns: list[dict[str, Any]],
+    *,
+    max_steps: int = 10,
+    horizon_floor: int = 0,
+    goal: str = GOAL,
+    strict: bool = True,
+    **agent_kwargs: Any,
 ) -> tuple[RealMemoryAgent, Any, FakeLLM]:
+    """Run HiAgent in strict comparison mode (the comparison configuration)."""
     agent = RealMemoryAgent(
-        "Audit the demo portfolio and report the account balance and EUR_USD "
-        "momentum.",
+        goal,
         _mt5_tools(),
         architecture=Architecture.HIAGENT_PAPER,
         model=MODEL,
         max_steps=max_steps,
         horizon_floor=horizon_floor,
+        strict_comparison=strict,
+        **agent_kwargs,
     )
     fake = FakeLLM(turns)
     with patch("baham.agents.base.call_chat", side_effect=fake):
@@ -122,14 +140,14 @@ MAIN_TURNS: list[dict[str, Any]] = [
         "args": {},
     },
     {
-        # The thought changes; the subgoal does not -> no boundary.
+        # No "subgoal" field (B.2 "Action: action"): continue subgoal 1,
+        # although the thought changes.
         "thought": "now look at the open trades",
-        "subgoal": "Record the account state",
         "action": "open_trades",
         "args": {},
     },
     {
-        # The thought is unchanged; the subgoal changes -> boundary.
+        # The thought is unchanged; a "subgoal" field is present -> boundary.
         "thought": "now look at the open trades",
         "subgoal": "Measure EUR_USD momentum",
         "action": "get_rsi",
@@ -137,13 +155,11 @@ MAIN_TURNS: list[dict[str, Any]] = [
     },
     {
         "thought": "I need the exact trade id",
-        "subgoal": "Measure EUR_USD momentum",
         "action": "retrieve",
         "args": {"subgoal_id": 1},
     },
     {
         "thought": "quotes",
-        "subgoal": "Measure EUR_USD momentum",
         "action": "get_prices",
         "args": {"instrument": "EUR_USD"},
     },
@@ -176,9 +192,9 @@ class HiAgentPaperLoopTest(unittest.TestCase):
         self.assertIn('"subgoal_id"', self.ctx[0][0]["content"])  # App. B.2 note
 
     def test_d_boundary_follows_subgoal_field_not_thought(self) -> None:
-        # Step 3's context: subgoal 1 is still current although the thought
-        # changed at step 2, so both of its raw pairs are present and no
-        # summary has been made.
+        # Step 3's context: step 2 had no "subgoal" field, so subgoal 1 is still
+        # current although the thought changed; both raw pairs are present and
+        # no summary has been made.
         step3 = _text(self.ctx[2])
         self.assertEqual(self.fake.summaries_before_call[2], 0)
         self.assertIn('"openTradeCount": 1', step3)
@@ -287,7 +303,6 @@ class HiAgentPaperEdgeTest(unittest.TestCase):
                 },
                 {
                     "thought": "done",
-                    "subgoal": "Record the account state",
                     "action": "finish",
                     "args": {},
                     "final_answer": "Balance 100012.74 USD.",
@@ -317,7 +332,6 @@ class HiAgentPaperEdgeTest(unittest.TestCase):
                 },
                 {
                     "thought": "x",
-                    "subgoal": "Record the account state",
                     "action": "finish",
                     "args": {},
                     "final_answer": "n/a",
@@ -331,12 +345,16 @@ class HiAgentPaperEdgeTest(unittest.TestCase):
     def test_refused_finish_is_kept_as_an_observation(self) -> None:
         finish = {
             "thought": "done",
-            "subgoal": "Record the account state",
             "action": "finish",
             "args": {},
             "final_answer": "Balance 100012.74 USD.",
         }
-        account = dict(finish, action="account_summary", final_answer="")
+        account = {
+            "thought": "account",
+            "subgoal": "Record the account state",
+            "action": "account_summary",
+            "args": {},
+        }
         agent, result, fake = _run(
             [account, finish, finish], max_steps=6, horizon_floor=3
         )
@@ -344,7 +362,150 @@ class HiAgentPaperEdgeTest(unittest.TestCase):
         self.assertIn("Action: finish\nObservation: Sustained monitoring phase", step3)
         self.assertIn('"balance": 100012.74', step3)
         self.assertEqual(agent.paper_policy.metadata()["harness_feedback_pairs"], 1)
-        self.assertTrue(result.final_answer.startswith("Balance"))
+        self.assertEqual(result.final_answer, "Balance 100012.74 USD.")
+        self.assertEqual(agent.paper_policy.metadata()["subgoals"], 1)
+
+
+class HiAgentPaperProtocolTest(unittest.TestCase):
+    """App. B.2: a "subgoal" field is emitted only when a new subgoal starts."""
+
+    def _two_turns(self, second_subgoal: str) -> tuple[RealMemoryAgent, FakeLLM]:
+        agent, _result, fake = _run(
+            [
+                {
+                    "thought": "a",
+                    "subgoal": "Record the account state",
+                    "action": "account_summary",
+                    "args": {},
+                },
+                {
+                    "thought": "a",
+                    "subgoal": second_subgoal,
+                    "action": "open_trades",
+                    "args": {},
+                },
+                {
+                    "thought": "done",
+                    "action": "finish",
+                    "args": {},
+                    "final_answer": "Balance 100012.74 USD.",
+                },
+            ]
+        )
+        return agent, fake
+
+    def test_restated_identical_subgoal_opens_a_new_subgoal(self) -> None:
+        agent, fake = self._two_turns("Record the account state")
+        meta = agent.paper_policy.metadata()
+        self.assertEqual(meta["subgoals"], 2)
+        self.assertEqual(meta["summaries_made"], 1)
+        self.assertEqual(
+            [s["subgoal"] for s in meta["subgoal_trace"]],
+            ["Record the account state", "Record the account state"],
+        )
+        step3 = fake.agent_contexts[2][2]["content"]
+        self.assertTrue(step3.startswith("1 Subgoal: Record the account state\n"))
+        self.assertIn("2 Subgoal: Record the account state", step3)
+        self.assertNotIn('"balance": 100012.74', step3)  # subgoal 1 summarised
+
+    def test_paraphrased_subgoal_opens_a_new_subgoal(self) -> None:
+        agent, _fake = self._two_turns("record the account state.")
+        self.assertEqual(agent.paper_policy.metadata()["subgoals"], 2)
+
+    def test_empty_subgoal_field_continues(self) -> None:
+        agent, fake = self._two_turns("")
+        meta = agent.paper_policy.metadata()
+        self.assertEqual(meta["subgoals"], 1)
+        self.assertEqual(meta["subgoal_trace"][0]["pairs"], 2)
+        self.assertEqual(fake.summary_prompts, [])
+
+    def test_addendum_states_the_b2_protocol_with_a_format_example(self) -> None:
+        agent, fake = self._two_turns("")
+        system = fake.agent_contexts[0][0]["content"]
+        self.assertIn('add a "subgoal" field to that JSON response only', system)
+        self.assertIn("WITHOUT a \"subgoal\" field", system)
+        self.assertIn('{"thought": "...", "subgoal": "<next subgoal>"', system)
+        self.assertIn('{"thought": "...", "action": "<tool_name>"', system)
+        self.assertIn('"args": {"subgoal_id": 1}', system)
+        self.assertNotIn("repeat the same subgoal string", system)
+
+    def test_summariser_uses_the_policy_temperature(self) -> None:
+        _agent, _result, fake = _run(MAIN_TURNS, temperature=0.3)
+        self.assertEqual(fake.summary_temperatures, [0.3, 0.3])
+        self.assertTrue(all(t == 0.3 for t in fake.agent_temperatures))
+
+
+PAIR_GOAL = (
+    "Analyze EUR_USD and GBP_USD one pair at a time with get_rsi, then report "
+    "the RSI values."
+)
+PAIR_TURNS: list[dict[str, Any]] = [
+    {
+        "thought": "account first",
+        "subgoal": "Record the account state",
+        "action": "account_summary",
+        "args": {},
+    },
+    {
+        "thought": "rsi",
+        "subgoal": "Measure EUR_USD momentum",
+        "action": "get_rsi",
+        "args": {"instrument": "EUR_USD", "granularity": "H1", "period": 14},
+    },
+    {
+        "thought": "done",
+        "action": "finish",
+        "args": {},
+        "final_answer": "EUR_USD RSI 61.37.",
+    },
+]
+HARNESS_TEXT = (
+    "Next required call",
+    "Analyze pairs sequentially",
+    "Analyze pairs one at a time",
+    "Required next workflow",
+    "Goal evidence looks complete",
+    "Cannot finish yet",
+    "Pair analysis is complete",
+)
+
+
+class HiAgentStrictComparisonTest(unittest.TestCase):
+    """Strict comparison mode: the configuration used for comparisons."""
+
+    def test_scored_answer_is_exactly_the_models_final_answer(self) -> None:
+        agent, result, _fake = _run(PAIR_TURNS, goal=PAIR_GOAL)
+        self.assertTrue(agent.strict_comparison)
+        self.assertEqual(result.final_answer, "EUR_USD RSI 61.37.")
+        finish = [log for log in result.logs if log.action == "finish"]
+        self.assertEqual(finish[0].observation, "EUR_USD RSI 61.37.")
+        # Control: outside strict mode the harness salvage edits the answer,
+        # so the equality above is a real check.
+        _a, loose, _f = _run(
+            PAIR_TURNS, goal=PAIR_GOAL, strict=False, harness_steering=True
+        )
+        self.assertNotEqual(loose.final_answer, "EUR_USD RSI 61.37.")
+
+    def test_context_has_no_harness_progress_text(self) -> None:
+        _agent, _result, fake = _run(PAIR_TURNS, goal=PAIR_GOAL)
+        for context in fake.agent_contexts:
+            for message in context[1:]:  # the goal and everything after it
+                for text in HARNESS_TEXT:
+                    self.assertNotIn(text, message["content"])
+            self.assertRegex(
+                context[-1]["content"], r"^Step \d+/10\nChoose the next JSON action\.$"
+            )
+        # Control: with steering on, the same goal does inject progress text.
+        _a, _r, loose = _run(
+            PAIR_TURNS, goal=PAIR_GOAL, strict=False, harness_steering=True
+        )
+        self.assertTrue(
+            any(
+                text in _text(context)
+                for context in loose.agent_contexts
+                for text in HARNESS_TEXT
+            )
+        )
 
 
 if __name__ == "__main__":

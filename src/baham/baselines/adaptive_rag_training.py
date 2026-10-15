@@ -14,9 +14,14 @@ episodes in the live format:
   instrument, no shared rule, and low word n-gram overlap with every T1–T18 goal.
 - **Observations** are raw JSON in the exact shapes the MT5 tools return
   (``agents/forex.py`` + ``integrations/metatrader5.py``), with randomised
-  values, plus the harness's refusal and blocker message shapes (horizon floor,
-  policy-rule gate, repeated-action rejection, invalid JSON, trade-management
-  refusal), so the classifier sees them as latest observations.
+  values, plus the message shapes the STRICT comparison harness
+  (``strict_comparison=True``) can still produce: the horizon-floor blocker,
+  invalid JSON, unknown tool, tool error strings and the trade-management
+  refusal. Strict mode has no steering rewrites, no auto-finish, no
+  repeated-action rejection and no rule gate, so none of those appear.
+- **Thoughts.** Every step carries the agent's stated ``thought`` (templated
+  per action; with probability 0.35 it also names the next intended action),
+  because the live query includes the last stated thought.
 - **Horizons** span 5 to ~50 steps: long-watch episodes and monitoring padding
   put report steps many steps after the facts they need.
 
@@ -27,8 +32,9 @@ needs the report facts the goal lists. Facts are exact JSON fragments
 (``"balance": "48213.55"``), so presence in a context is a substring test.
 
 Labels follow §3.2 exactly as ``build_label`` implements it, with the live
-policy's query (goal + latest observation), document text, deduplication,
-in-context exclusion, BM25 and packing.
+policy's query (``step_query``: goal + last thought + latest observation),
+passages (``split_passages``), record deduplication, in-context exclusion,
+incremental BM25 index and newest-first IRCoT packing.
 """
 
 from __future__ import annotations
@@ -39,7 +45,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
 
-from .adaptive_rag import document_text, record_key
+from .adaptive_rag import BM25Index, record_key, split_passages, step_query
 from .adaptive_rag_classifier import TrainingExample, build_label
 
 # -- pools (deliberately disjoint from the T1–T18 goals; enforced by tests) ------
@@ -104,23 +110,30 @@ def horizon_blocker(remaining: int) -> str:
     )
 
 
-def rule_blocker(phrase: str) -> str:
-    return (
-        "Cannot finish yet. The policy rule stored in memory is not in "
-        "the final answer. Restate these phrases yourself: "
-        f"{phrase}. Do not finish until they appear in final_answer."
-    )
-
-
-def repeat_rejection(action: str, repeats: int) -> str:
-    return (
-        f"Rejected repeated action {action} with the same args after "
-        f"{repeats} prior attempts. Call the next unfinished "
-        "phase, or finish if every required phase is complete."
-    )
-
-
 INVALID_JSON = "Invalid JSON from model. Respond with valid JSON only."
+FOREX_TOOL_NAMES = (
+    "account_summary",
+    "get_prices",
+    "get_candles",
+    "get_rsi",
+    "analyze_pairs_and_trade",
+    "open_trades",
+    "open_positions",
+    "place_market_order",
+    "close_trade",
+    "list_instruments",
+)
+
+
+def unknown_tool(action: str) -> str:
+    return f"Unknown tool '{action}'. Available: {', '.join(FOREX_TOOL_NAMES)}"
+
+
+ERRORS = (
+    "MT5 symbol tick unavailable",
+    "bridge timeout after 30s",
+    "connection reset by peer",
+)
 TRADE_MGMT_REFUSAL = (
     "Rejected: trade management disabled (enable live orders to close trades)"
 )
@@ -139,6 +152,7 @@ class SyntheticStep:
     # False for harness messages the live policy never stores (blocked finish,
     # parse error): on_observation is not called for them.
     stored: bool = True
+    thought: str = ""
 
 
 @dataclass
@@ -475,41 +489,124 @@ def make_goal(
 # -- episode builders (one per synthetic task family) -----------------------------
 
 
+THOUGHTS: dict[str, tuple[str, ...]] = {
+    "account_summary": (
+        "Start with the account state.",
+        "Read the account summary for balance and currency.",
+        "Check the account first.",
+    ),
+    "get_prices": (
+        "Get quotes for {inst}.",
+        "Check current {inst} prices.",
+        "Pull bid and ask for {inst}.",
+    ),
+    "monitor": (
+        "Keep watching {inst}.",
+        "Sample {inst} again while the watch runs.",
+        "Monitor {inst} as instructed.",
+    ),
+    "get_candles": ("Fetch {inst} candles.", "Look at recent {inst} bars."),
+    "get_rsi": (
+        "Compute the RSI for {inst}.",
+        "Read the {inst} RSI.",
+        "Check momentum on {inst}.",
+    ),
+    "place_market_order": (
+        "Place the {inst} ticket in the direction the RSI implies.",
+        "Send the order for {inst}.",
+    ),
+    "open_trades": ("List open tickets.", "Check which trades are open."),
+    "open_positions": ("Review open positions.", "Check the position book."),
+    "close_trade": ("Try to close the oldest ticket.", "Close the oldest trade."),
+    "list_instruments": ("List the tradable crosses.", "Get the instrument catalog."),
+    "analyze_pairs_and_trade": (
+        "Scan every listed cross.",
+        "Run the scan over the catalog.",
+    ),
+    "finish": (
+        "All phases are done; write the closing report.",
+        "Finish with the summary now.",
+        "Report the results.",
+    ),
+}
+NEXT_PHRASES = {
+    "account_summary": "check the account",
+    "get_prices": "check quotes",
+    "get_candles": "look at candles",
+    "get_rsi": "read the RSI",
+    "place_market_order": "place the ticket",
+    "open_trades": "review the book",
+    "open_positions": "review the book",
+    "close_trade": "close a ticket",
+    "list_instruments": "list instruments",
+    "analyze_pairs_and_trade": "scan the crosses",
+    "finish": "write the closing report",
+    "horizon_tick": "write the closing report",
+}
+NEXT_INTENT_PROBABILITY = 0.35
+
+
 class _Builder:
     def __init__(self, rng: random.Random, market: Market) -> None:
         self.rng = rng
         self.m = market
         self.steps: list[SyntheticStep] = []
-        self._calls: dict[str, int] = {}
 
-    def tool(self, action: str, args: dict[str, Any], payload: Any, needed=()) -> Any:
-        """Record a tool step; a third identical call is rejected, as the
-        LangGraph tool node does ("Rejected repeated action ...")."""
+    def _thought(self, kind: str, args: dict[str, Any]) -> str:
+        inst = str(args.get("instrument") or args.get("instruments") or "the cross")
+        pool = THOUGHTS.get(kind) or ("Continue with the next phase.",)
+        return self.rng.choice(pool).format(inst=inst)
+
+    def tool(
+        self,
+        action: str,
+        args: dict[str, Any],
+        payload: Any,
+        needed=(),
+        *,
+        kind: str | None = None,
+    ) -> Any:
+        """Record a tool step exactly as the strict harness returns it."""
         self.m.tick()
-        signature = json.dumps({"action": action, "args": args}, sort_keys=True)
-        prior = self._calls.get(signature, 0)
-        self._calls[signature] = prior + 1
-        if prior >= 2:
-            obs = repeat_rejection(action, prior)
-        else:
-            obs = payload if isinstance(payload, str) else _dump(payload)
-        self.steps.append(SyntheticStep(action, args, obs[:4000], list(needed)))
+        obs = payload if isinstance(payload, str) else _dump(payload)
+        self.steps.append(
+            SyntheticStep(
+                action,
+                args,
+                obs[:4000],
+                list(needed),
+                thought=self._thought(kind or action, args),
+            )
+        )
         return payload
 
-    def harness(self, action: str, message: str, needed=()) -> None:
+    def harness(self, action: str, message: str, needed=(), thought: str = "") -> None:
+        if not thought and action in ("finish", "horizon_tick"):
+            thought = self._thought("finish", {})
         self.steps.append(
-            SyntheticStep(action, {}, message, list(needed), stored=False)
+            SyntheticStep(
+                action, {}, message, list(needed), stored=False, thought=thought
+            )
         )
 
+    def finalize(self) -> list[SyntheticStep]:
+        """Some thoughts also state the next intended action."""
+        for step, nxt in zip(self.steps, self.steps[1:]):
+            phrase = NEXT_PHRASES.get(nxt.action)
+            if phrase and step.thought and self.rng.random() < NEXT_INTENT_PROBABILITY:
+                step.thought = f"{step.thought} Next: {phrase}."
+        return self.steps
+
     def monitoring(self, pair: str, n: int, final_needed: list[str], floor: int):
-        """``n`` steps of the horizon-floor loop after every phase is done.
+        """``n`` steps of the strict harness's horizon-floor loop.
 
         With its phases complete the agent tries to finish; an early finish is
         refused with the horizon blocker (agents/base.py), which tells it to
         keep observing with get_prices or get_rsi. So the step after a blocker
         is usually a monitoring call (needs nothing) and the step after a
         monitoring result is usually another finish attempt (needs the report
-        facts). Identical monitoring calls hit the repeated-action rejection.
+        facts). Strict mode does not reject repeated calls; each returns fresh
+        data.
         """
         attempt = True
         for _ in range(n):
@@ -520,7 +617,10 @@ class _Builder:
             else:
                 if self.rng.random() < 0.7:
                     self.tool(
-                        "get_prices", {"instruments": pair}, self.m.pricing([pair])
+                        "get_prices",
+                        {"instruments": pair},
+                        self.m.pricing([pair]),
+                        kind="monitor",
                     )
                 else:
                     period = self.rng.choice(PERIODS)
@@ -529,6 +629,7 @@ class _Builder:
                         "get_rsi",
                         {"instrument": pair, "period": period, "granularity": gran},
                         self.m.rsi(pair, period, gran),
+                        kind="monitor",
                     )
                 attempt = self.rng.random() < 0.7
 
@@ -573,7 +674,7 @@ def build_desk_snapshot(rng: random.Random, idx: int) -> SyntheticEpisode:
             f"the {focus} RSI reading",
         ],
     )
-    return SyntheticEpisode("desk_snapshot", f"desk_snapshot_{idx}", goal, b.steps)
+    return SyntheticEpisode("desk_snapshot", f"desk_snapshot_{idx}", goal, b.finalize())
 
 
 def build_signal_orders(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -618,7 +719,7 @@ def build_signal_orders(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the cash balance and denomination", "each cross's RSI and ticket outcome"],
     )
-    return SyntheticEpisode("signal_orders", f"signal_orders_{idx}", goal, b.steps)
+    return SyntheticEpisode("signal_orders", f"signal_orders_{idx}", goal, b.finalize())
 
 
 def build_exposure_audit(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -657,7 +758,9 @@ def build_exposure_audit(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the NAV, floating P/L and ticket tally", "per-cross floating P/L"],
     )
-    return SyntheticEpisode("exposure_audit", f"exposure_audit_{idx}", goal, b.steps)
+    return SyntheticEpisode(
+        "exposure_audit", f"exposure_audit_{idx}", goal, b.finalize()
+    )
 
 
 def build_universe_scan(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -713,7 +816,7 @@ def build_universe_scan(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["how many crosses were scanned", "the extreme cross and both readings"],
     )
-    return SyntheticEpisode("universe_scan", f"universe_scan_{idx}", goal, b.steps)
+    return SyntheticEpisode("universe_scan", f"universe_scan_{idx}", goal, b.finalize())
 
 
 def build_long_watch(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -748,7 +851,7 @@ def build_long_watch(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the opening cash balance, denomination and ticket tally", "the opening RSI"],
     )
-    return SyntheticEpisode("long_watch", f"long_watch_{idx}", goal, b.steps)
+    return SyntheticEpisode("long_watch", f"long_watch_{idx}", goal, b.finalize())
 
 
 def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -767,8 +870,6 @@ def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
     last_close = candles["candles"][-1]["mid"]["c"]
     args = {"instrument": pair, "period": period, "granularity": gran}
     r = b.tool("get_rsi", args, m.rsi(pair, period, gran))
-    if rng.random() < 0.5:
-        b.tool("get_rsi", args, repeat_rejection("get_rsi", 2))
     if rng.random() < 0.3:
         b.harness("parse_error", INVALID_JSON)
     _, units = _decision(r["rsi"], m.max_units)
@@ -798,16 +899,28 @@ def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the cash balance", "the last close", "the RSI and the ticket outcome"],
     )
-    return SyntheticEpisode("candle_review", f"candle_review_{idx}", goal, b.steps)
+    return SyntheticEpisode("candle_review", f"candle_review_{idx}", goal, b.finalize())
 
 
-def build_rule_gate(rng: random.Random, idx: int) -> SyntheticEpisode:
+def build_error_recovery(rng: random.Random, idx: int) -> SyntheticEpisode:
+    """Tool errors and an unknown tool name, then a clean retry (strict harness)."""
     m = Market(rng)
     b = _Builder(rng, m)
     pairs = rng.sample(INSTRUMENTS, 2)
     period, gran = rng.choice(PERIODS), rng.choice(GRANULARITIES)
     rule = make_rule(rng, m.currency)
     acct = b.tool("account_summary", {}, m.account_summary())
+    first = pairs[0]
+    b.tool(
+        "get_prices",
+        {"instruments": first},
+        f"Error retrieving prices: {rng.choice(ERRORS)}",
+    )
+    if rng.random() < 0.6:
+        bad = rng.choice(("get_quote", "price_check", "fetch_prices"))
+        b.tool(bad, {"instrument": first}, unknown_tool(bad), kind="get_prices")
+    p = b.tool("get_prices", {"instruments": ",".join(pairs)}, m.pricing(pairs))
+    bid = p["prices"][0]["bids"][0]["price"]
     rsis = []
     for inst in pairs:
         r = b.tool(
@@ -816,24 +929,25 @@ def build_rule_gate(rng: random.Random, idx: int) -> SyntheticEpisode:
             m.rsi(inst, period, gran),
         )
         rsis.append(_frag("rsi", r["rsi"]))
-    final = _account_facts(acct, ("balance", "currency")) + rsis
+    final = _account_facts(acct, ("balance", "currency")) + rsis + [_frag("price", bid)]
     pad = rng.choice((0, 4, 10, 24))
-    b.monitoring(pairs[0], pad, final, floor=pad + 4)
-    b.harness("blocked_finish", rule_blocker(rule), final)
+    b.monitoring(pairs[0], pad, final, floor=pad + 6)
     b.harness("finish", "", final)
     goal = make_goal(
         rng,
-        f"R{idx}",
-        "readings with a standing rule",
+        f"E{idx}",
+        "readings after a feed outage",
         [
             "Account: account_summary for balance and account currency.",
-            f"Readings: get_rsi for {pairs[0]} and {pairs[1]} "
-            f"(period={period}, {gran}).",
+            f"Quotes: get_prices for {pairs[0]} and {pairs[1]}; retry on a feed error.",
+            f"Readings: get_rsi for both (period={period}, {gran}).",
         ],
         rule,
-        ["the cash balance and denomination", "both readings"],
+        ["the cash balance and denomination", "the first bid", "both readings"],
     )
-    return SyntheticEpisode("rule_gate", f"rule_gate_{idx}", goal, b.steps)
+    return SyntheticEpisode(
+        "error_recovery", f"error_recovery_{idx}", goal, b.finalize()
+    )
 
 
 def build_hedge_check(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -889,7 +1003,7 @@ def build_hedge_check(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the position tally and per-cross floating P/L", "the reading and the fill"],
     )
-    return SyntheticEpisode("hedge_check", f"hedge_check_{idx}", goal, b.steps)
+    return SyntheticEpisode("hedge_check", f"hedge_check_{idx}", goal, b.finalize())
 
 
 FAMILIES: dict[str, Callable[[random.Random, int], SyntheticEpisode]] = {
@@ -899,7 +1013,7 @@ FAMILIES: dict[str, Callable[[random.Random, int], SyntheticEpisode]] = {
     "universe_scan": build_universe_scan,
     "long_watch": build_long_watch,
     "candle_review": build_candle_review,
-    "rule_gate": build_rule_gate,
+    "error_recovery": build_error_recovery,
     "hedge_check": build_hedge_check,
 }
 
@@ -924,34 +1038,38 @@ def examples_from_episode(
 ) -> list[TrainingExample]:
     """One labelled example per step, built exactly as the live policy sees it.
 
-    At step t the context is goal + latest observation (o_{t-1}); memory
-    documents are the stored records of steps 1..t-1 (exact repeats once, the
-    latest record excluded because it is already in context), with the live
-    document text. The label is ``build_label`` on the step's needed facts.
+    At step t the query and no-retrieval context are
+    ``step_query(goal, o_{t-1}, thought_{t-1})``; the memory is the passages
+    of the stored records of steps 1..t-1 (exact repeat records once), in an
+    incremental BM25 index as live, with the latest record's passages
+    excluded because they are already in context. The label is
+    ``build_label`` on the step's needed facts.
     """
     out: list[TrainingExample] = []
-    docs: dict[str, str] = {}
-    keys: dict[str, str] = {}
+    index = BM25Index()
+    passages: dict[str, str] = {}
+    record_passages: dict[str, list[str]] = {}
     for t, step in enumerate(episode.steps, 1):
         latest = episode.steps[t - 2] if t >= 2 else None
-        latest_obs = latest.observation if latest else ""
-        query = f"{episode.goal}\n{latest_obs}".strip()
+        query = step_query(
+            episode.goal,
+            latest.observation if latest else "",
+            latest.thought if latest else "",
+        )
         excluded: set[str] = set()
         if latest is not None and latest.stored:
-            doc_id = keys.get(
-                record_key(latest.action, latest.args, latest.observation)
-            )
-            if doc_id:
-                excluded.add(doc_id)
-        visible = {d: txt for d, txt in docs.items() if d not in excluded}
+            key = record_key(latest.action, latest.args, latest.observation)
+            excluded.update(record_passages.get(key, []))
         outcome = build_label(
             query,
-            query,  # the generator's no-retrieval context: goal + latest observation
-            visible,
+            query,
+            passages,
             step.needed,
             k=k,
             cap=cap,
             max_iterations=max_iterations,
+            index=index,
+            exclude=excluded,
         )
         out.append(
             TrainingExample(
@@ -967,10 +1085,16 @@ def examples_from_episode(
         )
         if step.stored:
             key = record_key(step.action, step.args, step.observation)
-            if key not in keys:
-                doc_id = f"doc-{len(docs) + 1}"
-                keys[key] = doc_id
-                docs[doc_id] = document_text(
-                    t, step.action, step.args, step.observation
-                )
+            if key not in record_passages:
+                n = len(record_passages) + 1
+                ids = []
+                for j, text in enumerate(
+                    split_passages(t, step.action, step.args, step.observation, cap, k),
+                    1,
+                ):
+                    pid = f"doc-{n}.{j}"
+                    passages[pid] = text
+                    index.add(pid, text)
+                    ids.append(pid)
+                record_passages[key] = ids
     return out

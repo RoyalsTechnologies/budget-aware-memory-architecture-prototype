@@ -16,20 +16,26 @@ on the validation set").
 Departures (forced by the setting, docs/BASELINES_PAPER_FAITHFUL_SPEC.md):
 
 - **Capacity.** Multinomial logistic regression over hashed word unigram and
-  bigram features, instead of T5-Large (770M). Inference is pure Python;
-  training uses numpy. The paper's T5 is impractical to train and serve here.
+  bigram features, instead of T5-Large (770M). Fine-tuning any T5 checkpoint
+  (T5-Large or T5-small) would require downloading pretrained weights, which
+  needs the user's consent and was not given, so no pretrained model is used.
+  Inference is pure Python; training uses numpy.
 - **"Correct" means "the needed facts are in the generator's context".** Our
   steps have no gold answer string; a strategy is counted successful when the
   generator's context (the no-retrieval context for A; that context plus the
   packed documents for B/C) contains every fact the step needs.
+- **Query.** The classifier sees the live step query: goal + the agent's last
+  stated thought (its intent) + latest observation (``step_query``), because
+  an agent step has no question.
 - **Simulated reasoning for labelling.** Running an LLM to label thousands of
   steps is impractical and nondeterministic, so the IRCoT reasoning sentence
   is simulated deterministically when building labels: the next query is the
   query terms not yet found in any collected document (the "what is still
   missing" part of a reasoning sentence) expanded with the new terms of the
   top document just retrieved (the "bridge" a reasoning sentence names); the
-  chain stops when no query term is missing or after 3 retrievals. The live
-  policy uses the real charged LLM reasoning call.
+  chain stops when no query term is missing or after 3 retrievals, and the
+  collected passages are packed newest-first, as live. The live policy uses
+  the real charged LLM reasoning call.
 - **Inductive bias by fact count.** Our training data has no single-hop vs
   multi-hop dataset split, so the fallback uses the step's own structure: B if
   the step needs one fact, C if it needs several.
@@ -269,36 +275,45 @@ def simulated_multi_step(
     k: int,
     cap: int,
     max_iterations: int = 3,
+    *,
+    index: Any = None,
+    exclude: set[str] | None = None,
 ) -> tuple[str, list[str], int]:
     """Deterministic IRCoT stand-in used only for labelling (departure above).
 
-    Iteration i retrieves top-k BM25 documents with the current query and adds
-    them to the collected set (set union). The simulated reasoning sentence is
-    what an IRCoT step writes: the original query's terms that no collected
-    document contains yet ("still missing ...") plus the terms of the top
-    document this iteration newly retrieved that are not in the query (the
-    "bridge" it just learned). That sentence is the next query. Stops when no
-    query term is missing or after ``max_iterations``. Returns the packed block
-    (within ``cap``), its ids and the iterations used.
+    Mirrors ``AdaptiveRAGPolicy._multi_step`` except that the reasoning
+    sentence is simulated: iteration i retrieves top-k passages for the
+    current query; the simulated sentence is the original query's terms that
+    no collected passage contains yet ("still missing ...") plus the terms of
+    the top passage this iteration newly retrieved that are not in the query
+    (the "bridge" it just learned); it becomes the next query. Stops when no
+    query term is missing or after ``max_iterations`` retrievals. The
+    collected set is packed newest-first within ``cap``, as live.
     """
-    from .adaptive_rag import BM25Index, bm25_terms, pack_documents
+    from .adaptive_rag import BM25Index, bm25_terms, newest_first, pack_documents
 
-    index = BM25Index()
-    for doc_id, text in documents.items():
-        index.add(doc_id, text)
+    if index is None:
+        index = BM25Index()
+        for doc_id, text in documents.items():
+            index.add(doc_id, text)
     query_terms = list(dict.fromkeys(bm25_terms(query)))
-    collected: list[str] = []
+    hits: list[list[str]] = []
+    collected: set[str] = set()
     current = query
     iterations = 0
     for iteration in range(1, max_iterations + 1):
         iterations = iteration
-        new_ids = [d for d in index.top(current, k) if d not in collected]
-        collected.extend(new_ids)
+        top = index.top(current, k, exclude=exclude)
+        new_ids = [d for d in top if d not in collected]
+        hits.append(top)
+        collected.update(top)
+        if iteration == max_iterations:
+            break
         found: set[str] = set()
         for doc_id in collected:
             found.update(bm25_terms(documents[doc_id]))
         missing = [t for t in query_terms if t not in found]
-        if not missing or iteration == max_iterations:
+        if not missing:
             break
         bridge = (
             [
@@ -310,41 +325,49 @@ def simulated_multi_step(
             else []
         )
         current = " ".join(missing + bridge)
-    block, ids = pack_documents(collected, documents, cap)
+    block, ids = pack_documents(newest_first(hits), documents, cap)
     return block, ids, iterations
 
 
 def build_label(
     query: str,
-    current_observation: str,
+    context: str,
     documents: dict[str, str],
     needed_facts: Sequence[str],
     *,
     k: int = 3,
     cap: int = 130,
     max_iterations: int = 3,
+    index: Any = None,
+    exclude: set[str] | None = None,
 ) -> LabelOutcome:
     """§3.2 automatic labelling: simplest successful strategy, else inductive bias.
 
-    A: the needed facts are already in the current observation (no retrieval).
-    B: the current observation plus one BM25 retrieval of top-k documents,
-       packed within ``cap``, has them.
-    C: the current observation plus the (simulated) IRCoT multi-step
-       retrieval, packed within ``cap``, has them.
+    ``context`` is what the generator sees without retrieval (live: goal +
+    last thought + latest observation, i.e. the query itself).
+
+    A: the needed facts are already in ``context`` (no retrieval).
+    B: ``context`` plus one BM25 retrieval of top-k passages, packed within
+       ``cap``, has them.
+    C: ``context`` plus the (simulated) IRCoT multi-step retrieval, packed
+       within ``cap``, has them.
     Otherwise: B if one fact is needed, C if several (inductive bias).
     """
     from .adaptive_rag import BM25Index, pack_documents
 
     facts = [f for f in needed_facts if f]
-    a_ok = _contains_all(current_observation, facts)
-    index = BM25Index()
-    for doc_id, text in documents.items():
-        index.add(doc_id, text)
-    b_block, _ = pack_documents(index.top(query, k), documents, cap)
-    # The generator sees the current observation plus the retrieved block.
-    b_ok = bool(documents) and _contains_all(f"{current_observation}\n{b_block}", facts)
-    c_block, _, c_iters = simulated_multi_step(query, documents, k, cap, max_iterations)
-    c_ok = bool(documents) and _contains_all(f"{current_observation}\n{c_block}", facts)
+    if index is None:
+        index = BM25Index()
+        for doc_id, text in documents.items():
+            index.add(doc_id, text)
+    available = bool(set(documents) - set(exclude or ()))
+    a_ok = _contains_all(context, facts)
+    b_block, _ = pack_documents(index.top(query, k, exclude=exclude), documents, cap)
+    b_ok = available and _contains_all(f"{context}\n{b_block}", facts)
+    c_block, _, c_iters = simulated_multi_step(
+        query, documents, k, cap, max_iterations, index=index, exclude=exclude
+    )
+    c_ok = available and _contains_all(f"{context}\n{c_block}", facts)
     if a_ok:
         return LabelOutcome("A", "A", a_ok, b_ok, c_ok, c_iters)
     if b_ok:
@@ -373,26 +396,30 @@ def examples_from_task(
     """Labelled (query, label) pairs from one store-simulator task.
 
     At step t the agent has seen observations o_1..o_{t-1}; the latest one,
-    o_{t-1}, is in its context and the earlier ones are memory documents. The
-    query is "task description + step need + latest observation" (mirroring
-    the live "goal + latest observation"). The step's needed facts are those of
-    its required facts that an earlier observation introduced (a fact first
-    revealed at step t comes from the environment, not memory). The final query
-    needs ``final_required`` with o_n in context and o_1..o_{n-1} as memory.
+    o_{t-1}, is in its context and the earlier ones are memory passages (split
+    as live). The query is ``step_query(description, o_{t-1}, need_t)``: the
+    step's need plays the role of the agent's stated intent. The step's needed
+    facts are those of its required facts that an earlier observation
+    introduced (a fact first revealed at step t comes from the environment,
+    not memory). The final query needs ``final_required`` with o_n in context.
     """
+    from .adaptive_rag import split_passages, step_query
+
     observations = [step.observation() for step in task.steps]
     base_id = task.id.split("__")[0]
     out: list[TrainingExample] = []
 
     def add(kind: str, situation: str, t: int, facts: list[str]) -> None:
         current = observations[t - 1] if t >= 1 else ""
-        docs = {
-            f"obs-{j + 1}": f"step {j + 1} observation: {observations[j]}"
-            for j in range(max(0, t - 1))
-        }
-        query = f"{task.description} {situation}\n{current}".strip()
+        docs: dict[str, str] = {}
+        for j in range(max(0, t - 1)):
+            for n, text in enumerate(
+                split_passages(j + 1, "observe", {}, observations[j], cap, k), 1
+            ):
+                docs[f"obs-{j + 1}.{n}"] = text
+        query = step_query(task.description, current, situation)
         outcome = build_label(
-            query, current, docs, facts, k=k, cap=cap, max_iterations=max_iterations
+            query, query, docs, facts, k=k, cap=cap, max_iterations=max_iterations
         )
         out.append(
             TrainingExample(

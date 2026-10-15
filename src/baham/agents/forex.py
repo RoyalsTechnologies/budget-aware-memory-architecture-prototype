@@ -694,7 +694,9 @@ def run_forex_agent(
             success=success,
             final_answer=base.final_answer,
             steps=base.steps,
-            token_cost=base.token_cost,
+            # agent.token_cost includes calls made after the run, e.g. APC's
+            # cache-generation filter in on_scored (Zhang et al., Table 2).
+            token_cost=agent.token_cost,
             run_id=base.run_id,
             logs=base.logs,
             task_id=task_id,

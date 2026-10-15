@@ -72,7 +72,12 @@ def run_forex_evaluation(
     ``resume`` an interrupted run reloads ``summary.json`` and skips completed
     (seed, task, regime, architecture) cells, retrying errored ones.
     """
-    from .config import agent_temperature, harness_steering, rule_gate
+    from .config import (
+        agent_temperature,
+        harness_steering,
+        rule_gate,
+        strict_comparison,
+    )
     from .config import enforce_horizon as cfg_enforce_horizon
     from .config import experiment_seeds
 
@@ -113,6 +118,7 @@ def run_forex_evaluation(
                 # can be checked against what actually ran.
                 "agent_temperature": agent_temperature(),
                 "rule_gate": rule_gate(),
+                "strict_comparison": strict_comparison(),
                 "harness_steering": harness_steering(),
                 "resumed": resume,
                 "task_count": len(tasks),
@@ -125,6 +131,12 @@ def run_forex_evaluation(
     )
 
     done: set[tuple[int, str, str, str]] = set()
+    if not resume:
+        # A fresh run starts with an empty APC plan cache: test-time memory
+        # must not leak from an earlier run into this one.
+        import shutil
+
+        shutil.rmtree(out_dir / "apc_cache", ignore_errors=True)
     if resume:
         rows = _load_existing_rows(out_dir)
         done = {(r.seed, r.task_id, r.budget_regime, r.architecture) for r in rows}

@@ -1,69 +1,80 @@
-"""Adaptive-RAG (Jeong et al., NAACL 2024, arXiv 2403.14403): ``adaptive_rag``.
+"""Adaptive-RAG (Jeong et al., NAACL 2024, arXiv 2403.14403) and RAG (Lewis et al. 2020).
 
-This is the paper-faithful "Budgeted Retrieval" baseline defined in
-``docs/BASELINES_PAPER_FAITHFUL_SPEC.md`` (section "Adaptive-RAG"). Every
-mechanism below implements a named passage of the paper; every departure is
-forced by the agent-memory setting and is listed here.
+``AdaptiveRAGPolicy`` (``adaptive_rag``) is the paper-faithful adaptive
+retriever and ``BudgetedRetrievalPolicy`` (``budgeted_retrieval``) is RAG under
+the token budget (docs/BASELINES_PAPER_FAITHFUL_SPEC.md). Both share
+``RetrievalMemoryPolicy``: passages, BM25, packing, query and generator context.
+Every mechanism implements a named passage; every departure is listed below.
 
 Mechanisms (paper passage -> code):
 
-- §3.1 "Non Retrieval for QA", a = LLM(q): route **A** -> ``step_context``
-  returns no memory block.
+- Adaptive-RAG §3.1 "Non Retrieval for QA", a = LLM(q): route **A** ->
+  ``step_context`` returns no memory block.
 - §3.1 "Single-step Approach for QA", d = Retriever(q; D), a = LLM(q, d):
-  route **B** -> one BM25 retrieval of the top-k memory documents, packed
-  within the regime's token cap (``_single_step``).
-- §3.1 "Multi-step Approach for QA", a_i = LLM(q, d_i, c_i),
+  route **B** -> one BM25 retrieval of the top-k passages, packed within the
+  regime's token cap (``_single_step``).
+- §3.1 "Multi-step Approach for QA", a_i = LLM(q, d_i, c_i) with
   d_i = Retriever(q, c_i; D), implemented with IRCoT (§4.4, App. A.2 item 6;
-  Trivedi et al. 2023 §3.1): route **C** -> retrieve with the query, then a
-  charged reasoning call writes ONE next chain-of-thought sentence, which is
-  the next retrieval query; stop when the sentence states the answer
-  ("answer is", IRCoT's termination string) or at the maximum step count
-  (``_multi_step``).
+  Trivedi et al. 2023 §3.1): route **C** -> retrieve top-k with the query; a
+  charged reasoning call writes ONE next chain-of-thought sentence (only the
+  first generated sentence is kept); that sentence is the next retrieval
+  query; stop when the sentence contains IRCoT's "answer is:" or at the
+  iteration cap (``_multi_step``).
 - §3.2 "Query Complexity Assessment", o = Classifier(q): a trained classifier
   predicts A/B/C from the query (``adaptive_rag_classifier``).
-- §4.4 "we use the BM25 retriever": ``BM25Index`` (Okapi BM25, k1 = 1.5,
-  b = 0.75 per the spec; Lucene/Elasticsearch IDF, the retriever IRCoT used).
-- §3.1 generator input: the generator sees the query and the retrieved
-  documents only -> ``build_messages`` keeps system prompt + task + latest
-  observation + the current step turn (which carries the retrieved documents).
+- §4.4 "we use the BM25 retriever" (via Elasticsearch, as IRCoT): ``BM25Index``
+  with the Lucene/Elasticsearch defaults k1 = 1.2, b = 0.75, Lucene IDF, and
+  repeated query terms summed (one clause per occurrence).
+- RAG §4 / DPR: the corpus is split into short passages ("disjoint 100-word
+  chunks"): ``split_passages`` (departure 1).
+- §3.1 generator input (and RAG §2.1): the generator is conditioned on the
+  query and the retrieved passages only -> ``build_messages`` keeps system
+  prompt + task + latest observation + the current step turn (which carries
+  the retrieved passages). No transcript.
 
 Departures, each forced by the setting:
 
-1. **Documents are agent observations, not Wikipedia passages.** One document
-   per past (action, args, observation) record. Exact repeats are stored once
-   (the legacy BR indexed WORKING/EPISODIC twins; fidelity audit). A document
-   larger than the token cap is truncated to fit when packed, so it is never
-   silently unretrievable (audit: ~18% of legacy BR items were).
-2. **The query is "task goal + latest observation".** An agent step has no
-   question; the goal plus what the agent just observed is its information need.
-   The latest observation's own document is excluded from retrieval because it
-   is already in the generator's context verbatim.
+1. **Passages are agent observations.** Each past (action, args, observation)
+   record is split into passages, each prefixed with the "step N action args
+   ->" header so it stays interpretable: one per top-level JSON record or item
+   (the account object, each instrument price, each trade/position/scan
+   result, consecutive candle windows), split further at JSON member
+   boundaries only when an item exceeds the cap or about 100 words. Candle
+   series, plain text and JSON cut by the harness's 4,000-character limit are
+   chunked into windows of ``cap // k`` tokens or ~100 words (cut JSON by
+   lines, which keeps each ``"key": value`` whole), so k windows pack
+   together. No passage exceeds the cap and no fact is silently cut (a single
+   JSON leaf larger than the cap is the only case truncated when packed).
+   Exact repeat records are stored once.
+2. **The query is "goal + last stated thought + latest observation".** An
+   agent step has no question; the goal, the agent's last stated intent (the
+   ``thought`` of its previous action) and what it just observed are its
+   information need. The latest record's passages are excluded from retrieval
+   because they are already in the generator's context verbatim.
 3. **Token cap and k come from the budget regime** (``agent.budget``):
-   ``max_retrievals_per_step`` is k per retrieval, ``max_context_tokens`` caps the
-   packed memory block (the paper retrieves a fixed number of passages with no
+   ``max_retrievals_per_step`` is k per retrieval and ``max_context_tokens``
+   caps the packed memory block (the papers use a fixed passage count and no
    token budget).
-4. **Multi-step iteration cap = 3** (the paper gives no number; IRCoT uses 8).
-   No reasoning call follows the final permitted retrieval, because its
-   sentence could neither trigger a retrieval nor change the collected set.
-   The reasoning call sees the query, the collected documents (within the cap)
-   and the sentences so far, as IRCoT's reason step does.
-5. **The final answer is not produced by the reasoning chain.** In IRCoT the
-   chain can end with the answer; here the generator is the acting agent, which
-   receives the collected documents (§3.1 footnote 1 allows c_i to include
-   "none, some, or all" of the previous documents and answers; we pass the
-   documents, not the reasoning sentences).
-6. **Retrieval over an empty corpus is skipped.** On a step whose corpus is
-   empty (e.g. step 1), routes B/C are recorded as predicted but no retrieval or
-   reasoning call is made: there is nothing to retrieve.
-7. **The classifier is not an LLM** (multinomial logistic regression instead of
-   T5-Large), trained on synthetic live-format forex episodes disjoint from
-   T1–T18 (``adaptive_rag_training``; see ``adaptive_rag_classifier``). It
-   makes no LLM call, so it adds no tokens.
-
-``BudgetedRetrievalPolicy`` (``budgeted_retrieval``) is RAG (Lewis et al. 2020)
-on the same document store, retriever, packing and generator context: strategy
-B on every step, with no classifier, no route A and no IRCoT. Its docstring
-lists its own departures. Both policies share ``RetrievalMemoryPolicy``.
+4. **Multi-step iteration cap = 3 and newest-first packing.** The paper gives
+   no cap (IRCoT uses 8). IRCoT passes every collected paragraph (up to 15);
+   under a token cap the collected set must be ordered before packing, and the
+   passages retrieved by the newest reasoning sentence come first (they answer
+   what the chain found still missing), then earlier iterations' passages in
+   rank order. The reasoner at each iteration sees the passages collected so
+   far in that order. No reasoning call follows the final permitted retrieval,
+   because its sentence could neither trigger a retrieval nor change the set.
+5. **The final answer is not produced by the reasoning chain.** The generator
+   is the acting agent, which receives the collected passages (§3.1 footnote
+   1 allows c_i to hold "none, some, or all" of the previous documents and
+   answers; we pass the documents, not the sentences).
+6. **Retrieval over an empty corpus is skipped.** When nothing besides the
+   in-context record exists, routes B/C are recorded but no retrieval or
+   reasoning call is made.
+7. **The classifier is not an LLM.** Multinomial logistic regression instead
+   of T5-Large: fine-tuning any T5 checkpoint would require downloading model
+   weights, which needs the user's consent and was not given. It is trained on
+   synthetic live-format forex episodes disjoint from T1–T18
+   (``adaptive_rag_training``) and makes no LLM call, so it adds no tokens.
 """
 
 from __future__ import annotations
@@ -85,11 +96,21 @@ ROUTES = ("A", "B", "C")
 DEFAULT_MAX_ITERATIONS = 3
 REASONING_ROLE = "arag_reasoning"
 # IRCoT §3.1 stops "when the generated CoT sentence contains 'answer is:'".
-TERMINATION_MARKER = "answer is"
+TERMINATION_MARKER = "answer is:"
 TRUNCATION_MARK = " ..."
+# RAG §4: Wikipedia is split into "disjoint 100-word chunks".
+PASSAGE_WORDS = 100
+# Room kept for the "[arag-123.45] " id prefix that packing adds to a passage.
+_ID_RESERVE = "[arag-999.999] "
+_MIN_BODY_TOKENS = 16
+# Envelope keys that carry no information on their own.
+_TRIVIAL_ENVELOPE = {"broker"}
 
 _TERM_RE = re.compile(r"\w+(?:\.\w+)*", re.UNICODE)
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+
+
+# -- retriever ---------------------------------------------------------------------
 
 
 def bm25_terms(text: str) -> list[str]:
@@ -102,25 +123,29 @@ def bm25_terms(text: str) -> list[str]:
 
 
 class BM25Index:
-    """Okapi BM25 retriever (Adaptive-RAG §4.4: "we use the BM25 retriever").
+    """Okapi BM25 as Lucene/Elasticsearch computes it (Adaptive-RAG §4.4).
 
-    score(q, d) = sum over unique query terms t present in d of
+    score(q, d) = sum over query term occurrences t (a repeated term is
+    summed once per occurrence, as Lucene sums one clause per occurrence) of
     idf(t) * tf(t,d) * (k1 + 1) / (tf(t,d) + k1 * (1 - b + b * |d| / avgdl)),
-    with idf(t) = ln(1 + (N - n_t + 0.5) / (n_t + 0.5)) (the non-negative
-    Lucene/Elasticsearch form). k1 = 1.5 and b = 0.75 as fixed by the spec.
-    Implemented in-repo; no dependency.
+    with idf(t) = ln(1 + (N - n_t + 0.5) / (n_t + 0.5)). Defaults k1 = 1.2,
+    b = 0.75 (Lucene/Elasticsearch). Implemented in-repo; no dependency.
     """
 
-    def __init__(self, k1: float = 1.5, b: float = 0.75) -> None:
+    def __init__(self, k1: float = 1.2, b: float = 0.75) -> None:
         self.k1 = k1
         self.b = b
         self._tf: dict[str, Counter[str]] = {}
         self._len: dict[str, int] = {}
         self._df: Counter[str] = Counter()
         self._order: list[str] = []
+        self._total_len = 0
 
     def __len__(self) -> int:
         return len(self._order)
+
+    def __contains__(self, doc_id: object) -> bool:
+        return doc_id in self._tf
 
     def add(self, doc_id: str, text: str) -> None:
         if doc_id in self._tf:
@@ -129,38 +154,258 @@ class BM25Index:
         tf = Counter(terms)
         self._tf[doc_id] = tf
         self._len[doc_id] = len(terms)
+        self._total_len += len(terms)
         self._df.update(tf.keys())
         self._order.append(doc_id)
 
     def idf(self, term: str) -> float:
         n = self._df.get(term, 0)
-        big_n = len(self._order)
-        return math.log(1.0 + (big_n - n + 0.5) / (n + 0.5))
+        return math.log(1.0 + (len(self._order) - n + 0.5) / (n + 0.5))
+
+    def _scorer(self, query: str):
+        qtf = Counter(bm25_terms(query))
+        avgdl = self._total_len / len(self._order) if self._order else 0.0
+        idf = {t: self.idf(t) for t in qtf}
+
+        def score(doc_id: str) -> float:
+            tf = self._tf[doc_id]
+            norm = 1.0 - self.b + self.b * (self._len[doc_id] / avgdl if avgdl else 0.0)
+            total = 0.0
+            for term, f in tf.items():
+                q = qtf.get(term)
+                if q:
+                    total += q * idf[term] * f * (self.k1 + 1.0) / (f + self.k1 * norm)
+            return total
+
+        return score
 
     def score(self, query: str, doc_id: str) -> float:
-        tf = self._tf[doc_id]
-        avgdl = (sum(self._len.values()) / len(self._len)) if self._len else 0.0
-        norm = 1.0 - self.b + self.b * (self._len[doc_id] / avgdl if avgdl else 0.0)
-        total = 0.0
-        for term in set(bm25_terms(query)):
-            f = tf.get(term, 0)
-            if not f:
-                continue
-            total += self.idf(term) * f * (self.k1 + 1.0) / (f + self.k1 * norm)
-        return total
+        return self._scorer(query)(doc_id)
 
     def rank(self, query: str, *, exclude: set[str] | None = None) -> list[str]:
-        """All matching documents (score > 0), best first; ties keep insertion order."""
+        """All matching passages (score > 0), best first; ties keep insertion order."""
         exclude = exclude or set()
+        score = self._scorer(query)
         scored = [
-            (self.score(query, d), -i, d)
-            for i, d in enumerate(self._order)
-            if d not in exclude
+            (score(d), -i, d) for i, d in enumerate(self._order) if d not in exclude
         ]
         return [d for s, _, d in sorted(scored, reverse=True) if s > 0.0]
 
     def top(self, query: str, k: int, *, exclude: set[str] | None = None) -> list[str]:
         return self.rank(query, exclude=exclude)[: max(0, int(k))]
+
+
+# -- passages ---------------------------------------------------------------------
+
+
+def record_header(step: int, action: str, args: dict[str, Any]) -> str:
+    args_text = json.dumps(args or {}, sort_keys=True, default=str)
+    return f"step {step} {action} {args_text} ->"
+
+
+def document_text(
+    step: int, action: str, args: dict[str, Any], observation: str
+) -> str:
+    """The whole record as one text (header + observation)."""
+    return f"{record_header(step, action, args)} {observation or ''}"
+
+
+def _fits(text: str, budget: int) -> bool:
+    return len(text.split()) <= PASSAGE_WORDS and count_tokens(text) <= budget
+
+
+def _word_chunks(text: str, budget: int) -> list[str]:
+    """~100-word chunks (RAG §4), each also within ``budget`` tokens."""
+    out: list[str] = []
+    current: list[str] = []
+    for word in (text or "").split():
+        trial = current + [word]
+        if _fits(" ".join(trial), budget):
+            current = trial
+            continue
+        if current:
+            out.append(" ".join(current))
+        current = [word]
+    if current:
+        out.append(" ".join(current))
+    return out
+
+
+def _split_list(items: list[Any], budget: int) -> list[str]:
+    """Windows of consecutive items, each rendered as a JSON array within budget."""
+    out: list[str] = []
+    current: list[Any] = []
+    for item in items:
+        trial = current + [item]
+        if _fits(json.dumps(trial), budget):
+            current = trial
+            continue
+        if current:
+            out.append(json.dumps(current))
+            current = []
+        if _fits(json.dumps([item]), budget):
+            current = [item]
+        elif isinstance(item, dict):
+            out.extend(f"[{s}]" for s in _split_obj(item, budget - 2))
+        else:
+            out.extend(_word_chunks(json.dumps([item]), budget))
+    if current:
+        out.append(json.dumps(current))
+    return out
+
+
+def _split_obj(obj: dict[str, Any], budget: int) -> list[str]:
+    """Split a JSON object at member boundaries into objects within budget.
+
+    Nested objects and lists are split recursively and re-wrapped under their
+    key, so every fragment keeps its ``"key": value`` form (a fact is never
+    split across passages unless a single leaf exceeds the budget).
+    """
+    budget = max(budget, _MIN_BODY_TOKENS)
+    out: list[str] = []
+    current: dict[str, Any] = {}
+    for key, value in obj.items():
+        trial = {**current, key: value}
+        if _fits(json.dumps(trial), budget):
+            current = trial
+            continue
+        if current:
+            out.append(json.dumps(current))
+            current = {}
+        if _fits(json.dumps({key: value}), budget):
+            current = {key: value}
+            continue
+        wrap = "{" + json.dumps(key) + ": "
+        inner = budget - count_tokens(wrap + "}")
+        if isinstance(value, dict) and value:
+            out.extend(f"{wrap}{s}}}" for s in _split_obj(value, inner))
+        elif isinstance(value, list) and value:
+            out.extend(f"{wrap}{s}}}" for s in _split_list(value, inner))
+        else:
+            out.append(json.dumps({key: value}))  # one oversize leaf
+    if current:
+        out.append(json.dumps(current))
+    return out
+
+
+def _is_record_list(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(v, dict) for v in value)
+    )
+
+
+def _line_chunks(text: str, budget: int) -> list[str]:
+    """Consecutive lines grouped within budget (pretty-printed JSON keeps one
+    ``"key": value`` member per line, so a fact is never split); an oversize
+    line is word-chunked."""
+    out: list[str] = []
+    current: list[str] = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        trial = current + [line]
+        if _fits(" ".join(trial), budget):
+            current = trial
+            continue
+        if current:
+            out.append(" ".join(current))
+            current = []
+        if _fits(line, budget):
+            current = [line]
+        else:
+            out.extend(_word_chunks(line, budget))
+    if current:
+        out.append(" ".join(current))
+    return out
+
+
+def observation_units(
+    observation: str, item_budget: int, chunk_budget: int
+) -> list[str]:
+    """Passage bodies for one observation (departure 1).
+
+    Structured records stay whole: the envelope object (e.g. the account) and
+    each item of a top-level record list (each price, trade, position, scan
+    result) is one passage, split at member boundaries only when it exceeds
+    ``item_budget`` (the cap) or ~100 words. Unstructured content (candle
+    series, plain text, JSON cut by the harness) is chunked into windows of
+    ``chunk_budget`` tokens (a 1/k share of the cap) or ~100 words, so k such
+    passages pack together.
+    """
+    item_budget = max(item_budget, _MIN_BODY_TOKENS)
+    chunk_budget = max(min(chunk_budget, item_budget), _MIN_BODY_TOKENS)
+    text = observation or ""
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        # Not JSON, or JSON cut by the harness's 4,000-character limit: chunk
+        # by lines (pretty-printed JSON) or ~100-word chunks (plain text).
+        chunks = _line_chunks(text, chunk_budget) if "\n" in text else []
+        return chunks or _word_chunks(text, chunk_budget) or [text]
+    units: list[str] = []
+    if isinstance(data, dict):
+        envelope = {k: v for k, v in data.items() if not _is_record_list(v)}
+        if set(envelope) - _TRIVIAL_ENVELOPE:
+            units.extend(_split_obj(envelope, item_budget))
+        for key, value in data.items():
+            if not _is_record_list(value):
+                continue
+            if key == "candles":
+                label = f"{key}:"
+                units.extend(
+                    f"{label} {s}"
+                    for s in _split_list(value, chunk_budget - count_tokens(label))
+                )
+                continue
+            for i, item in enumerate(value):
+                label = f"{key}[{i}]"
+                units.extend(
+                    f"{label} {s}"
+                    for s in _split_obj(item, item_budget - count_tokens(label))
+                )
+    elif _is_record_list(data):
+        for i, item in enumerate(data):
+            units.extend(f"[{i}] {s}" for s in _split_obj(item, item_budget - 2))
+    else:
+        units = _word_chunks(text, chunk_budget)
+    return units or [text]
+
+
+def split_passages(
+    step: int,
+    action: str,
+    args: dict[str, Any],
+    observation: str,
+    cap: int,
+    k: int = 1,
+) -> list[str]:
+    """Passages of one record, each "header + body", never larger than ``cap``.
+
+    Structured items stay whole up to the cap; unstructured windows take a
+    ``cap // k`` share so that k of them pack together (departure 1).
+    """
+    header = record_header(step, action, args)
+    overhead = count_tokens(f"{_ID_RESERVE}{header} ")
+    units = observation_units(
+        observation, cap - overhead, cap // max(1, int(k)) - overhead
+    )
+    return [f"{header} {body}" for body in units]
+
+
+def step_query(goal: str, observation: str, thought: str) -> str:
+    """Departure 2: goal + last stated thought (intent) + latest observation."""
+    parts = [goal or ""]
+    if thought:
+        parts.append(f"Intent: {thought}")
+    if observation:
+        parts.append(observation)
+    return "\n".join(parts).strip()
+
+
+# -- packing ----------------------------------------------------------------------
 
 
 def truncate_to_tokens(text: str, max_tokens: int) -> str:
@@ -180,11 +425,11 @@ def truncate_to_tokens(text: str, max_tokens: int) -> str:
 def pack_documents(
     ordered_ids: list[str], texts: dict[str, str], cap: int
 ) -> tuple[str, list[str]]:
-    """Pack documents in the given order into one block of at most ``cap`` tokens.
+    """Pack passages in the given order into one block of at most ``cap`` tokens.
 
-    A document that alone exceeds the cap is truncated to fit (never silently
-    unretrievable). A later document that no longer fits in the remaining
-    space is skipped and the next one tried.
+    Passages are sized to fit (departure 1); one that still exceeds the cap
+    alone is truncated rather than dropped. A later passage that no longer fits
+    in the remaining space is skipped and the next one tried.
     """
     lines: list[str] = []
     ids: list[str] = []
@@ -201,6 +446,19 @@ def pack_documents(
     return "\n".join(lines), ids
 
 
+def newest_first(iteration_hits: list[list[str]]) -> list[str]:
+    """Departure 4: the newest iteration's passages first, then earlier ones."""
+    out: list[str] = []
+    for hits in reversed(iteration_hits):
+        for doc_id in hits:
+            if doc_id not in out:
+                out.append(doc_id)
+    return out
+
+
+# -- IRCoT helpers ----------------------------------------------------------------
+
+
 def first_sentence(text: str) -> str:
     """IRCoT keeps only the first generated sentence of each reason step (§3.1)."""
     text = " ".join((text or "").strip().split())
@@ -210,33 +468,36 @@ def first_sentence(text: str) -> str:
 
 
 def sentence_terminates(sentence: str) -> bool:
-    """IRCoT's stop test: the CoT sentence contains "answer is" (§3.1)."""
+    """IRCoT's stop test (§3.1): the CoT sentence contains "answer is:"."""
     return TERMINATION_MARKER in (sentence or "").lower()
 
 
 REASONING_SYSTEM_PROMPT = (
     "You are the reasoning step of interleaved retrieval chain-of-thought "
     "(IRCoT) for an agent. Given the agent's current query, the memory "
-    "documents retrieved so far, and the reasoning so far, write exactly ONE "
-    "next sentence of reasoning: what the documents establish and what "
+    "passages retrieved so far, and the reasoning so far, write exactly ONE "
+    "next sentence of reasoning: what the passages establish and what "
     "information is still missing. Name the missing information concretely, "
     "because your sentence is used as the next retrieval query. If the "
-    "documents already contain the information the agent needs, write one "
+    "passages already contain the information the agent needs, write one "
     "sentence that contains 'So the answer is:' followed by that information. "
     "Output only the sentence."
 )
 
 
-@dataclass
-class MemoryDocument:
-    """One past (action, args, observation) record (spec: memory documents)."""
+# -- policies ---------------------------------------------------------------------
 
-    doc_id: str
+
+@dataclass
+class MemoryRecord:
+    """One past (action, args, observation) record and its passages."""
+
+    record_id: str
     step: int
     action: str
     args: dict[str, Any]
     observation: str
-    text: str
+    passage_ids: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -247,24 +508,13 @@ class StepTrace:
     reasoning_calls: int = 0
     doc_ids: list[str] = field(default_factory=list)
     sentences: list[str] = field(default_factory=list)
+    iteration_hits: list[list[str]] = field(default_factory=list)
     memory_tokens: int = 0
     empty_corpus: bool = False
 
 
-def document_text(
-    step: int, action: str, args: dict[str, Any], observation: str
-) -> str:
-    """The text of one memory document (shared with classifier training data)."""
-    args_text = json.dumps(args or {}, sort_keys=True, default=str)
-    return f"step {step} {action} {args_text} -> {observation or ''}"
-
-
 def record_key(action: str, args: dict[str, Any], observation: str) -> str:
     """Identity of a record for exact-repeat deduplication (step excluded)."""
-    return _record_key(action, args, observation)
-
-
-def _record_key(action: str, args: dict[str, Any], observation: str) -> str:
     return json.dumps(
         [action, args, observation], sort_keys=True, ensure_ascii=False, default=str
     )
@@ -273,22 +523,22 @@ def _record_key(action: str, args: dict[str, Any], observation: str) -> str:
 class RetrievalMemoryPolicy(BaselinePolicy):
     """Shared retrieval memory for ``adaptive_rag`` and ``budgeted_retrieval``.
 
-    Owns the memory documents (one per (action, args, observation) record,
-    exact repeats stored once), the in-repo BM25 retriever (Adaptive-RAG §4.4),
-    cap-bounded packing with truncation of oversize documents, the step query
-    (goal + latest observation) and the generator context (Adaptive-RAG §3.1;
-    RAG, Lewis et al. 2020 §2.1: the generator is conditioned on the input and
-    the retrieved documents only). Subclasses decide which strategy each step
-    runs in ``step_context``.
+    Owns the passages (departure 1; exact repeat records stored once), the
+    in-repo BM25 retriever (Adaptive-RAG §4.4), cap-bounded packing, the step
+    query (departure 2) and the generator context (Adaptive-RAG §3.1; RAG §2.1:
+    the generator is conditioned on the input and the retrieved passages
+    only). Subclasses decide which strategy each step runs in ``step_context``.
     """
 
     policy_name = "retrieval"
     doc_prefix = "mem"
 
-    def __init__(self, k1: float = 1.5, b: float = 0.75, **_ignored: Any) -> None:
+    def __init__(self, k1: float = 1.2, b: float = 0.75, **_ignored: Any) -> None:
         self.index = BM25Index(k1=k1, b=b)
-        self.documents: dict[str, MemoryDocument] = {}
-        self._key_to_id: dict[str, str] = {}
+        self.records: dict[str, MemoryRecord] = {}
+        self.passages: dict[str, str] = {}
+        self._passage_record: dict[str, str] = {}
+        self._key_to_record: dict[str, str] = {}
         self._latest_observation = ""
         self._current_step = 0
         self._in_context: set[str] = set()
@@ -301,12 +551,12 @@ class RetrievalMemoryPolicy(BaselinePolicy):
         """States the generator input (§3.1) so the model is not misled about its context."""
         return (
             "Context policy: earlier turns of this conversation are not shown. You "
-            "see the goal, the latest tool result, and documents retrieved from "
+            "see the goal, the latest tool result, and passages retrieved from "
             "your earlier tool results under 'Retrieved memory' (when any are "
             "retrieved)."
         )
 
-    # -- memory documents -------------------------------------------------------
+    # -- memory -----------------------------------------------------------------
 
     def on_observation(
         self,
@@ -317,32 +567,37 @@ class RetrievalMemoryPolicy(BaselinePolicy):
         observation: str,
         thought: str,
     ) -> None:
-        """Add one memory document per (action, args, observation); exact repeats once."""
-        key = _record_key(action, dict(args or {}), observation or "")
+        """Split a new record into passages and index them; exact repeats once."""
+        key = record_key(action, dict(args or {}), observation or "")
         self._latest_observation = observation or ""
-        if key in self._key_to_id:
+        if key in self._key_to_record:
             self.duplicates_skipped += 1
             return
-        doc_id = f"{self.doc_prefix}-{len(self.documents) + 1}"
-        text = document_text(step, action, args or {}, observation or "")
-        self.documents[doc_id] = MemoryDocument(
-            doc_id, step, action, dict(args or {}), observation or "", text
-        )
-        self._key_to_id[key] = doc_id
-        self.index.add(doc_id, text)
+        record_id = f"{self.doc_prefix}-{len(self.records) + 1}"
+        record = MemoryRecord(record_id, step, action, dict(args or {}), observation)
+        k, cap = self._limits(agent)
+        for j, text in enumerate(
+            split_passages(step, action, args or {}, observation or "", cap, k), 1
+        ):
+            pid = f"{record_id}.{j}"
+            record.passage_ids.append(pid)
+            self.passages[pid] = text
+            self._passage_record[pid] = record_id
+            self.index.add(pid, text)
+        self.records[record_id] = record
+        self._key_to_record[key] = record_id
 
     # -- query and single-step retrieval --------------------------------------------
 
     def query_for(self, agent: RealMemoryAgent, logs: list[AgentStepLog]) -> str:
-        """Departure 2: query = task goal + the latest observation the agent saw."""
-        latest = logs[-1].observation if logs else self._latest_observation
-        return f"{agent.goal}\n{latest}".strip()
-
-    def _texts(self) -> dict[str, str]:
-        return {d: doc.text for d, doc in self.documents.items()}
+        """Departure 2: goal + last stated thought + latest observation."""
+        if logs:
+            last = logs[-1]
+            return step_query(agent.goal, last.observation or "", last.thought or "")
+        return step_query(agent.goal, self._latest_observation, "")
 
     def _excluded(self) -> set[str]:
-        """The document already in the generator's context verbatim (departure 2)."""
+        """Passages of the record already in the generator's context (departure 2)."""
         return set(self._in_context)
 
     def _begin_step(self, step: int, logs: list[AgentStepLog]) -> None:
@@ -350,20 +605,18 @@ class RetrievalMemoryPolicy(BaselinePolicy):
         self._in_context = set()
         if logs:
             last = logs[-1]
-            key = _record_key(
-                last.action, dict(last.args or {}), last.observation or ""
-            )
-            doc_id = self._key_to_id.get(key)
-            if doc_id:
-                self._in_context.add(doc_id)
+            key = record_key(last.action, dict(last.args or {}), last.observation or "")
+            record_id = self._key_to_record.get(key)
+            if record_id:
+                self._in_context.update(self.records[record_id].passage_ids)
 
     def _has_corpus(self) -> bool:
-        return bool(set(self.documents) - self._excluded())
+        return bool(set(self.passages) - self._excluded())
 
     def _single_step(self, query: str, k: int, cap: int) -> tuple[str, list[str]]:
-        """§3.1 single-step: d = Retriever(q; D); top-k BM25 packed within the cap."""
+        """§3.1 single-step: d = Retriever(q; D); top-k BM25 passages within the cap."""
         ranked = self.index.top(query, k, exclude=self._excluded())
-        return pack_documents(ranked, self._texts(), cap)
+        return pack_documents(ranked, self.passages, cap)
 
     @staticmethod
     def _limits(agent: RealMemoryAgent) -> tuple[int, int]:
@@ -378,12 +631,12 @@ class RetrievalMemoryPolicy(BaselinePolicy):
     def build_messages(
         self, agent: RealMemoryAgent, messages: list[dict[str, str]]
     ) -> list[dict[str, str]]:
-        """§3.1 generator input: the query and the retrieved documents only.
+        """§3.1 generator input: the query and the retrieved passages only.
 
         Returns [system, goal, latest observation turn (if the turn before the
         current step turn is a user turn: a tool result, an internal action
         result or a harness message), current step turn (holding the retrieved
-        documents), plus any parse-retry exchange inside the current step].
+        passages), plus any parse-retry exchange inside the current step].
         Earlier turns, including earlier retrieved-memory blocks, are dropped.
         """
         if len(messages) <= 2:
@@ -418,6 +671,7 @@ class RetrievalMemoryPolicy(BaselinePolicy):
                 "reasoning_calls": t.reasoning_calls,
                 "doc_ids": list(t.doc_ids),
                 "docs": len(t.doc_ids),
+                "iteration_hits": [list(h) for h in t.iteration_hits],
                 "memory_tokens": t.memory_tokens,
                 "sentences": list(t.sentences),
                 "empty_corpus": t.empty_corpus,
@@ -430,7 +684,8 @@ class RetrievalMemoryPolicy(BaselinePolicy):
             "policy": self.policy_name,
             "retrievals": sum(t.iterations for t in self.traces),
             "docs_retrieved": sum(len(t.doc_ids) for t in self.traces),
-            "memory_documents": len(self.documents),
+            "memory_records": len(self.records),
+            "memory_passages": len(self.passages),
             "duplicates_skipped": self.duplicates_skipped,
             "empty_corpus_steps": sum(1 for t in self.traces if t.empty_corpus),
             "steps": self._step_rows(),
@@ -454,7 +709,7 @@ class AdaptiveRAGPolicy(RetrievalMemoryPolicy):
         classifier: Any = None,
         classifier_path: str | None = None,
         max_iterations: int = DEFAULT_MAX_ITERATIONS,
-        k1: float = 1.5,
+        k1: float = 1.2,
         b: float = 0.75,
         **_ignored: Any,
     ) -> None:
@@ -475,7 +730,7 @@ class AdaptiveRAGPolicy(RetrievalMemoryPolicy):
         return (
             "Context policy (Adaptive-RAG): earlier turns of this conversation are "
             "not shown. You see the goal, the latest tool result, and, when the "
-            "retriever judges it necessary, documents retrieved from your earlier "
+            "retriever judges it necessary, passages retrieved from your earlier "
             "tool results under 'Retrieved memory'."
         )
 
@@ -493,7 +748,7 @@ class AdaptiveRAGPolicy(RetrievalMemoryPolicy):
             {
                 "role": "user",
                 "content": (
-                    f"Query:\n{query}\n\nRetrieved documents:\n"
+                    f"Query:\n{query}\n\nRetrieved passages:\n"
                     f"{block or '(none)'}\n\nReasoning so far:\n{so_far}\n\n"
                     "Next sentence:"
                 ),
@@ -506,30 +761,29 @@ class AdaptiveRAGPolicy(RetrievalMemoryPolicy):
     ) -> tuple[str, list[str]]:
         """§3.1 multi-step via IRCoT: retrieve, reason, use the sentence as next query.
 
-        Iteration i retrieves top-k with the current query and adds them to the
-        collected set (a set union, so a document is never collected twice); a
-        reasoning call then writes one sentence. Stop when the sentence
-        contains "answer is" or after ``max_iterations`` retrievals.
+        Iteration i retrieves top-k passages for the current query (the step
+        query, then the newest sentence). The collected set is ordered newest
+        first (departure 4) and packed within the cap; the reasoner sees that
+        block. Stop when the sentence contains "answer is:" or after
+        ``max_iterations`` retrievals.
         """
-        texts = self._texts()
         excluded = self._excluded()
-        collected: list[str] = []
         current = query
         for iteration in range(1, self.max_iterations + 1):
-            for doc_id in self.index.top(current, k, exclude=excluded):
-                if doc_id not in collected:
-                    collected.append(doc_id)
+            trace.iteration_hits.append(self.index.top(current, k, exclude=excluded))
             trace.iterations = iteration
             if iteration == self.max_iterations:
                 break
-            block, _ = pack_documents(collected, texts, cap)
+            block, _ = pack_documents(
+                newest_first(trace.iteration_hits), self.passages, cap
+            )
             sentence = self._reason(agent, query, block, trace.sentences)
             trace.reasoning_calls += 1
             trace.sentences.append(sentence)
             if not sentence or sentence_terminates(sentence):
                 break
             current = sentence
-        return pack_documents(collected, texts, cap)
+        return pack_documents(newest_first(trace.iteration_hits), self.passages, cap)
 
     def step_context(
         self, agent: RealMemoryAgent, step: int, logs: list[AgentStepLog]
@@ -579,28 +833,32 @@ class BudgetedRetrievalPolicy(RetrievalMemoryPolicy):
     Paper passages implemented:
 
     - RAG §2.1 (RAG-Sequence / RAG-Token): for EVERY input x the retriever
-      returns the top-k documents z ~ p_eta(z|x) and the generator is
-      conditioned on x and those documents. There is no retrieve-or-not
+      returns the top-k passages z ~ p_eta(z|x) and the generator is
+      conditioned on x and those passages. There is no retrieve-or-not
       decision and no iteration. -> ``step_context`` runs one top-k retrieval
       on every step (Adaptive-RAG's single-step strategy B, applied
       unconditionally: no classifier, no route A, no IRCoT).
+    - RAG §4: the corpus is split into short passages (disjoint 100-word
+      chunks) -> ``split_passages`` (shared departure 1).
     - RAG §2.1 generator input -> the same ``build_messages`` as Adaptive-RAG:
       system, goal, latest observation turn, current step turn; no transcript.
 
     Departures (forced by the setting):
 
     1. **Retriever: BM25, not dense DPR (RAG §2.2).** DPR needs a trained
-       bi-encoder and a vector index; this uses the sparse BM25 retriever that
-       Adaptive-RAG uses (§4.4), so ``budgeted_retrieval`` and ``adaptive_rag``
-       differ only in the routing decision.
-    2. **Frozen generator, concatenated documents.** RAG fine-tunes the
+       bi-encoder (downloaded weights) and a vector index; this uses the sparse
+       BM25 retriever Adaptive-RAG uses (§4.4), so ``budgeted_retrieval`` and
+       ``adaptive_rag`` differ only in the routing decision.
+    2. **Frozen generator, concatenated passages.** RAG fine-tunes the
        generator and query encoder jointly (§2.4) and marginalises over
-       documents; here the acting LLM is frozen and reads the retrieved
-       documents together in one prompt.
+       passages; here the acting LLM is frozen and reads the retrieved
+       passages together in one prompt.
     3. **k and the token cap come from the budget regime** (RAG uses k = 5 or
-       10 with no token budget). Oversize documents are truncated to fit.
-    4. Documents, dedup, query and empty-corpus handling are shared with
-       ``AdaptiveRAGPolicy`` (its departures 1, 2 and 6).
+       10 with no token budget).
+    4. **Passages, query, dedup and empty corpus** are shared with
+       ``AdaptiveRAGPolicy`` (module departures 1, 2 and 6): passages are
+       agent-observation items, and the query is goal + last stated thought +
+       latest observation because an agent step has no question.
     """
 
     policy_name = "budgeted_retrieval"
@@ -620,6 +878,7 @@ class BudgetedRetrievalPolicy(RetrievalMemoryPolicy):
         k, cap = self._limits(agent)
         trace.iterations = 1
         text, ids = self._single_step(query, k, cap)
+        trace.iteration_hits.append(list(ids))
         trace.doc_ids = list(ids)
         trace.memory_tokens = count_tokens(text)
         return text, ids

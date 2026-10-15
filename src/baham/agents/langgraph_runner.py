@@ -206,12 +206,16 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             action_obj["final_answer"] = ""
 
         if action == "finish":
-            draft = resolve_final_answer(
-                str(action_obj.get("final_answer", "")),
-                thought,
-                list(state["logs"]),
-                memory_facts=agent._fact_index_facts(),
-            )
+            if agent.strict_comparison:
+                # Strict comparison: the model's own answer, nothing appended.
+                draft = str(action_obj.get("final_answer", "") or "").strip()
+            else:
+                draft = resolve_final_answer(
+                    str(action_obj.get("final_answer", "")),
+                    thought,
+                    list(state["logs"]),
+                    memory_facts=agent._fact_index_facts(),
+                )
             decision = agent._finish_blocker(state["step"], list(state["logs"]), draft)
             if decision:
                 kind, message = decision
@@ -309,7 +313,11 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
                 agent._pair_steer_note = phase_note
                 prior_repeats = 0
         spec = agent.tools.get(action)
-        if prior_repeats >= 2 and action not in {"run_command"}:
+        if (
+            prior_repeats >= 2
+            and agent.harness_steering
+            and action not in {"run_command"}
+        ):
             observation = (
                 f"Rejected repeated action {action} with the same args after "
                 f"{prior_repeats} prior attempts. Call the next unfinished "
@@ -423,6 +431,23 @@ def run_langgraph_agent(agent: RealMemoryAgent, agent_type: str) -> AgentRunResu
     # Mirror the legacy loop: a run that exhausted its step budget without an
     # explicit `finish` still counts as success when it did useful tool work.
     explicitly_finished = bool(final_answer)
+    if agent.strict_comparison:
+        # Strict comparison: a run that never finished has no answer and does
+        # not succeed; nothing is salvaged from the logs. (An explicit finish
+        # with an empty answer still counts as finished, scored on "".)
+        finished = any(log.action == "finish" for log in logs)
+        return AgentRunResult(
+            agent_type=agent_type,
+            goal=agent.goal,
+            architecture=agent.architecture.value,
+            budget_regime=agent.budget_regime.value,
+            success=finished,
+            final_answer=final_answer if finished else "",
+            steps=len(logs),
+            token_cost=agent.token_cost,
+            run_id=agent.run_id,
+            logs=logs,
+        )
     if not explicitly_finished:
         final_answer = resolve_final_answer(
             "", "", logs, memory_facts=agent._fact_index_facts()

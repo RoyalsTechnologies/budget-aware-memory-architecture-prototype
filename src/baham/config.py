@@ -62,6 +62,25 @@ def experiment_seeds() -> list[int]:
     return seeds or [0]
 
 
+def strict_comparison() -> bool:
+    """Strict comparison mode (``BAHAM_STRICT_COMPARISON``), default off.
+
+    For paper-faithful comparisons (docs/BASELINES_PAPER_FAITHFUL_SPEC.md):
+    the model's own final answer is scored with nothing appended, a run that
+    never finishes counts as unfinished, and every harness assist is off
+    (workflow steering, progress hints, the rule gate and BA-HAM-only nudges).
+    The horizon floor stays, because it is part of the protocol. Off by
+    default so legacy runs and reported results reproduce unchanged.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_STRICT_COMPARISON", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def rule_gate() -> bool:
     """Whether the finish-gate (restate the standing rule before finishing) is on.
 

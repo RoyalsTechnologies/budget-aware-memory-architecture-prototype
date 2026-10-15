@@ -21,7 +21,7 @@ from typing import Any
 
 from baham.agents.base import RealMemoryAgent
 from baham.agents.forex import forex_tools
-from baham.baselines.adaptive_rag import document_text
+from baham.baselines.adaptive_rag import step_query
 from baham.baselines.adaptive_rag_training import (
     FAMILIES,
     GRANULARITIES,
@@ -30,8 +30,9 @@ from baham.baselines.adaptive_rag_training import (
     Market,
     examples_from_episode,
     generate_episodes,
+    FOREX_TOOL_NAMES,
     horizon_blocker,
-    rule_blocker,
+    unknown_tool,
 )
 from baham.integrations.metatrader5 import MT5Client
 
@@ -243,8 +244,24 @@ class LiveShapeTest(unittest.TestCase):
             policy_rule_assist=False,
         )
         self.assertEqual(agent._horizon_floor_blocker(5, []), horizon_blocker(3))
-        msg = rule_blocker("stay flat")
-        self.assertTrue(msg.startswith("Cannot finish yet. The policy rule stored"))
+        # The strict harness keeps the horizon floor and drops every assist.
+        strict = RealMemoryAgent(
+            "Watch the desk.", {}, architecture="adaptive_rag", strict_comparison=True
+        )
+        self.assertFalse(strict.harness_steering or strict.policy_rule_assist)
+        # Unknown-tool message: the runner lists the forex tools in this order.
+        self.assertEqual(list(self.tools), list(FOREX_TOOL_NAMES))
+        self.assertEqual(
+            unknown_tool("get_quote"),
+            f"Unknown tool 'get_quote'. Available: {', '.join(self.tools)}",
+        )
+
+    def test_generator_reproduces_the_strict_harness(self) -> None:
+        for ep in generate_episodes(10, seed=0):
+            for step in ep.steps:
+                self.assertNotIn("Rejected repeated action", step.observation)
+                self.assertNotIn("policy rule stored in memory", step.observation)
+                self.assertNotIn("Cannot finish yet", step.observation)
 
 
 class EpisodeLabellingTest(unittest.TestCase):
@@ -275,11 +292,14 @@ class EpisodeLabellingTest(unittest.TestCase):
         self.assertEqual(len(rows), len(ep.steps))
         self.assertEqual(rows[0].text, ep.goal)
         for t in range(2, len(ep.steps) + 1):
-            latest = ep.steps[t - 2].observation
-            self.assertEqual(rows[t - 1].text, f"{ep.goal}\n{latest}".strip())
+            latest = ep.steps[t - 2]
+            self.assertEqual(
+                rows[t - 1].text,
+                step_query(ep.goal, latest.observation, latest.thought),
+            )
+            self.assertTrue(latest.thought or latest.action == "parse_error")
             self.assertEqual(rows[t - 1].needed, ep.steps[t - 1].needed)
         self.assertEqual(rows[0].base_task_id, ep.family)
-        self.assertTrue(document_text(1, "a", {}, "o").startswith("step 1 a {} -> "))
 
     def test_needs_already_in_context_are_label_a(self) -> None:
         for ep in generate_episodes(3, seed=1):

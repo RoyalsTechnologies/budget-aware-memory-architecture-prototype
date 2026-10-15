@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from baham.agents.base import RealMemoryAgent, ToolSpec
+from baham.agents.forex import forex_tools
 from baham.baselines.adaptive_rag import (
     REASONING_ROLE,
     AdaptiveRAGPolicy,
@@ -20,6 +21,7 @@ from baham.baselines.adaptive_rag import (
     first_sentence,
     pack_documents,
     sentence_terminates,
+    split_passages,
 )
 from baham.baselines.adaptive_rag_classifier import (
     DEFAULT_PATH,
@@ -30,6 +32,7 @@ from baham.baselines.adaptive_rag_classifier import (
 )
 from baham.budgets import get_budget
 from baham.costing import count_tokens
+from baham.integrations.metatrader5 import MT5Client
 from baham.models import Task, TaskStep
 
 GOAL = (
@@ -159,8 +162,7 @@ def run_agent(
         architecture="adaptive_rag",
         budget_regime=regime,
         max_steps=max_steps,
-        policy_rule_assist=False,
-        harness_steering=False,
+        strict_comparison=True,
         baseline_options=options,
     )
     chat = FakeChat(script, reasoning)
@@ -170,11 +172,12 @@ def run_agent(
 
 
 class GeneratorContextTest(unittest.TestCase):
-    """§3.1: the generator sees the query and the retrieved documents only."""
+    """§3.1: the generator sees the query and the retrieved passages only."""
 
     def test_context_is_system_goal_latest_observation_and_current_turn(self):
         agent, chat, result = run_agent("B")
         self.assertIsInstance(agent.paper_policy, AdaptiveRAGPolicy)
+        self.assertTrue(agent.strict_comparison)
         self.assertEqual(result.logs[-1].action, "finish")
         self.assertGreaterEqual(len(chat.agent_calls), 5)
         for n, ctx in enumerate(chat.agent_calls, 1):
@@ -184,15 +187,21 @@ class GeneratorContextTest(unittest.TestCase):
             self.assertNotIn("assistant", [m["role"] for m in ctx])
             self.assertTrue(ctx[-1]["content"].startswith(f"Step {n}/"))
             if n > 1:
-                # The latest observation turn is the previous tool result.
                 self.assertTrue(ctx[2]["content"].startswith("Tool `"), ctx[2])
                 self.assertEqual(len(ctx), 4)
-            # Earlier step turns (and their memory blocks) never accumulate.
             self.assertEqual(sum(m["content"].startswith("Step ") for m in ctx), 1)
-        # By step 5 the account summary (step 1) is no longer in the raw
-        # context unless it was retrieved into the memory block.
         last = chat.agent_calls[4]
         self.assertNotIn("Tool `account_summary` result", json.dumps(last))
+
+    def test_query_has_goal_last_thought_and_latest_observation(self):
+        route = FixedRoute("A")
+        run_agent(route)
+        self.assertEqual(route.queries[0], GOAL)
+        second = route.queries[1]
+        self.assertTrue(second.startswith(GOAL))
+        self.assertIn("Intent: account", second)  # thought of the step-1 action
+        self.assertIn('"balance": "100901.98"', second)  # step-1 observation
+        self.assertIn("Intent: eur", route.queries[2])
 
 
 class RoutesTest(unittest.TestCase):
@@ -206,13 +215,12 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(meta["docs_retrieved"], 0)
         self.assertEqual(chat.reasoning_calls, [])
 
-    def test_route_b_injects_at_most_k_docs_within_cap(self):
+    def test_route_b_injects_at_most_k_passages_within_cap(self):
         for regime in ("strict", "balanced", "generous"):
             budget = get_budget(regime)
             agent, chat, _ = run_agent("B", regime=regime, big=True)
             traces = agent.paper_policy.traces
-            retrieved = [t for t in traces if t.doc_ids]
-            self.assertTrue(retrieved, regime)
+            self.assertTrue([t for t in traces if t.doc_ids], regime)
             for t in traces:
                 self.assertLessEqual(len(t.doc_ids), budget.max_retrievals_per_step)
                 self.assertLessEqual(t.memory_tokens, budget.max_context_tokens)
@@ -225,25 +233,15 @@ class RoutesTest(unittest.TestCase):
                     self.assertLessEqual(count_tokens(block), budget.max_context_tokens)
             self.assertEqual(chat.reasoning_calls, [])
 
-    def test_oversize_document_is_truncated_not_unretrievable(self):
-        agent, _, _ = run_agent("B", regime="strict", big=True)
-        policy = agent.paper_policy
-        big_doc = next(
-            d for d in policy.documents.values() if d.action == "account_summary"
-        )
-        self.assertGreater(count_tokens(big_doc.text), 75)
-        hits = [t for t in policy.traces if big_doc.doc_id in t.doc_ids]
-        self.assertTrue(hits, "a document larger than the cap was never retrieved")
-
     def test_route_c_reasoning_is_charged_and_stops_by_three_iterations(self):
         agent, chat, _ = run_agent("C")
         traces = [t for t in agent.paper_policy.traces if not t.empty_corpus]
         self.assertTrue(traces)
         for t in traces:
-            self.assertLessEqual(t.iterations, 3)
-            self.assertEqual(t.iterations, 3)  # sentences never say "answer is"
+            self.assertEqual(t.iterations, 3)  # sentences never say "answer is:"
             self.assertEqual(t.reasoning_calls, 2)
             self.assertEqual(len(t.sentences), 2)
+            self.assertEqual(len(t.iteration_hits), 3)
         self.assertEqual(
             len(chat.reasoning_calls), sum(t.reasoning_calls for t in traces)
         )
@@ -258,54 +256,219 @@ class RoutesTest(unittest.TestCase):
             v for k, v in agent.token_breakdown.items() if k.startswith("agent:")
         )
         self.assertEqual(agent.token_cost, agent_tokens + sum(charged.values()))
-        # IRCoT keeps only the first generated sentence.
         self.assertNotIn("discards", " ".join(traces[0].sentences))
 
-    def test_route_c_stops_when_sentence_states_the_answer(self):
-        agent, chat, _ = run_agent(
+    def test_route_c_stops_on_ircot_answer_string_only(self):
+        agent, _, _ = run_agent(
             "C", reasoning=["So the answer is: balance 100901.98 USD."]
         )
         traces = [t for t in agent.paper_policy.traces if not t.empty_corpus]
         self.assertTrue(traces)
         for t in traces:
-            self.assertEqual(t.iterations, 1)
-            self.assertEqual(t.reasoning_calls, 1)
+            self.assertEqual((t.iterations, t.reasoning_calls), (1, 1))
+        # Without the colon it is not IRCoT's stop string.
+        agent, _, _ = run_agent("C", reasoning=["The answer is unclear so far."])
+        traces = [t for t in agent.paper_policy.traces if not t.empty_corpus]
+        self.assertTrue(all(t.iterations == 3 for t in traces))
 
-    def test_route_c_uses_reasoning_sentence_as_next_query(self):
-        """IRCoT §3.1: the last CoT sentence is the next retrieval query."""
-        policy = AdaptiveRAGPolicy(classifier=FixedRoute("C"))
 
-        class Budget:
-            max_retrievals_per_step = 1
-            max_context_tokens = 210
+class _Budget:
+    def __init__(self, k: int, cap: int) -> None:
+        self.max_retrievals_per_step = k
+        self.max_context_tokens = cap
 
-        class Stub:
-            goal = "Report the account balance."
-            budget = Budget()
 
-            def __init__(self):
-                self.prompts = []
+class _Stub:
+    """Minimal agent: goal, budget and a scripted, recorded reasoning call."""
 
-            def aux_llm(self, messages, *, role, model=None, temperature=None):
-                self.prompts.append((role, messages[-1]["content"]))
-                return "I still need the zanzibar rate."
+    def __init__(self, goal: str, k: int, cap: int, sentence: str) -> None:
+        self.goal = goal
+        self.budget = _Budget(k, cap)
+        self.sentence = sentence
+        self.prompts: list[tuple[str, str]] = []
 
-        stub = Stub()
-        policy.on_observation(stub, 1, "noop", {}, '{"status": "ok"}', "")
-        policy.on_observation(stub, 2, "get_rate", {}, '{"zanzibar": "rate 9"}', "")
-        policy.on_observation(stub, 3, "account_summary", {}, '{"balance": "5"}', "")
+    def aux_llm(self, messages, *, role, model=None, temperature=None):
+        self.prompts.append((role, messages[-1]["content"]))
+        return self.sentence
+
+
+def _price(inst: str, bid: str) -> str:
+    return json.dumps(
+        {
+            "broker": "mt5",
+            "prices": [
+                {
+                    "type": "PRICE",
+                    "instrument": inst,
+                    "symbol": inst.replace("_", ""),
+                    "bids": [{"price": bid}],
+                    "asks": [{"price": bid}],
+                }
+            ],
+        },
+        indent=2,
+    )
+
+
+class MultiStepContextTest(unittest.TestCase):
+    """ARAG audit finding 1: the newest sentence's passages must reach context."""
+
+    def _policy(self, route: str, stub: _Stub) -> AdaptiveRAGPolicy:
+        policy = AdaptiveRAGPolicy(classifier=FixedRoute(route))
+        account = json.dumps(
+            {
+                "broker": "mt5",
+                "account": {"currency": "CHF", "balance": "48213.55"},
+            },
+            indent=2,
+        )
+        policy.on_observation(stub, 1, "account_summary", {}, account, "")
+        for i, (inst, bid) in enumerate(
+            [("EUR_CHF", "0.93112"), ("GBP_CAD", "1.71204"), ("EUR_CHF", "0.93140")],
+            2,
+        ):
+            policy.on_observation(
+                stub, i, "get_prices", {"instruments": inst}, _price(inst, bid), ""
+            )
+        return policy
+
+    def test_route_c_changes_generator_context_versus_route_b(self):
+        goal = "Watch EUR_CHF prices and report."
+        b_stub = _Stub(goal, 1, 130, "")
+        b_text, b_ids = self._policy("B", b_stub).step_context(b_stub, 5, [])
+        c_stub = _Stub(goal, 1, 130, "I still need the account balance and currency.")
+        c_policy = self._policy("C", c_stub)
+        c_text, c_ids = c_policy.step_context(c_stub, 5, [])
+        account_passages = c_policy.records["arag-1"].passage_ids
+        # B: one retrieval for the query; the account passage never appears.
+        self.assertFalse(set(account_passages) & set(b_ids))
+        self.assertNotIn('"balance": "48213.55"', b_text)
+        # C: iteration 1 = the same price passage; iteration 2 (the reasoning
+        # sentence) retrieves the account passage, which is packed first.
+        trace = c_policy.traces[-1]
+        self.assertFalse(set(account_passages) & set(trace.iteration_hits[0]))
+        self.assertTrue(set(account_passages) & set(trace.iteration_hits[1]))
+        self.assertIn(c_ids[0], account_passages)
+        self.assertIn('"balance": "48213.55"', c_text)
+        # The reasoner at iteration 2 already sees the passage it retrieved.
+        self.assertEqual(len(c_stub.prompts), 2)
+        self.assertNotIn("48213.55", c_stub.prompts[0][1])
+        self.assertIn("48213.55", c_stub.prompts[1][1])
+        self.assertEqual({role for role, _ in c_stub.prompts}, {REASONING_ROLE})
+
+
+class PassageTest(unittest.TestCase):
+    """RAG §4: short passages, so k operates and no fact is cut."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        tools = forex_tools(MT5Client(mock=True), allow_orders=False, max_units=10)
+        cls.prices = tools["get_prices"].fn(
+            {"instruments": "EUR_USD,GBP_USD,USD_JPY,AUD_USD"}
+        )
+        cls.candles = tools["get_candles"].fn(
+            {"instrument": "EUR_USD", "count": 12, "granularity": "H1"}
+        )
+        # A long candle request is cut by the tool (6,000 chars) and the loop
+        # (4,000 chars), so it reaches memory as invalid JSON.
+        cls.long_candles = tools["get_candles"].fn(
+            {"instrument": "EUR_USD", "count": 40, "granularity": "H1"}
+        )[:4000]
+
+    def _check(self, action, args, payload, facts, *, chunked: bool):
+        out = {}
+        for regime in ("strict", "balanced", "generous"):
+            budget = get_budget(regime)
+            k, cap = budget.max_retrievals_per_step, budget.max_context_tokens
+            passages = split_passages(3, action, args, payload, cap, k)
+            out[regime] = passages
+            self.assertGreater(len(passages), 1, (regime, action))
+            share = 0
+            for text in passages:
+                self.assertTrue(text.startswith(f"step 3 {action} "))
+                size = count_tokens(f"[arag-12.34] {text}")
+                # Never truncated when packed alone ...
+                self.assertLessEqual(size, cap, (regime, text))
+                share += size <= cap // k + 12
+            if chunked:
+                # ... and windows take about a 1/k share of the cap (a single
+                # JSON leaf such as a timestamp is kept whole).
+                self.assertGreaterEqual(share / len(passages), 0.8, regime)
+            joined = "\n".join(passages)
+            for fact in facts:
+                self.assertIn(fact, joined, (regime, action))
+        return out
+
+    def test_price_items_become_passages_with_every_fact(self):
+        data = json.loads(self.prices)
+        facts = [f'"price": "{p["bids"][0]["price"]}"' for p in data["prices"]]
+        facts += [f'"instrument": "{p["instrument"]}"' for p in data["prices"]]
+        out = self._check(
+            "get_prices", {"instruments": "4 pairs"}, self.prices, facts, chunked=False
+        )
+        # One passage per instrument price when the item fits the cap, and
+        # each passage names its instrument next to its bid.
+        for regime in ("balanced", "generous"):
+            self.assertEqual(len(out[regime]), len(data["prices"]))
+            for price, text in zip(data["prices"], out[regime]):
+                self.assertIn(f'"instrument": "{price["instrument"]}"', text)
+                self.assertIn(f'"price": "{price["bids"][0]["price"]}"', text)
+
+    def test_candle_windows_become_passages_with_every_close(self):
+        data = json.loads(self.candles)
+        facts = [f'"c": "{c["mid"]["c"]}"' for c in data["candles"]]
+        self._check(
+            "get_candles", {"instrument": "EUR_USD"}, self.candles, facts, chunked=True
+        )
+
+    def test_harness_truncated_json_is_chunked_by_line_without_cutting(self):
+        with self.assertRaises(json.JSONDecodeError):
+            json.loads(self.long_candles)
+        lines = [ln.strip() for ln in self.long_candles.splitlines()]
+        facts = [ln.rstrip(",") for ln in lines[:-1] if ln.startswith('"c": ')]
+        self.assertGreater(len(facts), 10)
+        self._check(
+            "get_candles",
+            {"instrument": "EUR_USD"},
+            self.long_candles,
+            facts,
+            chunked=True,
+        )
+
+    def test_more_than_one_passage_packs_and_k_operates(self):
+        stub = _Stub("Report the EUR_USD price and candles time.", 5, 210, "")
+        policy = AdaptiveRAGPolicy(classifier=FixedRoute("B"))
+        policy.on_observation(
+            stub, 1, "get_prices", {"instruments": "4 pairs"}, self.prices, ""
+        )
+        policy.on_observation(
+            stub, 2, "get_candles", {"instrument": "EUR_USD"}, self.candles, ""
+        )
+        policy.on_observation(stub, 3, "noop", {}, '{"status": "ok"}', "")
+        self.assertGreater(len(policy.passages), 5)
         text, ids = policy.step_context(stub, 4, [])
-        # Iteration 1 (the query) retrieves the balance document; the
-        # zanzibar document matches nothing in the query and is reached only
-        # through the reasoning sentence.
-        self.assertEqual(ids, ["arag-3", "arag-2"])
-        self.assertIn("zanzibar", text)
-        trace = policy.traces[-1]
-        self.assertEqual((trace.iterations, trace.reasoning_calls), (3, 2))
-        self.assertEqual({role for role, _ in stub.prompts}, {REASONING_ROLE})
-        # The reasoning call sees the query and the documents collected so far.
-        self.assertIn("Report the account balance.", stub.prompts[0][1])
-        self.assertIn("[arag-3]", stub.prompts[0][1])
+        self.assertGreater(len(ids), 1)  # several passages pack together
+        self.assertLessEqual(len(ids), 5)
+        self.assertLessEqual(count_tokens(text), 210)
+        stub.budget = _Budget(2, 210)
+        _, ids2 = policy.step_context(stub, 5, [])
+        self.assertEqual(len(ids2), 2)
+
+    def test_oversize_record_is_split_not_cut(self):
+        agent, _, _ = run_agent("B", regime="strict", big=True)
+        policy = agent.paper_policy
+        record = next(
+            r for r in policy.records.values() if r.action == "account_summary"
+        )
+        self.assertGreater(len(record.passage_ids), 1)
+        joined = "\n".join(policy.passages[p] for p in record.passage_ids)
+        lines = [ln.strip().rstrip(",") for ln in record.observation.splitlines()]
+        facts = [ln for ln in lines[:-1] if ln.startswith('"pl": ')]
+        self.assertGreater(len(facts), 20)
+        for fact in facts + ['"balance": "100901.98"', '"currency": "USD"']:
+            self.assertIn(fact, joined)
+        for pid in record.passage_ids:
+            self.assertLessEqual(count_tokens(f"[{pid}] {policy.passages[pid]}"), 75)
 
 
 class BM25Test(unittest.TestCase):
@@ -321,8 +484,16 @@ class BM25Test(unittest.TestCase):
             index.score("zanzibar price update", "rare"),
             index.score("zanzibar price update", "common"),
         )
-        self.assertEqual(index.k1, 1.5)
-        self.assertEqual(index.b, 0.75)
+
+    def test_lucene_defaults_and_repeated_query_terms_sum(self):
+        index = BM25Index()
+        self.assertEqual((index.k1, index.b), (1.2, 0.75))
+        index.add("a", "zanzibar rate")
+        index.add("b", "other text")
+        one = index.score("zanzibar", "a")
+        self.assertGreater(one, 0)
+        self.assertAlmostEqual(index.score("zanzibar zanzibar", "a"), 2 * one)
+        self.assertEqual(AdaptiveRAGPolicy(classifier=FixedRoute("A")).index.k1, 1.2)
 
     def test_pack_respects_cap_and_truncates_oversize(self):
         texts = {"a": "word " * 500, "b": "short doc"}
@@ -333,43 +504,30 @@ class BM25Test(unittest.TestCase):
     def test_ircot_sentence_helpers(self):
         self.assertEqual(first_sentence("One thing. Two things."), "One thing.")
         self.assertTrue(sentence_terminates("So the answer is: 41.27."))
+        self.assertFalse(sentence_terminates("The answer is unclear."))
         self.assertFalse(sentence_terminates("I still need the RSI."))
 
 
 class DedupTest(unittest.TestCase):
     def test_exact_repeat_is_stored_once_and_never_retrieved_twice(self):
-        script = [
-            SCRIPT[0],
-            SCRIPT[1],
-            SCRIPT[1],  # exact repeat: same action, args and observation
-            SCRIPT[3],
-            SCRIPT[4],
-        ]
+        script = [SCRIPT[0], SCRIPT[1], SCRIPT[1], SCRIPT[3], SCRIPT[4]]
         agent, _, _ = run_agent("B", script=script, regime="generous")
         policy = agent.paper_policy
         self.assertEqual(policy.duplicates_skipped, 1)
-        self.assertEqual(len(policy.documents), 3)
-        self.assertEqual(len(policy.index), 3)
-        texts = [d.text.split(" ", 2)[2] for d in policy.documents.values()]
-        self.assertEqual(len(texts), len(set(texts)))
+        self.assertEqual(len(policy.records), 3)
+        self.assertEqual(len(policy.index), len(policy.passages))
         for t in policy.traces:
             self.assertEqual(len(t.doc_ids), len(set(t.doc_ids)))
 
-    def test_latest_observation_document_is_not_retrieved_again(self):
+    def test_latest_record_passages_are_not_retrieved_again(self):
         agent, _, result = run_agent("B", regime="generous")
         policy = agent.paper_policy
-        logs = [log for log in result.logs if log.action not in ("finish",)]
+        by_step = {r.step: r for r in policy.records.values()}
         for t in policy.traces:
-            if t.step < 2:
+            prev = by_step.get(t.step - 1)
+            if prev is None:
                 continue
-            prev = logs[t.step - 2]
-            prev_ids = [
-                d.doc_id
-                for d in policy.documents.values()
-                if d.step == prev.step and d.action == prev.action
-            ]
-            for doc_id in prev_ids:
-                self.assertNotIn(doc_id, t.doc_ids)
+            self.assertFalse(set(prev.passage_ids) & set(t.doc_ids), t)
 
 
 class ClassifierTest(unittest.TestCase):
@@ -380,6 +538,7 @@ class ClassifierTest(unittest.TestCase):
         model = QueryComplexityClassifier.load_default()
         self.assertEqual(model.source, str(DEFAULT_PATH))
         self.assertIn(model.predict(GOAL + '\n{"rsi": 41.27}'), LABELS)
+        self.assertIn("thought", model.info["query"])
         proba = model.predict_proba(GOAL)
         self.assertAlmostEqual(sum(proba.values()), 1.0, places=6)
         info = model.info

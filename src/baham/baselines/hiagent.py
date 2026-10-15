@@ -2,65 +2,83 @@
 
 Binding specification: ``docs/BASELINES_PAPER_FAITHFUL_SPEC.md`` (HiAgent).
 Every mechanism below cites the passage it implements; every departure from
-the paper is marked ``DEPARTURE`` with the reason the setting forces it.
+the paper is listed under "Departures" with the reason the setting forces it.
 
 Mechanisms (paper passage -> code):
 
-- Subgoal before action (§3.1 step 1, §3.2, App. B.2 "Subgoal: ... Action:
-  ...") -> ``system_prompt_addendum`` and ``on_model_output`` (the model's JSON
-  ``subgoal`` field; a new, different subgoal marks the previous one complete).
+- Subgoal before action (§3.1 step 1, §3.2; App. B.2 protocol: "Subgoal:
+  subgoal Action: action" only when starting a subgoal, "Action: action"
+  while working on it) -> ``system_prompt_addendum`` and ``on_model_output``.
+  A non-empty JSON ``subgoal`` field is emitted only when a new subgoal starts;
+  its presence is the boundary (the current subgoal is complete) and its
+  absence means "continue the current subgoal". Strings are never compared.
 - Working memory m_t = (g_0, s_0, ..., g_{n-1}, s_{n-1}, g_n, a_n0, o_n1, ...)
   (§3.1 step 3, §3.2) -> ``build_messages`` / ``_working_memory``. Completed
   subgoals' action-observation pairs are "obscured" and replaced by s_i; only
   the current subgoal keeps its pairs. No other transcript reaches the LLM.
 - Observation summarisation s_i = S(g_i, o_0, a_0, ..., o_t) by an LLM that
-  also assesses whether g_i was achieved (§3.3, prompt quoted in §3.3) ->
-  ``_summarise`` (one charged ``agent.aux_llm`` call per completed subgoal,
-  role ``hiagent_summarizer``, same model as the agent as in §4.1).
-- Trajectory retrieval (§3.1 step 4, §3.4; App. B.2 ``retrieve(subgoal_id)``)
-  -> ``on_model_output`` returns an ``InternalAction`` whose observation is the
-  stored raw pairs of that subgoal; ``on_observation`` keeps it in the current
-  subgoal's pairs, i.e. in context until the next subgoal.
+  also assesses whether g_i was achieved (§3.3, prompt quoted verbatim) ->
+  ``_summarise``: one charged ``agent.aux_llm`` call per completed subgoal,
+  role ``hiagent_summarizer``, same model and same temperature as the policy
+  (§4.1: one LLM, one temperature, serves as policy and summariser).
+- Trajectory retrieval (§3.1 step 4 m'_t, §3.4; App. B.2 ``retrieve(subgoal_id)``)
+  -> ``on_model_output`` handles the model's ``retrieve`` action as an
+  ``InternalAction``; subgoal q's raw pairs replace s_q at position q in m_t.
 
-Departures forced by the setting (all also listed in the module report):
+Departures (each forced by the setting):
 
-1. JSON protocol instead of the free-text "Subgoal: g Action: a" format. The
-   shared harness parses one JSON object per step, so the model repeats the
-   current subgoal string in a ``subgoal`` field while it works on it and writes
-   a new one when it moves on; a missing or empty field means "continue the
-   current subgoal", the analogue of the paper's bare "Action: a" turns. The
-   paper's "You cannot output two subgoals consecutively" holds structurally:
-   every JSON turn carries exactly one action. Comparison is whitespace- and
-   case-insensitive so a cosmetic re-spelling is not read as a new subgoal.
-2. No in-context example. App. B.2 includes one worked tyreworld episode
-   (§4.1: "one in-context example for each task"), and §3.3's summariser prompt
-   has an ``{example}`` slot whose content the paper does not publish. The
-   shared harness gives no architecture an in-context example, so HiAgent gets
-   none either; the ``{example}`` slot is left empty.
-3. Lifetime of a retrieved trajectory. The placement follows §3.1 literally:
-   m'_t = (g_0, s_0, ..., g_q, a_q0, o_q0, ..., g_n, a_n0, o_n0, ...), so
+1. JSON carrier for the B.2 protocol. The shared harness parses one JSON
+   object per step, so "Subgoal: g" becomes a ``subgoal`` field written only on
+   the turn that starts g, and a bare "Action: a" turn is a JSON turn without
+   that field. The semantics are B.2's, literally: presence of the field is the
+   boundary, so re-stating the same (or a paraphrased) subgoal opens a new
+   subgoal. B.2's "You cannot output two subgoals consecutively" holds
+   structurally: every JSON turn carries exactly one action. The addendum gives
+   a placeholder format example of the two turn types (not a task
+   demonstration). The shared JSON protocol also has a ``thought`` field that
+   B.2 lacks; it is never stored in m_t. If the harness's relaxed parser has to
+   salvage malformed JSON, a ``subgoal`` field may be lost and the turn then
+   counts as a continuation.
+2. No in-context task demonstration (harness-wide). App. B.2 includes one
+   worked tyreworld episode (§4.1: "one in-context example for each task").
+   The shared harness gives no architecture a task demonstration, so HiAgent
+   gets none either. The §3.3 summariser prompt's ``{example}`` slot is left
+   empty because the paper does not publish its content.
+3. Lifetime of a retrieved trajectory. Placement follows §3.1 literally
+   (m'_t = (g_0, s_0, ..., g_q, a_q0, o_q0, ..., g_n, a_n0, o_n0, ...)):
    subgoal q's raw pairs replace s_q at position q, and the retrieve action's
    own observation only confirms the substitution. The paper does not say how
-   long q stays expanded; it stays expanded until the next subgoal begins.
-4. Lazy summary timing. §3.1 summarises "upon the LLM's determination that a
+   long q stays expanded; here it stays expanded until the next subgoal begins.
+4. Lazy summaries. §3.1 summarises "upon the LLM's determination that a
    particular subgoal has been fulfilled". The summary is first needed by the
-   next LLM call, so it is produced there (``build_messages``) rather than in
-   ``on_model_output``. The context every LLM call sees is identical; the only
-   effect is that no summary is bought when the episode ends (finish or step
-   cap) before another LLM call could read it -- including a subgoal that is
-   still open at finish, which is never summarised.
-5. Harness feedback as observations. A step whose action does not reach a tool
-   (a refused finish, a horizon-floor tick, an exhausted JSON-parse retry) has
-   no ``on_observation`` call; the harness's message for it is recorded as that
-   action's observation, as the paper's environment returns "The action is not
-   valid ..." (App. B.1/B.2). Tool observations use the exact text the shared
-   harness presents to every non-BA-HAM architecture (raw, up to 4,000
-   characters), read back from the transcript, so HiAgent sees the same tool
-   output formatting as every other comparator.
-6. Malformed first turns. If the model acts before stating any subgoal, its
-   pairs are held in an unnamed subgoal that the first stated subgoal names
-   (the paper's protocol requires the subgoal first, B.2, so those pairs
-   belong to it). Counted in ``metadata()['unstated_subgoal_steps']``.
+   next LLM call, so it is produced there (``build_messages``), not in
+   ``on_model_output``. Every LLM call sees the same context either way; the
+   only effect is that no summary is bought when the episode ends (finish or
+   step cap) before another LLM call could read it. A subgoal still open at
+   finish, or closed by the finishing turn, is never summarised.
+5. Harness feedback as observations. A step whose action reaches no tool (a
+   refused finish, a horizon-floor tick, an exhausted JSON-parse retry) has no
+   ``on_observation`` call; the harness's message is recorded as that action's
+   observation, as the paper's environment returns "The action is not valid
+   ..." (App. B.1/B.2). Tool observations use the exact text the shared harness
+   presents to every non-BA-HAM architecture (raw, up to 4,000 characters, or
+   the harness's shared compaction for the two composite tools), read back from
+   the transcript.
+6. Unstated subgoals. If the model acts before stating any subgoal, its pairs
+   are held in an unnamed subgoal that the first stated subgoal names (B.2
+   requires the subgoal first, so those pairs belong to it); counted in
+   ``metadata()['unstated_subgoal_steps']``. If the model never states a
+   subgoal, every pair stays in one open subgoal, nothing is summarised, and
+   HiAgent degenerates to STANDARD (the full action-observation history; it
+   differs only in not replaying the model's own JSON turns).
+7. Budget regime has no effect. The paper has no token budget, so HiAgent's
+   m_t is never capped or truncated by the budget regime; summariser input is
+   not truncated either. The regime reaches HiAgent only through shared harness
+   text (the goal message).
+8. Temperature. §4.1 runs policy and summariser at temperature 0. Here both
+   use the experiment's policy temperature (``agent.temperature``), preserving
+   the paper's one-model, one-temperature design. The model is the
+   experiment's model, not gpt-4-turbo.
 """
 
 from __future__ import annotations
@@ -101,24 +119,33 @@ output should be only one line. Do not output things like '##Summary', \
 {subgoal}
 ###Output:"""
 
-# App. B.2 "Note", adapted to the shared JSON protocol (departure 1). The
-# sentences keep the paper's wording wherever the protocol allows.
+# App. B.2 "Note", carried by the shared JSON protocol (departure 1). The
+# sentences keep the paper's wording wherever the protocol allows; the format
+# example uses placeholders only (no task demonstration, departure 2).
 SYSTEM_PROMPT_ADDENDUM = """HiAgent working memory (subgoals).
 Note: A subgoal is a milestone goal that you need to complete in order to \
-achieve the final goal. Every JSON response must also contain a "subgoal" \
-field, written before the action:
-{"thought": "...", "subgoal": "<current subgoal>", "action": "<tool_name|retrieve|finish>", "args": {}, "final_answer": "..."}
-When there is an unfinished subgoal, you need to ground the given subgoal to \
-corresponding executable actions for solving the given task, and repeat the \
-same subgoal string unchanged. When there is no current subgoal or you believe \
-the previous subgoal has been completed (based on past actions and \
-observations), you need to output the next subgoal to be completed together \
-with its first action. Work on one subgoal at a time. Detailed trajectory \
-information (action-observation pairs) of previously satisfied subgoals will \
-be hidden for context efficiency and replaced by a summarized observation. If \
-you believe that the detailed trajectory information of a particular subgoal \
-is crucial for the current subgoal, you can use action "retrieve" with args \
-{"subgoal_id": <id>} to obtain the detailed trajectory information."""
+achieve the final goal. When there is an unfinished subgoal, you need to ground \
+the given subgoal to corresponding executable actions for solving the given \
+task: output the JSON action WITHOUT a "subgoal" field. When there is no \
+current subgoal or you believe the previous subgoal has been completed (based \
+on past actions and observations), you need to output the next subgoal to be \
+completed and its first action: add a "subgoal" field to that JSON response \
+only. Writing a "subgoal" field always starts a new subgoal and marks the \
+previous one as completed, so never repeat it while you are still working on \
+the same subgoal. You cannot output two subgoals consecutively: every subgoal \
+comes with its first action. Detailed trajectory information \
+(action-observation pairs) of previously satisfied subgoals will be hidden for \
+context efficiency and replaced by a summarized observation. If you believe \
+that the detailed trajectory information of a particular subgoal is crucial \
+for the current subgoal, you can use action "retrieve" with args \
+{"subgoal_id": <id>} to obtain the detailed trajectory information.
+Format (placeholders, not a solution):
+Turn that starts a new subgoal:
+{"thought": "...", "subgoal": "<next subgoal>", "action": "<tool_name>", "args": {...}}
+Turn that continues the current subgoal:
+{"thought": "...", "action": "<tool_name>", "args": {...}}
+Turn that retrieves the detailed trajectory of subgoal 1:
+{"thought": "...", "action": "retrieve", "args": {"subgoal_id": 1}}"""
 
 _RETRIEVE_CALL = re.compile(r"^retrieve\s*\(\s*(\d+)\s*\)$", re.IGNORECASE)
 
@@ -155,10 +182,6 @@ class _Subgoal:
     def trajectory(self) -> str:
         """The subgoal's raw action-observation pairs, as §3.3 and §3.4 use them."""
         return "\n".join(pair.render() for pair in self.pairs)
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.split()).casefold()
 
 
 class HiAgentPolicy(BaselinePolicy):
@@ -208,16 +231,18 @@ class HiAgentPolicy(BaselinePolicy):
     def on_model_output(
         self, agent: RealMemoryAgent, step: int, action_obj: dict[str, Any]
     ) -> InternalAction | None:
-        """Subgoal boundaries (§3.1 (1)-(3), §3.2) and model-issued retrieve (§3.4).
+        """Subgoal boundaries (§3.1 (1)-(3), §3.2, App. B.2) and model-issued retrieve (§3.4).
 
         §3.2: "at each time step, the LLM can either generate the next action
         for the current subgoal or generate a new subgoal when it determines
-        that the existing subgoal has been accomplished". The boundary follows
-        the model's ``subgoal`` field only, never its ``thought``. A different
-        subgoal completes g_n (its summary s_n is produced before the next LLM
-        call; departure 4) and opens g_{n+1}, to which this output's action
-        belongs. ``retrieve`` (App. B.2 ``retrieve(subgoal_id)``) is handled
-        here: its observation is subgoal i's stored raw pairs.
+        that the existing subgoal has been accomplished". B.2: a subgoal is
+        output only when the next one starts ("Subgoal: subgoal Action:
+        action"), otherwise "Action: action". So a non-empty ``subgoal`` field
+        is the boundary: it completes g_n (its summary s_n is produced before
+        the next LLM call; departure 4) and opens g_{n+1}, to which this
+        output's action belongs. Its absence continues g_n. Strings are not
+        compared, and the ``thought`` is never consulted. ``retrieve`` (B.2
+        ``retrieve(subgoal_id)``) is handled here as an internal action.
         """
         action = str(action_obj.get("action", "") or "").strip()
         args = action_obj.get("args") or {}
@@ -233,7 +258,7 @@ class HiAgentPolicy(BaselinePolicy):
                 self._start_subgoal(stated)
             elif not current.goal:
                 current.goal = stated  # departure 6: name the unnamed chunk
-            elif _norm(stated) != _norm(current.goal):
+            else:
                 current.completed = True
                 self._expanded.clear()
                 self._start_subgoal(stated)
@@ -323,8 +348,9 @@ class HiAgentPolicy(BaselinePolicy):
         """s_i = S(g_i, o_0, a_0, ..., o_t) with the §3.3 prompt, one charged LLM call.
 
         §3.3: the summary synthesises the subgoal's actions and observations and
-        assesses "whether the current subgoal has been achieved". §4.1: the same
-        LLM serves as policy and summariser, at temperature 0.
+        assesses "whether the current subgoal has been achieved". §4.1: one LLM
+        serves as policy and summariser at one temperature (0 in the paper);
+        here both use the experiment's policy temperature (departure 8).
         """
         prompt = SUMMARIZER_PROMPT.format(
             example="",
@@ -334,7 +360,7 @@ class HiAgentPolicy(BaselinePolicy):
         text = agent.aux_llm(
             [{"role": "user", "content": prompt}],
             role=SUMMARIZER_ROLE,
-            temperature=0.0,
+            temperature=agent.temperature,
         ).strip()
         self.summaries_made += 1
         if not text:

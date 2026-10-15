@@ -1,7 +1,7 @@
 """Paper-faithful Budgeted Retrieval: RAG (Lewis et al., 2020) under the token budget.
 
-RAG §2.1 retrieves the top-k documents for every input and conditions the
-generator on the input and those documents only. Each test fails if that stops
+RAG §2.1 retrieves the top-k passages for every input and conditions the
+generator on the input and those passages only. Each test fails if that stops
 being true. Live-format raw JSON observations; a fake LLM drives a real
 ``RealMemoryAgent(architecture="budgeted_retrieval")`` through LangGraph.
 """
@@ -30,8 +30,7 @@ def run_br(*, regime="balanced", script=SCRIPT, big=False, max_steps=8):
         architecture="budgeted_retrieval",
         budget_regime=regime,
         max_steps=max_steps,
-        policy_rule_assist=False,
-        harness_steering=False,
+        strict_comparison=True,
     )
     chat = FakeChat(script)
     with patch("baham.agents.base.call_chat", side_effect=chat):
@@ -94,7 +93,8 @@ class BudgetedRetrievalTest(unittest.TestCase):
         agent, _, _ = run_br(script=script, regime="generous")
         policy = agent.paper_policy
         self.assertEqual(policy.duplicates_skipped, 1)
-        self.assertEqual(len(policy.documents), 3)
+        self.assertEqual(len(policy.records), 3)
+        self.assertEqual(len(policy.index), len(policy.passages))
         for t in policy.traces:
             self.assertEqual(len(t.doc_ids), len(set(t.doc_ids)))
 
