@@ -1,0 +1,36 @@
+{
+  "model": "llama3.2-3b-64k",
+  "provider": "ollama",
+  "temperature": 0.0,
+  "tokenizer": "approx:word_punct",
+  "token_cost_rule": "provider usage.total_tokens if present, else local tokenizer (tiktoken cl100k_base when installed, otherwise punctuation-aware approximation)",
+  "token_cost_source": "approx:word_punct",
+  "prompt_template": "forex_system_prompt",
+  "prompt_sha256": "a7448e3f06b199bf8ab4a6e9dd6d0624505cbe34dbeab2e804ea5c5438015510",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "kind": "long_horizon_forex_eval",
+  "tasks_file": "data/tasks/long_horizon_forex.jsonl",
+  "environment_agent": "Forex Portfolio Manager",
+  "architecture_role": "memory_controller_backend",
+  "architectures": [
+    "fixed_rag",
+    "hiagent",
+    "agentic_plan_caching",
+    "baham"
+  ],
+  "budget_regimes": [
+    "balanced"
+  ],
+  "max_steps_override": null,
+  "enforce_horizon": true,
+  "agent_temperature": 0.7,
+  "rule_gate": false,
+  "harness_steering": true,
+  "resumed": true,
+  "task_count": 18,
+  "token_cost_split": "mean_tokens_per_step plus tokens_at_shared_horizon and tail_tokens when per-step traces exist"
+}

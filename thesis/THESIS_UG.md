@@ -63,13 +63,9 @@ context, HiAgent and APC on a deterministic store protocol (180 instances, 10
 seeds, 11 architectures, three budgets) and on a live forex reporting agent.
 Contrasts use a paired cluster bootstrap; the live protocol is pre-registered.
 
-**Result:** As designed, BA-HAM used 84.3 per cent fewer tokens than full context and 420 fewer than Budgeted Retrieval, at indistinguishable success. That advantage was benchmark-dependent: BA-HAM read evidence labels, cue words and distractor keywords supplied by the task generator. Without them, it was no more economical than Budgeted Retrieval and less successful. A
-pre-registered label-free configuration, evaluated once on a held-out format,
-then matched Budgeted Retrieval's success (+0.009, 98.75 per cent interval −0.012 to 0.030) at 222 fewer tokens, and exceeded Budgeted Retrieval over the same atomic segments by 9.6 points of success. Most of the token saving arose from forgoing retrieval before the final step, which this protocol cannot penalise.
+**Result:** As designed, BA-HAM used 84.3 per cent fewer tokens than full context and 420 fewer than Budgeted Retrieval, at indistinguishable success. That advantage depended on evidence labels, cue words and distractor keywords supplied by the task generator; without them, BA-HAM was no more economical than Budgeted Retrieval and less successful. A pre-registered label-free configuration, evaluated once on a held-out format, then matched Budgeted Retrieval's success (+0.009, 98.75 per cent interval −0.012 to 0.030) at 222 fewer tokens, mostly by forgoing retrieval before the final step. In a pre-registered live run of 432 episodes, BA-HAM used three to five and a half times fewer tokens than every comparator, with and without harness steering, but non-inferior task success was not established, and with steering enabled it succeeded less often than Budgeted Retrieval and APC.
 
-**Conclusion:** Budgeted control can lower context cost without benchmark
-shortcuts, and its fact selection outperforms relevance ranking at equal
-granularity. How much of the saving survives in a live agent remains an open question.
+**Conclusion:** Budgeted control reliably lowers context cost, without benchmark shortcuts and in a live agent, but is not shown to preserve task quality.
 
 **Keywords:** hierarchical agent memory; budget-aware retrieval; delayed
 recall; language-model agents; tool-using agents
@@ -313,7 +309,8 @@ action space rather than superiority of the learned policy.
 *A calibrated empirical account, including a test of its own benchmark and a pre-registered repair.* The study reports a ten-seed deterministic matrix with
 paired bootstrap intervals, a matched knockout, a decomposition separating
 per-step prompt size from step count, and a pre-registered live protocol with a
-published deviation log. It then tests whether the store result survives the removal of features of the author-built benchmark — labels separating evidence
+published deviation log, whose 432-episode confirmatory run confirms the cost
+advantage in a live agent but not quality parity. It then tests whether the store result survives the removal of features of the author-built benchmark — labels separating evidence
 from noise, cue words in the recall request, and keywords that set trust — and finds that it does not. Finally, it pre-registers, implements and tests once a label-free configuration on a held-out format, which recovers a narrower advantage: success equal to that of the strongest baseline at a fraction of its tokens,
 and better fact selection than the same baseline at equal granularity. Most of
 that token saving is shown to come from declining mid-horizon retrieval, which
@@ -344,7 +341,8 @@ store matrix, the quality–cost front with paired intervals, a robustness test 
 pre-registered label-free configuration tested on a held-out format, the live protocol
 check, the eighteen-task live suite, the decomposition of the token saving, the
 three-way mechanism comparison, the component knockout, the held-out controller
-comparison, and the threats to validity that qualify each finding.
+comparison, the pre-registered confirmatory live run, and the threats to
+validity that qualify each finding.
 
 Chapter Five offers concluding remarks, revisits the contributions against
 the evidence obtained, and sets out future work.
@@ -853,7 +851,7 @@ benchmark. A further experiment examines whether budgeted control can succeed wi
 (`docs/PREREG_LABEL_FREE_FIX.md`), and the design, the test format with its
 keyword check, the implementation and the single evaluation run were committed
 in that order, on the branch `fix/label-free-memory` (commits `7977f5f` to
-`cca63b4`). That work is kept off the main branch until the confirmatory live run is complete, because the confirmatory protocol card is bound to the earlier code and any resumption of that run must execute the code it registered.
+`cca63b4`). That work was kept off the main branch until the confirmatory live run was complete, because the confirmatory protocol card is bound to the earlier code and every resumption of that run had to execute the code it registered.
 
 *BA-HAM-LF* reads no benchmark labels and no keyword lists. Every observation
 is split into segments at commas, semicolons, full stops, colons and line
@@ -1191,12 +1189,11 @@ protocol from being tuned after its outcome is observed.
 registration. A run script freezes a protocol card recording the commit hash,
 the cryptographic hash of the task file, the model, the provider, the
 temperature and the condition flags, and refuses to begin a confirmatory run
-against an uncommitted working tree. The confirmatory stage is thereby bound to
+while the code, tests, task file or registration carry uncommitted changes. The confirmatory stage is thereby bound to
 a specific state of both the code and the tasks.
 
 *Deviation log.* Every change made after registration is recorded with a date
-and a reason before any confirmatory result is read. The deviations logged to
-date are predominantly harness-infrastructure corrections identified during a validation pilot: a context window that silently truncated long prompts, an
+and a reason. Changes made before any confirmatory result was read are logged as such, and operating events during the run that were written up only after it are marked accordingly. The deviations made before the run are predominantly harness-infrastructure corrections identified during a validation pilot: a context window that silently truncated long prompts, an
 early-finish path that allowed one architecture to leave the horizon before the
 others, a phase checklist that miscounted a multi-instrument tool clause, and
 retry budgets for a rate-limited inference endpoint. Each was corrected,
@@ -1680,7 +1677,7 @@ in Section 2.8. This table does not replace the ten-seed matrix, in which
 neither HiAgent nor APC appears. It also uses the labelled observation format, so the
 qualification established in Section 4.4 applies to it in full.
 
-## 4.12 Pre-Registered Live Protocol: Pilot and Confirmatory Status
+## 4.12 Pre-Registered Live Protocol: Pilot and Confirmatory Results
 
 The live tables above are point estimates; one of them is at a ceiling, and one carries a disclosed fairness asymmetry. The pre-registered protocol specified in Sections 3.5.5 and 3.6 is the instrument designed to replace them with an inferential result.
 
@@ -1715,9 +1712,9 @@ the steering heuristics were disabled (59,663 against 60,577), whereas the
 baselines became markedly more expensive, because, without auto-finish, their monitoring calls are executed and accumulate in context. This is consistent with the live advantage not being an artefact of harness assistance, although two instances cannot establish it.
 
 Quality cannot be ranked on a small model. Only one of 16 episodes passed every check; the recurring failure was loss of the standing rule across the
-40-step horizon. The confirmatory run will therefore produce a strong cost
-result and a floor-limited quality result, so the quality half of the argument
-remains anchored to the deterministic matrix of Section 4.2.
+40-step horizon. The pilot therefore anticipated a strong cost result and a
+floor-limited quality result from the confirmatory run, which is what the run
+produced (Section 4.12.2).
 
 The pilot also served a second purpose: it exposed a series of harness defects that would have invalidated a confirmatory run, namely silent prompt truncation at the context limit, an early-finish path allowing
 one architecture to leave the horizon before the others, the multi-instrument
@@ -1733,17 +1730,37 @@ the commit, the task-file hash, the model and the condition flags. A resumed
 run verifies that the model and task-file hashes still match the card before it
 continues.
 
-The confirmatory run had not completed at the time of submission, so no
-confirmatory result is reported and no confirmatory claim is made. It is
-included here as a registered and validated protocol rather than as a finding.
+The findings of Section 4.4 made this run the decisive test of the study. The store result depends on labels that the store generator inserts, whereas the live agent extracts facts from real tool output that carries no such labels. The confirmatory run is therefore the one test in this study that shows whether the budgeted controller's advantage holds on evidence it was not designed around, and its outcome takes precedence over the store matrix for any claim about practical value. The BA-HAM evaluated here is the original configuration with the BA-HAM-only assist of Section 4.14.5 disabled, because the protocol card binds the run to the code registered before the label-free work; BA-HAM-LF was not part of this run.
 
-The findings of Section 4.4 increase the importance of this run. The store result depends on labels that the
-store generator inserts, whereas the live agent extracts facts from real tool
-output that carries no such labels. The confirmatory run is therefore the one
-test in this study that can show whether the budgeted controller's cost
-advantage holds on evidence it was not designed around. Its outcome, in
-whichever direction it falls, should take precedence over the store matrix for
-any claim about practical value.
+*Execution.* The run took place between 9 and 15 October 2026 on a locally served 3-billion-parameter model with a 65,536-token window, and completed all 432 episodes. Every error row was retried under the registered resume rule, so the final data set contains no errors; all 54 instances were used and none was excluded. The steering-on arm used two of its three permitted counted resumes. The steering-off arm used three, or five under a strict reading in which two resumes after the host slept are counted rather than treated as bridge outages. Recurrent broker-session drops in the MetaTrader 5 bridge accounted for most interruptions, and these were recovered automatically under deviations D11 and D12. A server patch update, the remaining operating events and a commit to the store simulator made during the run are logged as deviations D13 to D15, with a full resume ledger, in the registration document. None of these events altered the analysed data set.
+
+**Table 4.14.** Confirmatory run, per-architecture means with 95 per cent paired cluster-bootstrap intervals (54 instances, 2,000 replicates). Source: `outputs/prereg_t1_t18/confirmatory/analysis/report.md`.
+
+| Architecture | Success, steering on | Success, steering off | Tokens, steering on | Tokens, steering off |
+|---|---|---|---|---|
+| BA-HAM | 0.019 [0.000, 0.056] | 0.056 [0.000, 0.130] | 60,079 [59,139, 61,367] | 60,765 [59,842, 62,006] |
+| Budgeted Retrieval | 0.222 [0.111, 0.333] | 0.093 [0.019, 0.167] | 275,253 [265,050, 287,839] | 329,899 [316,729, 344,539] |
+| HiAgent | 0.093 [0.019, 0.185] | 0.130 [0.056, 0.222] | 293,234 [279,972, 310,599] | 331,057 [317,611, 346,412] |
+| APC | 0.167 [0.074, 0.278] | 0.074 [0.019, 0.148] | 180,481 [168,982, 195,773] | 226,115 [212,058, 241,955] |
+
+Delayed recall was 1.000 for every architecture in the steering-on arm and between 0.981 and 1.000 in the steering-off arm, so it does not discriminate between them and is not discussed further.
+
+**Table 4.15.** Confirmatory contrasts, BA-HAM minus baseline, with Bonferroni-adjusted 99.17 per cent intervals. H1 holds when the token interval lies wholly below zero; H2 holds when the lower bound of the success interval exceeds −0.10. Source as Table 4.14.
+
+| Arm | Baseline | Δ tokens | Δ success | H1 | H2 |
+|---|---|---|---|---|---|
+| Steering on | Budgeted Retrieval | −215,174 [−232,445, −203,602] | −0.204 [−0.370, −0.056] | Holds | Fails |
+| Steering on | HiAgent | −233,155 [−256,588, −217,148] | −0.074 [−0.204, 0.037] | Holds | Fails |
+| Steering on | APC | −120,402 [−142,544, −106,729] | −0.148 [−0.296, −0.019] | Holds | Fails |
+| Steering off | Budgeted Retrieval | −269,135 [−287,780, −253,073] | −0.037 [−0.179, 0.105] | Holds | Fails |
+| Steering off | HiAgent | −270,292 [−290,005, −253,400] | −0.074 [−0.204, 0.037] | Holds | Fails |
+| Steering off | APC | −165,350 [−190,049, −148,033] | −0.019 [−0.148, 0.111] | Holds | Fails |
+
+*Verdicts.* H1, that BA-HAM is cheaper, holds against every baseline in both arms. BA-HAM consumed about 60,000 tokens per episode against 180,000 to 331,000 for the comparators, a factor of three to five and a half, and every adjusted interval lies far below zero. H2, that BA-HAM is not inferior in success by more than 0.10, fails against every baseline in both arms. With steering enabled, BA-HAM was significantly *less* successful than Budgeted Retrieval (−0.204) and APC (−0.148), with intervals that exclude zero. With steering disabled, no difference is significant, but every interval extends below −0.10, so non-inferiority is not established. Under the decision rule fixed in advance, the headline claim — cheaper at non-inferior quality — is supported for no baseline. H3, that the rankings do not depend on harness steering, holds: no contrast changes sign between the arms with both intervals excluding zero. The difference-in-differences intervals nonetheless show that steering narrowed BA-HAM's token advantage against all three baselines (by 37,137 to 53,961 tokens) and widened its success deficit against Budgeted Retrieval (−0.167, interval −0.315 to −0.019).
+
+*Exploratory reading.* The following observations were not registered and are descriptive. Success is a conjunction of every deliverable check, and with all architectures between 2 and 22 per cent the measure is close to its floor, as the pilot anticipated. The proportion of individual checks passed is less coarse. With steering on, BA-HAM passed 0.52 of its checks against 0.59 to 0.65 for the comparators. With steering off, all four architectures fell within 0.45 to 0.49. The steering heuristics therefore raised the comparators' check rates by roughly 0.10 to 0.17 and BA-HAM's by about 0.07. One plausible account is that the harness's checklist prompts can recover required values only from what is in context, and the comparators carry four to five times more of it than BA-HAM's compact pack. The run cannot distinguish this account from others, and it is offered as a hypothesis for further work rather than as a finding.
+
+*Interpretation.* The confirmatory run settles the cost half of the argument and leaves the quality half against BA-HAM. The cost separation observed in the pilot is confirmed with large margins on evidence carrying no benchmark labels, and it does not depend on harness assistance. Quality parity, which the original store matrix appeared to show and which Section 4.4 had already traced in part to benchmark formatting, is not reproduced in the live agent: at best, BA-HAM is indistinguishable from the comparators within wide intervals, and when the harness assists every architecture, BA-HAM benefits least. Because the success measure is near its floor on this model, the run cannot show how large the quality cost of budgeted control is on a model capable of completing these tasks.
 
 ## 4.13 Answers to the Research Questions
 
@@ -1756,9 +1773,14 @@ disappeared (Section 4.4.1). A label-free configuration, registered in advance
 and tested once on a held-out format, then matched Budgeted Retrieval's success while using 222 fewer tokens, about an eighth of its cost (Section 4.4.2). The answer to RQ1 is therefore affirmative, with two qualifications: most of that token saving comes from declining retrieval
 before the final step, which the store protocol scores as free, and the store
 still names the required facts in the request. HiAgent and APC are compared
-separately in Section 4.11. The live pilot shows a large cost separation at the
-full horizon on evidence with no labels, but it does not answer the quality
-half of RQ1.
+separately in Section 4.11. In the live agent the answer is negative. The
+pre-registered confirmatory run (Section 4.12.2) shows that BA-HAM is three to
+five and a half times cheaper than Budgeted Retrieval, HiAgent and APC, but it
+does not establish non-inferior task success against any of them, and with
+harness steering enabled BA-HAM succeeds less often than Budgeted Retrieval and
+APC. A better quality–cost operating point is therefore demonstrated on the
+deterministic store, under the qualifications above, and not in the live agent,
+where budget-aware control is shown to lower cost but not to preserve quality.
 
 *RQ2 (Mechanism).* This question is answered with a revised account. In the original
 configuration, the controller is the principal mechanism of cost control and the semantic fact index is the principal mechanism of recall only while evidence is labelled; without labels the index no
@@ -1793,8 +1815,8 @@ broad empirical-superiority claim. As an artefact, the work offers a clear probl
 mechanism-matched baselines, delayed-recall metrics, ablations with intervals,
 and a live tool-loop demonstration. As an empirical argument, its breadth is moderate: the protocol with statistical power is a simulator, its original principal result depended on the benchmark's own formatting, the registered repair was
 evaluated on a held-out format written by the same author, and the live
-protocol capable of inferential treatment is registered and validated but was
-not completed at submission.
+protocol capable of inferential treatment, run once on a single small model,
+confirmed the cost advantage but not quality parity.
 
 ### 4.14.2 Internal Validity
 
@@ -1828,6 +1850,18 @@ tokens per step on every row and by the explicit decomposition in Section 4.10,
 which shows the step effect working *against* BA-HAM. A third is prompt
 sensitivity: sharing the goal, tools, scoring and step cap across conditions
 reduces but does not eliminate it.
+
+The confirmatory run was exposed to operating events that the registration did
+not anticipate: broker-session drops, bridge outages, host restarts, a power
+loss and a server patch update. Every affected cell was re-run from the start,
+the analysed data set contains no error and no exclusion, and the events are
+logged as deviations D11 to D14 with a full resume ledger. The steering-off arm
+reached its limit of three counted resumes, or exceeded it under the strictest
+reading, and its last 203 episodes ran on the patched server. In addition, a
+commit made during the run (D15) added optional arguments to the store
+simulator; the live evaluation path does not load that module, so the live
+episodes executed the registered behaviour. These events may add noise, but no
+mechanism is evident by which they would favour one architecture over another.
 
 ### 4.14.3 Construct Validity
 
@@ -1924,9 +1958,14 @@ all used labelled evidence and are qualified accordingly. The live evidence
 showed transfer into a real tool loop, excluded early termination as the
 source of the live saving, and, in a two-task pilot at the full horizon,
 showed BA-HAM using a fifth to a third of the comparators' tokens on evidence
-with no labels. The pre-registered confirmatory run, which can test that
-separation inferentially, was registered and validated but not completed.
-Chapter Five draws the conclusions these findings support.
+with no labels. The pre-registered confirmatory run of 432 episodes confirmed
+that separation inferentially, against every comparator and in both harness
+arms, but did not establish non-inferior task success against any comparator;
+with harness steering enabled, BA-HAM succeeded significantly less often than
+Budgeted Retrieval and APC. The rankings did not reverse between the arms.
+Success rates were near the floor for every architecture on the small model
+used, so the quality comparison is imprecise. Chapter Five draws the
+conclusions these findings support.
 
 ---
 
@@ -1954,13 +1993,13 @@ constraints on fact-index refresh and archive capacity that no sampled action
 can disable. Evaluation combined a deterministic store protocol of 180 task
 instances across 10 seeds, 11 architectures and three budget regimes with a
 live MetaTrader 5 agent operated solely as a memory-and-reporting workload.
-Because the store benchmark was written alongside the system, the study then tested the benchmark itself and, when the original result did not survive that test, registered a label-free configuration and tested it on a held-out format.
+Because the store benchmark was written alongside the system, the study then tested the benchmark itself and, when the original result did not survive that test, registered a label-free configuration and tested it on a held-out format. Finally, a pre-registered live run of 432 episodes tested the live claim inferentially, against three comparators and with the harness's steering heuristics enabled and disabled.
 
 ## 5.2 Contributions Revisited Against the Evidence
 
 The four contributions claimed in Section 1.5 are revisited here against the measured evidence.
 
-*A control formulation of budgeted agent memory.* This contribution is supported and constitutes the most durable part of the work. The formulation, which minimises expected token consumption subject to a delayed-recall floor, is independent of any benchmark, and it was this formulation, applied without shortcuts, that the label-free configuration satisfied on the held-out format: delayed recall of 0.993 at 33 mean tokens.
+*A control formulation of budgeted agent memory.* This contribution is supported and constitutes the most durable part of the work. The formulation, which minimises expected token consumption subject to a delayed-recall floor, is independent of any benchmark, and it was this formulation, applied without shortcuts, that the label-free configuration satisfied on the held-out format: delayed recall of 0.993 at 33 mean tokens. The live run marks its boundary. BA-HAM held delayed recall at ceiling while using a fifth to a third of the comparators' tokens, but end-to-end task success did not keep pace, which shows that a delayed-recall floor is a weaker constraint than task quality.
 
 *An implemented five-tier architecture with a shared controller seam.* This contribution is supported as an implementation and as an evaluation instrument, but only partially supported as an architecture. The seam carried eleven architectures, three live
 comparators, a coding subclass and the two label-free configurations, which is
@@ -1975,7 +2014,7 @@ held-out format, recovered a narrower and better-understood advantage: equal
 success to Budgeted Retrieval at an eighth of its tokens, and better fact
 selection than Budgeted Retrieval at equal granularity. The decomposition
 attached to that result shows that most of the token saving comes from
-declining mid-horizon retrieval, and the account reports this decomposition alongside the principal result rather than after it.
+declining mid-horizon retrieval, and the account reports this decomposition alongside the principal result rather than after it. The pre-registered live run completes the account. Its cost hypothesis held decisively and its quality hypothesis failed, and both outcomes are reported under the decision rules fixed before the data existed.
 
 ## 5.3 Limitations
 
@@ -1989,7 +2028,7 @@ consequence.
 2. *The store request names the required facts.* Every store result concerns
    efficiency at matched recall, not unprompted recall.
 3. *The held-out format was written by the author of the system*, before the repair was implemented but after the failure analysis that motivated it.
-4. *The inferential live test is incomplete.* The pre-registered confirmatory run had not been completed at the time of submission; the two-task pilot is descriptive.
+4. *The live quality comparison is floor-limited and rests on one model.* On the 3-billion-parameter model used, every architecture completed between 2 and 22 per cent of tasks. The confirmatory run therefore establishes the cost advantage firmly but measures the quality cost imprecisely, and it was run once, with operating deviations disclosed.
 5. *No robustness claim survives.* The original store-protocol robustness to poisoned and stale content rested on keyword matching, and the label-free configuration uses no trust signal.
 6. *The original configuration's store results depend on the benchmark*, and the knockout and learned-controller results were obtained on labelled
    evidence.
@@ -2000,12 +2039,13 @@ consequence.
 
 Five directions for future work follow, in order of priority.
 
-*Complete the pre-registered confirmatory run.* The live agent extracts facts
-from real tool output, carries recent context in its conversation, and must
-recall a standing rule unprompted. It is therefore the setting in which the
-two open questions of the store result — whether declining mid-horizon
-retrieval loses anything, and whether recall holds when the request does not
-name the facts — can be answered.
+*Repeat the live test on a model that can complete the tasks.* The confirmatory
+run showed that budgeted control lowers live cost but did not show that it
+preserves quality, and success near the floor left the size of any quality cost
+unmeasured. Repeating the registered protocol on a stronger model would measure
+that cost, and logging which values each architecture held in context when a
+check failed would test the exploratory account of Section 4.12.2, that
+BA-HAM's compact context leaves the harness less to work with.
 
 *Carry the label-free configuration into the live agent.* BA-HAM-LF is currently a store-protocol configuration. The explicit final-step signal maps directly onto the live loop's finish and horizon logic, and the segmenter onto its tool output, so a live label-free arm would be a modest extension of considerable evidential value.
 
@@ -2020,6 +2060,8 @@ name the facts — can be answered.
 This thesis set out to demonstrate that treating long-horizon agent memory as budgeted hierarchical control yields a better quality–cost operating point than retrieval or summarisation alone. On the benchmark developed alongside it, the approach appeared to do so, achieving an 84.3 per cent token reduction relative to an unbounded transcript and a significant saving relative to the strongest simple baseline. A test of that benchmark showed, however, that the advantage rested on labels, cue words and keywords that the system had been written to read, and that it disappeared when these were removed.
 
 A repair was then registered before implementation and tested once on a format it had not previously encountered. Without any of those shortcuts, budgeted control matched the strongest baseline's success at an eighth of its tokens and selected facts more effectively than the same baseline at equal granularity, although most of the saving came from a decision that the store protocol cannot penalise. This narrower result is better supported than the original claim because it survived the test that the original did not.
+
+The pre-registered live run then gave the final verdict on the original configuration in a real agent. Budgeted control used three to five and a half times fewer tokens than every comparator, a result that holds with or without harness assistance. Quality parity was not established, and when the harness assisted every architecture, BA-HAM gained least. The thesis therefore concludes that budget-aware memory is a reliable means of lowering context cost and is not yet shown to be a free one.
 
 The most transferable lesson of this work concerns evaluation rather than memory. A benchmark written alongside the system it measures can implicitly encode that system's assumptions. The most economical means of detecting this is to remove those assumptions and rerun the benchmark, and the most rigorous means of recovery is to register a repair before implementing it. This thesis reports both steps.
 

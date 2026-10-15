@@ -250,13 +250,78 @@ confirmatory analysis is read.
   reason still count, and the exclusion and inconclusive rules are unchanged.
   The supervisor now checks Docker and bridge health every minute and recovers
   this class of failure automatically.
+- **D13 (2026-10-12, during the confirmatory stage; written up after the run,
+  from events logged at the time in `supervisor.log`).** A host reboot at about
+  11:12 UTC, after 13 of the 216 steering-off episodes, auto-updated the Ollama
+  server from 0.40.2 to 0.40.3. The model weights (`sha256:dde5aa3f…`), the
+  65,536-token context and the sampling temperature were unchanged, and the
+  protocol card, which records model and provider but not server version,
+  still matched. The remaining 203 steering-off episodes ran on 0.40.3. The
+  change is a server patch release and is not expected to affect sampling, but
+  it is disclosed because it falls inside one arm.
+- **D14 (2026-10-12 to 2026-10-14; written up after the run, from events logged
+  at the time).** Operating events that the registration did not anticipate:
+  (a) Two resumes on 2026-10-13 (08:07 and 15:04 UTC) followed a host sleep
+  during which the MT5 bridge became unresponsive although Docker still
+  reported it healthy; the bridge was verified unavailable by a failed probe,
+  restarted and re-authorised, so they were logged under D12. Their root cause
+  was the host sleeping, which a strict reading would count; under that
+  reading the steering-off arm used five resumes rather than three.
+  (b) On 2026-10-13 at 05:09 UTC the supervisor restarted the bridge because
+  its container health check failed during a slow MT5 call; the D12 criterion
+  ("bridge container not healthy") was literally met, so the resume is not
+  counted, but the bridge was not in fact down and one in-progress episode was
+  discarded and later re-run. The supervisor was changed to act only after four
+  consecutive failed checks.
+  (c) A voluntary stop on 2026-10-12 at 10:13 UTC to restart a bridge whose
+  Wine process was consuming CPU, with the bridge still available, is counted.
+  (d) The run was frozen in place (SIGSTOP/SIGCONT) five times, by the operator
+  or automatically on low battery; the process continued afterwards, so these
+  are pauses, not resumes. A temporary CPU cap on the bridge container on
+  2026-10-12 stalled one episode for about five minutes and was removed; no
+  episode failed.
+  (e) One steering-on episode reached the 3,600 s model timeout after a runaway
+  generation of about 12,700 tokens; it was recorded as an error row and
+  retried on the next resume, as section 6 provides.
+  Every error row was retried; the final analysis used all 54 instances with
+  none excluded, so none of these events changed the analysed data set.
+- **D15 (2026-10-10 05:44 UTC, during the confirmatory stage; written up after
+  the run).** Commit `6d6e0b8` changed `src/` and `tests/` while the run was in
+  progress: it added optional `evidence_style` and `query_style` arguments to
+  the deterministic store simulator (`store_matrix.py`) and the matching flags
+  to the `store-matrix` CLI subcommand, with tests, for the robustness study of
+  the thesis. The live evaluation path (`forex-eval`) does not import
+  `store_matrix` (the CLI imports it lazily inside that subcommand only), the
+  defaults reproduce the earlier behaviour exactly, and the protocol card's
+  resume check (model and task-file hashes) was unaffected. Resumes after this
+  commit therefore ran code that differed from commit `0c3e0ac` only in modules
+  the live run does not execute.
 
 ### Resume ledger (confirmatory stage)
 
-| Time (UTC, 2026-10-10) | Arm in progress | Cause | Counted toward the limit |
+The run completed on 2026-10-15 at 00:35 UTC: 432 of 432 episodes, no error
+rows, 54 of 54 instances used. Counted resumes: steering on 2 of 3; steering
+off 3 of 3 under D11/D12 (5 under the strict reading of D14a).
+
+| Time (UTC) | Arm in progress | Cause | Counted toward the limit |
 |---|---|---|---|
-| 04:40 | steering on | Host reboot | Yes, #1 |
-| 10:19 | steering on | MT5 authorisation drop (D11) | No |
-| 13:38 | steering on | Docker VM outage (D12) | No (would have been #2 under the original rule) |
-| 13:50 | steering on | Operator error: the run was stopped while its supervisor was being replaced | Yes, #2 |
+| 10-10 04:40 | steering on | Host reboot | Yes, steering on #1 |
+| 10-10 10:19 | steering on | MT5 authorisation drop (D11) | No |
+| 10-10 13:38 | steering on | Docker VM outage (D12) | No (would have been #2 under the original rule) |
+| 10-10 13:50 | steering on | Operator error: the run was stopped while its supervisor was being replaced | Yes, steering on #2 |
+| 10-10 19:29 | steering on | MT5 authorisation drop (D11) | No |
+| 10-11 20:35 | steering on | MT5 authorisation drop; the run fast-failed its remaining cells (D11) | No |
+| 10-11 21:26 | steering on | MT5 authorisation drop (D11) | No |
+| 10-12 02:54 | steering off | Bridge unresponsive (IPC timeouts) (D12) | No |
+| 10-12 10:15 | steering off | Voluntary bridge restart, bridge available (D14c) | Yes, steering off #1 |
+| 10-12 11:16 | steering off | Host reboot (D13) | Yes, steering off #2 |
+| 10-13 04:29 | steering off | Power loss: battery drained, host shut down | Yes, steering off #3 |
+| 10-13 05:11 | steering off | Supervisor false positive on container health (D12, D14b) | No |
+| 10-13 08:07 | steering off | Host sleep left the bridge unresponsive (D12, D14a) | No (yes under strict reading) |
+| 10-13 15:04 | steering off | Host sleep left the bridge unresponsive (D12, D14a) | No (yes under strict reading) |
+| 10-13 19:01 | steering off | MT5 authorisation drop (D11) | No |
+| 10-13 20:46 | steering off | MT5 authorisation drop (D11) | No |
+| 10-14 06:20 | steering off | MT5 authorisation drop (D11) | No |
+| 10-14 07:55 | steering off | MT5 authorisation drop (D11) | No |
+| 10-14 20:53 | steering off | MT5 authorisation drop (D11) | No |
 

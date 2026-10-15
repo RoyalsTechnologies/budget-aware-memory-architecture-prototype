@@ -1,0 +1,2517 @@
+froze protocol card -> outputs/prereg_t1_t18/confirmatory/protocol_card.json
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+=== resume after reboot 2026-10-10T04:40:03Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 8.1481,
+    "mean_horizon_utilization": 0.2037,
+    "mean_delayed_recall_gap": 7.9444,
+    "mean_delayed_recall_success": 0.2037,
+    "ci95_delayed_recall_success": 0.1084,
+    "mean_success": 0.0741,
+    "ci95_success": 0.0705,
+    "mean_cost": 53633.9444,
+    "std_cost": 107439.3713,
+    "ci95_cost": 28656.4672,
+    "mean_tokens_per_step": 1340.8489,
+    "mean_shared_horizon_steps": 40.0,
+    "mean_tokens_at_shared_horizon": 263293.9091,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 2.9e-07,
+    "ci95_cost_normalized_success": 2.8e-07,
+    "mean_robustness": 0.0741,
+    "ci95_robustness": 0.0705,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 8.1667,
+    "mean_horizon_utilization": 0.2042,
+    "mean_delayed_recall_gap": 7.9444,
+    "mean_delayed_recall_success": 0.2037,
+    "ci95_delayed_recall_success": 0.1084,
+    "mean_success": 0.037,
+    "ci95_success": 0.0508,
+    "mean_cost": 56831.2778,
+    "std_cost": 113678.4091,
+    "ci95_cost": 30320.5572,
+    "mean_tokens_per_step": 1417.3772,
+    "mean_shared_horizon_steps": 40.0,
+    "mean_tokens_at_shared_horizon": 277800.0909,
+    "mean_tail_tokens": 1189.8182,
+    "mean_extra_steps": 0.0909,
+    "mean_cost_normalized_success": 1.4e-07,
+    "ci95_cost_normalized_success": 1.9e-07,
+    "mean_robustness": 0.037,
+    "ci95_robustness": 0.0508,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 7.4259,
+    "mean_horizon_utilization": 0.1856,
+    "mean_delayed_recall_gap": 7.2222,
+    "mean_delayed_recall_success": 0.1852,
+    "ci95_delayed_recall_success": 0.1046,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 33278.0185,
+    "std_cost": 71457.094,
+    "ci95_cost": 19059.1945,
+    "mean_tokens_per_step": 829.1974,
+    "mean_shared_horizon_steps": 40.0,
+    "mean_tokens_at_shared_horizon": 178867.2,
+    "mean_tail_tokens": 834.1,
+    "mean_extra_steps": 0.1,
+    "mean_cost_normalized_success": 1e-07,
+    "ci95_cost_normalized_success": 2e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 7.4074,
+    "mean_horizon_utilization": 0.1852,
+    "mean_delayed_recall_gap": 7.2222,
+    "mean_delayed_recall_success": 0.1852,
+    "ci95_delayed_recall_success": 0.1046,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 10984.3148,
+    "std_cost": 23259.7796,
+    "ci95_cost": 6203.9,
+    "mean_tokens_per_step": 274.6078,
+    "mean_shared_horizon_steps": 40.0,
+    "mean_tokens_at_shared_horizon": 59315.3,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_off
+# Pre-registered T1_T18 analysis
+
+Arms: steering_on, steering_off. Instances (task, seed): 54 total, 0 used, 54 excluded (listwise: any error or missing cell). Paired cluster bootstrap, 2000 replicates, seed 0. Non-inferiority margin 0.10; confirmatory intervals Bonferroni-adjusted to 99.17%.
+
+## Per-architecture means (95% intervals)
+
+| Arm | Architecture | Success | Delayed recall | Tokens | Tokens/step | Errors |
+|---|---|---|---|---|---|---:|
+
+## Confirmatory contrasts: BA-HAM minus baseline
+
+| Arm | Baseline | Δ tokens (adj) | Δ success (adj) | H1 cheaper | H2 non-inferior |
+|---|---|---|---|:-:|:-:|
+
+## Verdict rules (fixed in advance)
+
+- H1 holds for a baseline when the adjusted Δ-tokens interval lies entirely below 0.
+- H2 holds when the adjusted Δ-success lower bound exceeds −0.10.
+- The headline claim (cheaper at non-inferior quality) is supported only for baselines where both H1 and H2 hold in every arm.
+- H3 fails (rankings depend on harness steering) if any contrast flips sign across arms with both intervals excluding 0.
+
+=== resume (supervisor start (after D11)) 2026-10-10T10:19:31Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+=== resume (supervisor start (after D11)) 2026-10-10T13:38:51Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+=== resume (operator error: run stopped while replacing the supervisor; COUNTED resume #2 of 3 for the steering-on arm) 2026-10-10T13:50:16Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 13.5185,
+    "mean_horizon_utilization": 0.3333,
+    "mean_delayed_recall_gap": 13.1852,
+    "mean_delayed_recall_success": 0.3333,
+    "ci95_delayed_recall_success": 0.1269,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 90566.8519,
+    "std_cost": 131272.658,
+    "ci95_cost": 35013.3343,
+    "mean_tokens_per_step": 2225.6907,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 271700.5556,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.4e-07,
+    "ci95_cost_normalized_success": 2.9e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 13.5556,
+    "mean_horizon_utilization": 0.3342,
+    "mean_delayed_recall_gap": 13.1852,
+    "mean_delayed_recall_success": 0.3333,
+    "ci95_delayed_recall_success": 0.1269,
+    "mean_success": 0.0556,
+    "ci95_success": 0.0617,
+    "mean_cost": 98000.7037,
+    "std_cost": 144222.5258,
+    "ci95_cost": 38467.3517,
+    "mean_tokens_per_step": 2393.6294,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 292140.8333,
+    "mean_tail_tokens": 1861.2778,
+    "mean_extra_steps": 0.1111,
+    "mean_cost_normalized_success": 1.7e-07,
+    "ci95_cost_normalized_success": 2e-07,
+    "mean_robustness": 0.0556,
+    "ci95_robustness": 0.0617,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 12.6111,
+    "mean_horizon_utilization": 0.3153,
+    "mean_delayed_recall_gap": 12.2778,
+    "mean_delayed_recall_success": 0.3148,
+    "ci95_delayed_recall_success": 0.125,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 54636.2963,
+    "std_cost": 82369.484,
+    "ci95_cost": 21969.7713,
+    "mean_tokens_per_step": 1363.1543,
+    "mean_shared_horizon_steps": 40.0,
+    "mean_tokens_at_shared_horizon": 173059.9412,
+    "mean_tail_tokens": 490.6471,
+    "mean_extra_steps": 0.0588,
+    "mean_cost_normalized_success": 1e-07,
+    "ci95_cost_normalized_success": 2e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 12.5926,
+    "mean_horizon_utilization": 0.3148,
+    "mean_delayed_recall_gap": 12.2778,
+    "mean_delayed_recall_success": 0.3148,
+    "ci95_delayed_recall_success": 0.125,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 18587.5741,
+    "std_cost": 27683.1559,
+    "ci95_cost": 7383.7127,
+    "mean_tokens_per_step": 464.6893,
+    "mean_shared_horizon_steps": 40.0,
+    "mean_tokens_at_shared_horizon": 59042.8824,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after MT5 authorisation drop, recovery #1 (D11, not counted)) 2026-10-10T19:29:52Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 36.6852,
+    "mean_horizon_utilization": 0.9079,
+    "mean_delayed_recall_gap": 35.7593,
+    "mean_delayed_recall_success": 0.9074,
+    "ci95_delayed_recall_success": 0.078,
+    "mean_success": 0.2037,
+    "ci95_success": 0.1084,
+    "mean_cost": 246167.9444,
+    "std_cost": 85753.8648,
+    "ci95_cost": 22872.4609,
+    "mean_tokens_per_step": 6075.5513,
+    "mean_shared_horizon_steps": 40.4082,
+    "mean_tokens_at_shared_horizon": 271051.551,
+    "mean_tail_tokens": 235.5714,
+    "mean_extra_steps": 0.0204,
+    "mean_cost_normalized_success": 7.2e-07,
+    "ci95_cost_normalized_success": 3.9e-07,
+    "mean_robustness": 0.2037,
+    "ci95_robustness": 0.1084,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 36.7778,
+    "mean_horizon_utilization": 0.91,
+    "mean_delayed_recall_gap": 35.7593,
+    "mean_delayed_recall_success": 0.9074,
+    "ci95_delayed_recall_success": 0.078,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 263898.8333,
+    "std_cost": 100812.9341,
+    "ci95_cost": 26889.0492,
+    "mean_tokens_per_step": 6474.9537,
+    "mean_shared_horizon_steps": 40.4082,
+    "mean_tokens_at_shared_horizon": 289033.6531,
+    "mean_tail_tokens": 1793.6327,
+    "mean_extra_steps": 0.1224,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 36.7222,
+    "mean_horizon_utilization": 0.9088,
+    "mean_delayed_recall_gap": 35.7593,
+    "mean_delayed_recall_success": 0.9074,
+    "ci95_delayed_recall_success": 0.078,
+    "mean_success": 0.1481,
+    "ci95_success": 0.0956,
+    "mean_cost": 161592.7593,
+    "std_cost": 71569.9528,
+    "ci95_cost": 19089.2964,
+    "mean_tokens_per_step": 3988.9785,
+    "mean_shared_horizon_steps": 40.4082,
+    "mean_tokens_at_shared_horizon": 177648.898,
+    "mean_tail_tokens": 432.9184,
+    "mean_extra_steps": 0.0612,
+    "mean_cost_normalized_success": 8.6e-07,
+    "ci95_cost_normalized_success": 5.6e-07,
+    "mean_robustness": 0.1481,
+    "ci95_robustness": 0.0956,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 35.9259,
+    "mean_horizon_utilization": 0.8889,
+    "mean_delayed_recall_gap": 35.037,
+    "mean_delayed_recall_success": 0.8889,
+    "ci95_delayed_recall_success": 0.0846,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 53174.3519,
+    "std_cost": 19291.4915,
+    "ci95_cost": 5145.4694,
+    "mean_tokens_per_step": 1315.2228,
+    "mean_shared_horizon_steps": 40.4167,
+    "mean_tokens_at_shared_horizon": 59821.1458,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_off
+# Pre-registered T1_T18 analysis
+
+Arms: steering_on, steering_off. Instances (task, seed): 54 total, 0 used, 54 excluded (listwise: any error or missing cell). Paired cluster bootstrap, 2000 replicates, seed 0. Non-inferiority margin 0.10; confirmatory intervals Bonferroni-adjusted to 99.17%.
+
+## Per-architecture means (95% intervals)
+
+| Arm | Architecture | Success | Delayed recall | Tokens | Tokens/step | Errors |
+|---|---|---|---|---|---|---:|
+
+## Confirmatory contrasts: BA-HAM minus baseline
+
+| Arm | Baseline | Δ tokens (adj) | Δ success (adj) | H1 cheaper | H2 non-inferior |
+|---|---|---|---|:-:|:-:|
+
+## Verdict rules (fixed in advance)
+
+- H1 holds for a baseline when the adjusted Δ-tokens interval lies entirely below 0.
+- H2 holds when the adjusted Δ-success lower bound exceeds −0.10.
+- The headline claim (cheaper at non-inferior quality) is supported only for baselines where both H1 and H2 hold in every arm.
+- H3 fails (rankings depend on harness steering) if any contrast flips sign across arms with both intervals excluding 0.
+
+=== resume (after MT5 authorisation drop at 2026-10-11T20:09Z; run exited with 237 auth-error rows (D11, not counted)) 2026-10-11T20:35:00Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 37.4259,
+    "mean_horizon_utilization": 0.9264,
+    "mean_delayed_recall_gap": 36.4815,
+    "mean_delayed_recall_success": 0.9259,
+    "ci95_delayed_recall_success": 0.0705,
+    "mean_success": 0.2037,
+    "ci95_success": 0.1084,
+    "mean_cost": 251034.0741,
+    "std_cost": 78685.6378,
+    "ci95_cost": 20987.2077,
+    "mean_tokens_per_step": 6197.2044,
+    "mean_shared_horizon_steps": 40.4,
+    "mean_tokens_at_shared_horizon": 270885.94,
+    "mean_tail_tokens": 230.86,
+    "mean_extra_steps": 0.02,
+    "mean_cost_normalized_success": 7.2e-07,
+    "ci95_cost_normalized_success": 3.9e-07,
+    "mean_robustness": 0.2037,
+    "ci95_robustness": 0.1084,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 36.7778,
+    "mean_horizon_utilization": 0.91,
+    "mean_delayed_recall_gap": 35.7593,
+    "mean_delayed_recall_success": 0.9074,
+    "ci95_delayed_recall_success": 0.078,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 263898.8333,
+    "std_cost": 100812.9341,
+    "ci95_cost": 26889.0492,
+    "mean_tokens_per_step": 6474.9537,
+    "mean_shared_horizon_steps": 40.4082,
+    "mean_tokens_at_shared_horizon": 289033.6531,
+    "mean_tail_tokens": 1793.6327,
+    "mean_extra_steps": 0.1224,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 36.7222,
+    "mean_horizon_utilization": 0.9088,
+    "mean_delayed_recall_gap": 35.7593,
+    "mean_delayed_recall_success": 0.9074,
+    "ci95_delayed_recall_success": 0.078,
+    "mean_success": 0.1481,
+    "ci95_success": 0.0956,
+    "mean_cost": 161592.7593,
+    "std_cost": 71569.9528,
+    "ci95_cost": 19089.2964,
+    "mean_tokens_per_step": 3988.9785,
+    "mean_shared_horizon_steps": 40.4082,
+    "mean_tokens_at_shared_horizon": 177648.898,
+    "mean_tail_tokens": 432.9184,
+    "mean_extra_steps": 0.0612,
+    "mean_cost_normalized_success": 8.6e-07,
+    "ci95_cost_normalized_success": 5.6e-07,
+    "mean_robustness": 0.1481,
+    "ci95_robustness": 0.0956,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 36.6667,
+    "mean_horizon_utilization": 0.9074,
+    "mean_delayed_recall_gap": 35.7593,
+    "mean_delayed_recall_success": 0.9074,
+    "ci95_delayed_recall_success": 0.078,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 54260.1667,
+    "std_cost": 17837.4196,
+    "ci95_cost": 4757.6361,
+    "mean_tokens_per_step": 1342.3681,
+    "mean_shared_horizon_steps": 40.4082,
+    "mean_tokens_at_shared_horizon": 59796.9184,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 0.0,
+    "mean_horizon_utilization": 0.0,
+    "mean_delayed_recall_gap": 0.0,
+    "mean_delayed_recall_success": 0.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 0.0,
+    "std_cost": 0.0,
+    "ci95_cost": 0.0,
+    "mean_tokens_per_step": 0.0,
+    "mean_shared_horizon_steps": 0.0,
+    "mean_tokens_at_shared_horizon": null,
+    "mean_tail_tokens": null,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_off
+# Pre-registered T1_T18 analysis
+
+Arms: steering_on, steering_off. Instances (task, seed): 54 total, 0 used, 54 excluded (listwise: any error or missing cell). Paired cluster bootstrap, 2000 replicates, seed 0. Non-inferiority margin 0.10; confirmatory intervals Bonferroni-adjusted to 99.17%.
+
+## Per-architecture means (95% intervals)
+
+| Arm | Architecture | Success | Delayed recall | Tokens | Tokens/step | Errors |
+|---|---|---|---|---|---|---:|
+
+## Confirmatory contrasts: BA-HAM minus baseline
+
+| Arm | Baseline | Δ tokens (adj) | Δ success (adj) | H1 cheaper | H2 non-inferior |
+|---|---|---|---|:-:|:-:|
+
+## Verdict rules (fixed in advance)
+
+- H1 holds for a baseline when the adjusted Δ-tokens interval lies entirely below 0.
+- H2 holds when the adjusted Δ-success lower bound exceeds −0.10.
+- The headline claim (cheaper at non-inferior quality) is supported only for baselines where both H1 and H2 hold in every arm.
+- H3 fails (rankings depend on harness steering) if any contrast flips sign across arms with both intervals excluding 0.
+
+=== resume (after run exited with MT5 authorisation errors, recovery #1 (D11, not counted)) 2026-10-11T21:26:38Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 38.9074,
+    "mean_horizon_utilization": 0.9634,
+    "mean_delayed_recall_gap": 37.9259,
+    "mean_delayed_recall_success": 0.963,
+    "ci95_delayed_recall_success": 0.0508,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 260998.3519,
+    "std_cost": 61166.4821,
+    "ci95_cost": 16314.4597,
+    "mean_tokens_per_step": 6446.3115,
+    "mean_shared_horizon_steps": 40.3846,
+    "mean_tokens_at_shared_horizon": 270814.7692,
+    "mean_tail_tokens": 221.9808,
+    "mean_extra_steps": 0.0192,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 39.0,
+    "mean_horizon_utilization": 0.9656,
+    "mean_delayed_recall_gap": 37.9259,
+    "mean_delayed_recall_success": 0.963,
+    "ci95_delayed_recall_success": 0.0508,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 279112.1852,
+    "std_cost": 77448.6054,
+    "ci95_cost": 20657.2637,
+    "mean_tokens_per_step": 6855.2874,
+    "mean_shared_horizon_steps": 40.3846,
+    "mean_tokens_at_shared_horizon": 288157.1154,
+    "mean_tail_tokens": 1690.1538,
+    "mean_extra_steps": 0.1154,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 38.9444,
+    "mean_horizon_utilization": 0.9644,
+    "mean_delayed_recall_gap": 37.9259,
+    "mean_delayed_recall_success": 0.963,
+    "ci95_delayed_recall_success": 0.0508,
+    "mean_success": 0.1481,
+    "ci95_success": 0.0956,
+    "mean_cost": 172650.6852,
+    "std_cost": 61363.8083,
+    "ci95_cost": 16367.091,
+    "mean_tokens_per_step": 4265.4267,
+    "mean_shared_horizon_steps": 40.3846,
+    "mean_tokens_at_shared_horizon": 178883.1538,
+    "mean_tail_tokens": 407.9423,
+    "mean_extra_steps": 0.0577,
+    "mean_cost_normalized_success": 8.6e-07,
+    "ci95_cost_normalized_success": 5.6e-07,
+    "mean_robustness": 0.1481,
+    "ci95_robustness": 0.0956,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 38.1481,
+    "mean_horizon_utilization": 0.9444,
+    "mean_delayed_recall_gap": 37.2037,
+    "mean_delayed_recall_success": 0.9444,
+    "ci95_delayed_recall_success": 0.0617,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 56436.1296,
+    "std_cost": 14248.1555,
+    "ci95_cost": 3800.2996,
+    "mean_tokens_per_step": 1396.7672,
+    "mean_shared_horizon_steps": 40.3922,
+    "mean_tokens_at_shared_horizon": 59755.902,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after MT5 bridge IPC timeouts 2026-10-12 ~01:30Z; bridge restarted (D12-class, not counted)) 2026-10-12T02:54:55Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after bridge maintenance restart (Wine CPU spin; D12-class, not counted)) 2026-10-12T10:15:03Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after host reboot ~11:12Z; COUNTED resume #2 of 3 for the steering-off arm (Ollama 0.40.3, same weights)) 2026-10-12T11:16:39Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after power-loss shutdown 2026-10-12 ~22:04Z; COUNTED resume #3 of 3 (last) for the steering-off arm) 2026-10-13T04:28:55Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+Exception in thread RpycSpawnThread-builtins.method-4560112864-4617831808:
+Traceback (most recent call last):
+  File "/usr/local/Cellar/python@3.14/3.14.4_1/Frameworks/Python.framework/Versions/3.14/lib/python3.14/threading.py", line 1082, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.14/3.14.4_1/Frameworks/Python.framework/Versions/3.14/lib/python3.14/threading.py", line 1024, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/macintosh/development/budget-aware-memory-architectures-prototype/.venv/lib/python3.14/site-packages/rpyc/utils/helpers.py", line 233, in _bg_server
+    self._conn.serve(self._serve_interval)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/macintosh/development/budget-aware-memory-architectures-prototype/.venv/lib/python3.14/site-packages/rpyc/core/protocol.py", line 464, in serve
+    data = self._channel.poll(timeout) and self._channel.recv()
+           ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/macintosh/development/budget-aware-memory-architectures-prototype/.venv/lib/python3.14/site-packages/rpyc/core/channel.py", line 47, in poll
+    return self.stream.poll(timeout)
+           ~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/macintosh/development/budget-aware-memory-architectures-prototype/.venv/lib/python3.14/site-packages/rpyc/core/stream.py", line 45, in poll
+    p.register(self.fileno(), "r")
+               ~~~~~~~~~~~^^
+  File "/Users/macintosh/development/budget-aware-memory-architectures-prototype/.venv/lib/python3.14/site-packages/rpyc/core/stream.py", line 255, in fileno
+    return self.sock.fileno()
+           ~~~~~~~~~~~~~~~~^^
+  File "/Users/macintosh/development/budget-aware-memory-architectures-prototype/.venv/lib/python3.14/site-packages/rpyc/core/stream.py", line 106, in fileno
+    raise EOFError("stream has been closed")
+EOFError: stream has been closed
+=== resume (after bridge/Docker unavailable, recovery #1 (D12, not counted)) 2026-10-13T05:10:51Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after host sleep 06:52-08:03Z broke the MT5 bridge; bridge restarted, authorisation verified (D12 rule, not counted; disclosed)) 2026-10-13T08:07:04Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after host sleep during operator pause killed the MT5 bridge; bridge restarted, authorisation verified (D12 rule, not counted; disclosed)) 2026-10-13T15:04:56Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 17.2222,
+    "mean_horizon_utilization": 0.4259,
+    "mean_delayed_recall_gap": 16.7963,
+    "mean_delayed_recall_success": 0.4074,
+    "ci95_delayed_recall_success": 0.1323,
+    "mean_success": 0.0556,
+    "ci95_success": 0.0617,
+    "mean_cost": 143314.4074,
+    "std_cost": 171763.7054,
+    "ci95_cost": 45813.1962,
+    "mean_tokens_per_step": 3535.7287,
+    "mean_shared_horizon_steps": 40.4348,
+    "mean_tokens_at_shared_horizon": 336477.3043,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 1.3e-07,
+    "ci95_cost_normalized_success": 1.5e-07,
+    "mean_robustness": 0.0556,
+    "ci95_robustness": 0.0617,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 17.2222,
+    "mean_horizon_utilization": 0.4259,
+    "mean_delayed_recall_gap": 16.7963,
+    "mean_delayed_recall_success": 0.4259,
+    "ci95_delayed_recall_success": 0.1331,
+    "mean_success": 0.0741,
+    "ci95_success": 0.0705,
+    "mean_cost": 140338.5741,
+    "std_cost": 167295.9417,
+    "ci95_cost": 44621.5444,
+    "mean_tokens_per_step": 3461.005,
+    "mean_shared_horizon_steps": 40.4348,
+    "mean_tokens_at_shared_horizon": 329490.5652,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 2.3e-07,
+    "ci95_cost_normalized_success": 2.2e-07,
+    "mean_robustness": 0.0741,
+    "ci95_robustness": 0.0705,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 16.4815,
+    "mean_horizon_utilization": 0.4074,
+    "mean_delayed_recall_gap": 16.0741,
+    "mean_delayed_recall_success": 0.3889,
+    "ci95_delayed_recall_success": 0.1312,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 92456.7037,
+    "std_cost": 122772.4592,
+    "ci95_cost": 32746.1424,
+    "mean_tokens_per_step": 2283.3211,
+    "mean_shared_horizon_steps": 40.4545,
+    "mean_tokens_at_shared_horizon": 226939.1818,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 6e-08,
+    "ci95_cost_normalized_success": 1.2e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 16.4815,
+    "mean_horizon_utilization": 0.4074,
+    "mean_delayed_recall_gap": 16.0741,
+    "mean_delayed_recall_success": 0.4074,
+    "ci95_delayed_recall_success": 0.1323,
+    "mean_success": 0.0,
+    "ci95_success": 0.0,
+    "mean_cost": 24736.8704,
+    "std_cost": 30205.348,
+    "ci95_cost": 8056.4374,
+    "mean_tokens_per_step": 611.2904,
+    "mean_shared_horizon_steps": 40.4545,
+    "mean_tokens_at_shared_horizon": 60717.7727,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 0.0,
+    "ci95_cost_normalized_success": 0.0,
+    "mean_robustness": 0.0,
+    "ci95_robustness": 0.0,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_off
+# Pre-registered T1_T18 analysis
+
+Arms: steering_on, steering_off. Instances (task, seed): 54 total, 22 used, 32 excluded (listwise: any error or missing cell). Paired cluster bootstrap, 2000 replicates, seed 0. Non-inferiority margin 0.10; confirmatory intervals Bonferroni-adjusted to 99.17%.
+
+## Per-architecture means (95% intervals)
+
+| Arm | Architecture | Success | Delayed recall | Tokens | Tokens/step | Errors |
+|---|---|---|---|---|---|---:|
+| steering_on | BA-HAM | +0.000 [+0.000, +0.000] | +1.000 [+1.000, +1.000] | +60273 [+59046, +62224] | +1489 [+1475, +1507] | 0 |
+| steering_on | Budgeted Retrieval | +0.227 [+0.091, +0.409] | +1.000 [+1.000, +1.000] | +269443 [+256745, +286655] | +6642 [+6416, +6894] | 0 |
+| steering_on | HiAgent | +0.136 [+0.000, +0.273] | +1.000 [+1.000, +1.000] | +292154 [+274949, +319187] | +7165 [+6866, +7566] | 0 |
+| steering_on | APC | +0.091 [+0.000, +0.227] | +1.000 [+1.000, +1.000] | +189445 [+167057, +227134] | +4676 [+4157, +5576] | 0 |
+| steering_off | BA-HAM | +0.000 [+0.000, +0.000] | +1.000 [+1.000, +1.000] | +60718 [+59679, +62493] | +1500 [+1491, +1510] | 32 |
+| steering_off | Budgeted Retrieval | +0.091 [+0.000, +0.227] | +0.955 [+0.864, +1.000] | +337247 [+316201, +363914] | +8315 [+7889, +8804] | 31 |
+| steering_off | HiAgent | +0.182 [+0.045, +0.364] | +1.000 [+1.000, +1.000] | +330234 [+312904, +352562] | +8139 [+7818, +8495] | 31 |
+| steering_off | APC | +0.045 [+0.000, +0.136] | +0.955 [+0.864, +1.000] | +226939 [+200900, +263553] | +5605 [+4992, +6514] | 32 |
+
+## Confirmatory contrasts: BA-HAM minus baseline
+
+| Arm | Baseline | Δ tokens (adj) | Δ success (adj) | H1 cheaper | H2 non-inferior |
+|---|---|---|---|:-:|:-:|
+| steering_on | Budgeted Retrieval | -209170 [-234673, -194165] | -0.227 [-0.500, -0.045] | yes | no |
+| steering_on | HiAgent | -231881 [-274498, -213371] | -0.136 [-0.349, +0.000] | yes | no |
+| steering_on | APC | -129171 [-187159, -104456] | -0.091 [-0.273, +0.000] | yes | no |
+| steering_off | Budgeted Retrieval | -276529 [-310858, -251955] | -0.091 [-0.273, +0.000] | yes | no |
+| steering_off | HiAgent | -269517 [-301858, -248963] | -0.182 [-0.455, +0.000] | yes | no |
+| steering_off | APC | -166221 [-219693, -135782] | -0.045 [-0.227, +0.000] | yes | no |
+
+## H3 steering robustness (difference-in-differences, arm1 − arm2)
+
+| Baseline | DiD Δ tokens | DiD Δ success | Sign flip (tokens) | Sign flip (success) |
+|---|---|---|:-:|:-:|
+| Budgeted Retrieval | +67359 [+51894, +84472] | -0.136 [-0.274, +0.000] | no | no |
+| HiAgent | +37636 [+21712, +53622] | +0.045 [-0.182, +0.273] | no | no |
+| APC | +37050 [-14694, +86215] | -0.045 [-0.227, +0.091] | no | no |
+
+## Verdict rules (fixed in advance)
+
+- H1 holds for a baseline when the adjusted Δ-tokens interval lies entirely below 0.
+- H2 holds when the adjusted Δ-success lower bound exceeds −0.10.
+- The headline claim (cheaper at non-inferior quality) is supported only for baselines where both H1 and H2 hold in every arm.
+- H3 fails (rankings depend on harness steering) if any contrast flips sign across arms with both intervals excluding 0.
+
+=== resume (after run exited with MT5 authorisation errors, recovery #1 (D11, not counted)) 2026-10-13T19:01:06Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after run exited with MT5 authorisation errors, recovery #3 (D11, not counted)) 2026-10-13T20:46:22Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after run exited with MT5 authorisation errors, recovery #5 (D11, not counted)) 2026-10-14T06:20:40Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after run exited with MT5 authorisation errors, recovery #8 (D11, not counted)) 2026-10-14T07:55:47Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+=== resume (after run exited with MT5 authorisation errors, recovery #10 (D11, not counted)) 2026-10-14T20:53:31Z ===
+protocol card matches; resuming
+=== arm: steering_on (BAHAM_HARNESS_STEERING=true) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0008,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.2222,
+    "ci95_success": 0.1119,
+    "mean_cost": 275253.4259,
+    "std_cost": 44692.6522,
+    "ci95_cost": 11920.5233,
+    "mean_tokens_per_step": 6753.2967,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 274677.4074,
+    "mean_tail_tokens": 576.0185,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 7.8e-07,
+    "ci95_cost_normalized_success": 4e-07,
+    "mean_robustness": 0.2222,
+    "ci95_robustness": 0.1119,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6852,
+    "mean_horizon_utilization": 1.003,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 293234.3148,
+    "std_cost": 59743.0645,
+    "ci95_cost": 15934.8026,
+    "mean_tokens_per_step": 7161.073,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 291290.963,
+    "mean_tail_tokens": 1943.3519,
+    "mean_extra_steps": 0.1296,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 2.7e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.6111,
+    "mean_horizon_utilization": 1.0014,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1667,
+    "ci95_success": 0.1003,
+    "mean_cost": 180481.0741,
+    "std_cost": 51881.1282,
+    "ci95_cost": 13837.8495,
+    "mean_tokens_per_step": 4438.0206,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 180088.2407,
+    "mean_tail_tokens": 392.8333,
+    "mean_extra_steps": 0.0556,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 5.7e-07,
+    "mean_robustness": 0.1667,
+    "ci95_robustness": 0.1003,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0185,
+    "ci95_success": 0.0363,
+    "mean_cost": 60079.3519,
+    "std_cost": 4260.6916,
+    "ci95_cost": 1136.4211,
+    "mean_tokens_per_step": 1480.6459,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60079.3519,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 6e-07,
+    "mean_robustness": 0.0185,
+    "ci95_robustness": 0.0363,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_on
+=== arm: steering_off (BAHAM_HARNESS_STEERING=false) ===
+{
+  "fixed_rag": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 0.9815,
+    "ci95_delayed_recall_success": 0.0363,
+    "mean_success": 0.0926,
+    "ci95_success": 0.078,
+    "mean_cost": 329899.4815,
+    "std_cost": 53287.9387,
+    "ci95_cost": 14213.0771,
+    "mean_tokens_per_step": 8117.8881,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 329899.4815,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 2.4e-07,
+    "ci95_cost_normalized_success": 2.1e-07,
+    "mean_robustness": 0.0926,
+    "ci95_robustness": 0.078,
+    "mean_success_drop": null
+  },
+  "hiagent": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5926,
+    "mean_horizon_utilization": 1.0009,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.1296,
+    "ci95_success": 0.0904,
+    "mean_cost": 331056.8889,
+    "std_cost": 55306.542,
+    "ci95_cost": 14751.4835,
+    "mean_tokens_per_step": 8131.7474,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 330560.1296,
+    "mean_tail_tokens": 496.7593,
+    "mean_extra_steps": 0.037,
+    "mean_cost_normalized_success": 4.2e-07,
+    "ci95_cost_normalized_success": 2.9e-07,
+    "mean_robustness": 0.1296,
+    "ci95_robustness": 0.0904,
+    "mean_success_drop": null
+  },
+  "agentic_plan_caching": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 0.9815,
+    "ci95_delayed_recall_success": 0.0363,
+    "mean_success": 0.0741,
+    "ci95_success": 0.0705,
+    "mean_cost": 226114.963,
+    "std_cost": 60370.3677,
+    "ci95_cost": 16102.1183,
+    "mean_tokens_per_step": 5576.767,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 226114.963,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 3.1e-07,
+    "ci95_cost_normalized_success": 3e-07,
+    "mean_robustness": 0.0741,
+    "ci95_robustness": 0.0705,
+    "mean_success_drop": null
+  },
+  "baham": {
+    "n": 54.0,
+    "task_count": 18.0,
+    "seed_count": 3.0,
+    "mean_horizon_steps": 40.5556,
+    "mean_horizon_utilization": 1.0,
+    "mean_delayed_recall_gap": 39.5556,
+    "mean_delayed_recall_success": 1.0,
+    "ci95_delayed_recall_success": 0.0,
+    "mean_success": 0.0556,
+    "ci95_success": 0.0617,
+    "mean_cost": 60764.7778,
+    "std_cost": 4018.1067,
+    "ci95_cost": 1071.7183,
+    "mean_tokens_per_step": 1497.7441,
+    "mean_shared_horizon_steps": 40.5556,
+    "mean_tokens_at_shared_horizon": 60764.7778,
+    "mean_tail_tokens": 0.0,
+    "mean_extra_steps": 0.0,
+    "mean_cost_normalized_success": 9.3e-07,
+    "ci95_cost_normalized_success": 1.03e-06,
+    "mean_robustness": 0.0556,
+    "ci95_robustness": 0.0617,
+    "mean_success_drop": null
+  }
+}
+Wrote forex evaluation to outputs/prereg_t1_t18/confirmatory/steering_off
+# Pre-registered T1_T18 analysis
+
+Arms: steering_on, steering_off. Instances (task, seed): 54 total, 54 used, 0 excluded (listwise: any error or missing cell). Paired cluster bootstrap, 2000 replicates, seed 0. Non-inferiority margin 0.10; confirmatory intervals Bonferroni-adjusted to 99.17%.
+
+## Per-architecture means (95% intervals)
+
+| Arm | Architecture | Success | Delayed recall | Tokens | Tokens/step | Errors |
+|---|---|---|---|---|---|---:|
+| steering_on | BA-HAM | +0.019 [+0.000, +0.056] | +1.000 [+1.000, +1.000] | +60079 [+59139, +61367] | +1481 [+1473, +1490] | 0 |
+| steering_on | Budgeted Retrieval | +0.222 [+0.111, +0.333] | +1.000 [+1.000, +1.000] | +275253 [+265050, +287839] | +6753 [+6591, +6935] | 0 |
+| steering_on | HiAgent | +0.093 [+0.019, +0.185] | +1.000 [+1.000, +1.000] | +293234 [+279972, +310599] | +7161 [+6961, +7424] | 0 |
+| steering_on | APC | +0.167 [+0.074, +0.278] | +1.000 [+1.000, +1.000] | +180481 [+168982, +195773] | +4438 [+4180, +4815] | 0 |
+| steering_off | BA-HAM | +0.056 [+0.000, +0.130] | +1.000 [+1.000, +1.000] | +60765 [+59842, +62006] | +1498 [+1493, +1503] | 0 |
+| steering_off | Budgeted Retrieval | +0.093 [+0.019, +0.167] | +0.981 [+0.944, +1.000] | +329899 [+316729, +344539] | +8118 [+7847, +8402] | 0 |
+| steering_off | HiAgent | +0.130 [+0.056, +0.222] | +1.000 [+1.000, +1.000] | +331057 [+317611, +346412] | +8132 [+7875, +8414] | 0 |
+| steering_off | APC | +0.074 [+0.019, +0.148] | +0.981 [+0.944, +1.000] | +226115 [+212058, +241955] | +5577 [+5232, +5985] | 0 |
+
+## Confirmatory contrasts: BA-HAM minus baseline
+
+| Arm | Baseline | Δ tokens (adj) | Δ success (adj) | H1 cheaper | H2 non-inferior |
+|---|---|---|---|:-:|:-:|
+| steering_on | Budgeted Retrieval | -215174 [-232445, -203602] | -0.204 [-0.370, -0.056] | yes | no |
+| steering_on | HiAgent | -233155 [-256588, -217148] | -0.074 [-0.204, +0.037] | yes | no |
+| steering_on | APC | -120402 [-142544, -106729] | -0.148 [-0.296, -0.019] | yes | no |
+| steering_off | Budgeted Retrieval | -269135 [-287780, -253073] | -0.037 [-0.179, +0.105] | yes | no |
+| steering_off | HiAgent | -270292 [-290005, -253400] | -0.074 [-0.204, +0.037] | yes | no |
+| steering_off | APC | -165350 [-190049, -148033] | -0.019 [-0.148, +0.111] | yes | no |
+
+## H3 steering robustness (difference-in-differences, arm1 − arm2)
+
+| Baseline | DiD Δ tokens | DiD Δ success | Sign flip (tokens) | Sign flip (success) |
+|---|---|---|:-:|:-:|
+| Budgeted Retrieval | +53961 [+42164, +66079] | -0.167 [-0.315, -0.019] | no | no |
+| HiAgent | +37137 [+25613, +49111] | +0.000 [-0.130, +0.148] | no | no |
+| APC | +44948 [+22479, +66210] | -0.130 [-0.278, +0.000] | no | no |
+
+## Verdict rules (fixed in advance)
+
+- H1 holds for a baseline when the adjusted Δ-tokens interval lies entirely below 0.
+- H2 holds when the adjusted Δ-success lower bound exceeds −0.10.
+- The headline claim (cheaper at non-inferior quality) is supported only for baselines where both H1 and H2 hold in every arm.
+- H3 fails (rankings depend on harness steering) if any contrast flips sign across arms with both intervals excluding 0.
+
