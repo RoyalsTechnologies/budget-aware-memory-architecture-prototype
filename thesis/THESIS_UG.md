@@ -1250,12 +1250,12 @@ it supports interval estimates. Section 4.4.1 then tests whether that result dep
 this chapter should be read together with Section 4.4.
 The component knockout (Section 4.5) and the held-out controller
 comparison (Section 4.6) address mechanism and learnability. The live
-results (Sections 4.8 to 4.10) establish that the controller operates within a real tool loop and identify the sources of its token saving; they are point estimates, and one of them is at a quality ceiling. The pre-registered
-protocol (Section 4.12) is the instrument designed to give the live evidence
-an inferential footing. Section 4.14 states the threats that qualify every
-claim.
+results (Sections 4.8 to 4.10) establish that the controller operates within a real tool loop and identify the sources of its token saving; they are point estimates, and one of them is at a quality ceiling. Section 4.12 reports the pre-registered confirmatory live run, which gives the
+live evidence an inferential footing and takes precedence over every store
+result for any claim about practical value. Section 4.14 states the threats
+that qualify every claim.
 
-The principal results are reported in Section 4.4, which presents both the failure of the original store result and its registered repair. The questions that remain open are addressed in Sections 4.12 and 4.14.
+The principal results are reported in Sections 4.4 and 4.12: the failure of the original store result and its registered repair, and the confirmatory live verdict, in which the cost hypothesis held and the quality hypothesis failed.
 
 ## 4.2 Ten-Seed Deterministic Store Matrix
 
@@ -1921,7 +1921,8 @@ semantic memory outside the fact-index capacity, and the agent was not permitted
 is architecture-neutral and derives its rule phrases from the goal rather than
 from a private pin, and the semantic pin is a property of BA-HAM's own store;
 both are disabled by default and governed by an experiment-wide constant, so a
-fair re-run either disables the gate or applies it equally. The deterministic
+fair run either disables the gate or applies it equally; the confirmatory run
+disabled both, as its protocol card records. The deterministic
 matrix is unaffected, because neither mechanism exists in the simulator.
 
 ### 4.14.6 Learned-Controller Validity

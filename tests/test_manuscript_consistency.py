@@ -11,8 +11,10 @@ class of error fails CI instead of a defense.
 
 Tables covered: step50_live, T1_T18, the ten-seed store matrix (regenerable
 with ``baham store-matrix``), the RQ2 knockout, the RQ3 held-out comparison, the
-paired-contrast Pareto table (``baham pareto-report``), and the token-gap
-decomposition (``baham token-decomposition``).
+paired-contrast Pareto table (``baham pareto-report``), the token-gap
+decomposition (``baham token-decomposition``), the benchmark-robustness table,
+the two pre-registered label-free tables, and the two confirmatory live-run
+tables.
 """
 
 from __future__ import annotations
@@ -301,6 +303,118 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
                 _pct(cells[6]), round(100 * d["size_effect_share"], 1), places=1
             )
         self.assertEqual(seen, set(label_to_arch.values()))
+
+    def _assert_triple(self, cell: str, interval: dict, places: int, msg: str) -> None:
+        got = _triple(cell)
+        want = (interval["mean"], interval["low"], interval["high"])
+        for g, w in zip(got, want, strict=True):
+            self.assertAlmostEqual(g, round(w, places), places=places, msg=msg)
+
+    def test_robustness_table_matches_artifacts(self) -> None:
+        label_to_dir = {
+            "Labelled / cued": "marked_cued",
+            "Unlabelled / cued": "unmarked_cued",
+            "Labelled / neutral": "marked_neutral",
+            "Unlabelled / neutral": "unmarked_neutral",
+        }
+        seen = set()
+        for cells in _rows("tab:robustness"):
+            cond = label_to_dir.get(cells[0])
+            if cond is None:
+                continue
+            seen.add(cond)
+            art = _load(OUTPUTS / "store_matrix_robustness" / cond / "pareto" / "pareto.json")
+            points = {p["architecture"]: p for p in art["points"]}
+            baham, br = points["baham_hybrid"], points["fixed_rag"]
+            c = {x["comparator"]: x for x in art["contrasts"]}["fixed_rag"]
+            # BA-HAM ASR & tokens & BR ASR & tokens & d_tokens & d_success & P(front)
+            self.assertAlmostEqual(_num(cells[1]), round(baham["success"]["mean"], 4), places=4)
+            self.assertAlmostEqual(_num(cells[2]), round(baham["tokens"]["mean"], 1), places=1)
+            self.assertAlmostEqual(_num(cells[3]), round(br["success"]["mean"], 4), places=4)
+            self.assertAlmostEqual(_num(cells[4]), round(br["tokens"]["mean"], 1), places=1)
+            self._assert_triple(cells[5], c["d_tokens"], 1, f"{cond}.d_tokens")
+            self._assert_triple(cells[6], c["d_success"], 4, f"{cond}.d_success")
+            self.assertAlmostEqual(
+                _num(cells[7]), round(baham["p_frontier_success"], 2), places=2
+            )
+        self.assertEqual(seen, set(label_to_dir.values()))
+
+    def test_label_free_tables_match_artifact(self) -> None:
+        art = _load(OUTPUTS / "label_free_fix" / "results.json")
+        label_to_arch = {
+            "BA-HAM-LF": "baham_lf",
+            "Budgeted Retrieval": "fixed_rag",
+            "BR-atomic": "fixed_rag_atomic",
+            "Summary-only": "summary_only",
+            "Full-context": "full_context",
+        }
+        seen = set()
+        for cells in _rows("tab:labelfree"):
+            arch = label_to_arch.get(cells[0])
+            if arch is None:
+                continue
+            seen.add(arch)
+            m = art["primary_means"][arch]
+            self.assertAlmostEqual(_num(cells[1]), round(m["mean_success"], 4), places=4)
+            self.assertAlmostEqual(_num(cells[2]), round(m["mean_delayed_recall"], 4), places=4)
+            self.assertAlmostEqual(_num(cells[3]), round(m["mean_cost"], 1), places=1)
+        self.assertEqual(seen, set(label_to_arch.values()))
+
+        label_to_test = {
+            "Budgeted Retrieval (P1)": "P1_vs_BR",
+            "BR-atomic (P2)": "P2_vs_BR_atomic",
+        }
+        seen = set()
+        for cells in _rows("tab:lfcontrasts"):
+            test = label_to_test.get(cells[0])
+            if test is None:
+                continue
+            seen.add(test)
+            p = art["primary"][test]
+            self._assert_triple(cells[1], p["d_tokens"], 1, f"{test}.d_tokens")
+            self._assert_triple(cells[2], p["d_success"], 3, f"{test}.d_success")
+            self._assert_triple(cells[3], art["s3_final_pack"][test], 1, f"{test}.final_pack")
+            self.assertEqual(cells[4], "Pass" if p["pass"] else "Fail", test)
+        self.assertEqual(seen, set(label_to_test.values()))
+
+    def test_confirmatory_tables_match_artifact(self) -> None:
+        art = _load(
+            OUTPUTS / "prereg_t1_t18" / "confirmatory" / "analysis" / "prereg_analysis.json"
+        )
+        label_to_arch = {
+            "\\baham{}": "baham",
+            "Budgeted Retrieval": "fixed_rag",
+            "HiAgent": "hiagent",
+            "APC": "agentic_plan_caching",
+        }
+        per_arch = {(x["arm"], x["architecture"]): x for x in art["per_arch"]}
+        seen = set()
+        for cells in _rows("tab:confirm"):
+            arch = label_to_arch.get(cells[0])
+            if arch is None:
+                continue
+            seen.add(arch)
+            on, off = per_arch[("steering_on", arch)], per_arch[("steering_off", arch)]
+            self._assert_triple(cells[1], on["success"], 3, f"{arch}.on.success")
+            self._assert_triple(cells[2], off["success"], 3, f"{arch}.off.success")
+            self._assert_triple(cells[3], on["tokens"], 0, f"{arch}.on.tokens")
+            self._assert_triple(cells[4], off["tokens"], 0, f"{arch}.off.tokens")
+        self.assertEqual(seen, set(label_to_arch.values()))
+
+        arm_of = {"On": "steering_on", "Off": "steering_off"}
+        contrasts = {(c["arm"], c["baseline"]): c for c in art["contrasts"]}
+        seen = set()
+        for cells in _rows("tab:confirmcontrasts"):
+            key = (arm_of.get(cells[0]), label_to_arch.get(cells[1]))
+            if key not in contrasts:
+                continue
+            seen.add(key)
+            c = contrasts[key]
+            self._assert_triple(cells[2], c["d_tokens_adj"], 0, f"{key}.d_tokens")
+            self._assert_triple(cells[3], c["d_success_adj"], 3, f"{key}.d_success")
+            self.assertEqual(cells[4], "Yes" if c["h1_cost_supported"] else "No", key)
+            self.assertEqual(cells[5], "Yes" if c["h2_noninferior"] else "No", key)
+        self.assertEqual(seen, set(contrasts))
 
 
 if __name__ == "__main__":
