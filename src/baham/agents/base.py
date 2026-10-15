@@ -1137,10 +1137,18 @@ class RealMemoryAgent:
         return query
 
     def _prompt_observation(self, action: str, observation: str) -> str:
-        """Architecture-aware compaction of tool results for the chat prompt."""
+        """Architecture-aware compaction of tool results for the chat prompt.
+
+        In strict comparison mode every architecture is shown the same tool
+        output (raw, up to 4,000 characters): how a tool result is presented
+        is the agent loop's job, not a memory architecture's. What an
+        architecture stores in its own memory is unaffected.
+        """
         return compact_observation_for_prompt(
             observation,
-            architecture=self.architecture,
+            architecture=(
+                Architecture.FIXED_RAG if self.strict_comparison else self.architecture
+            ),
             budget=self.budget,
             action=action,
             hints=self.harness_steering,
@@ -1448,13 +1456,20 @@ class RealMemoryAgent:
         return run_langgraph_agent
 
     def _initial_messages(self) -> list[dict[str, str]]:
+        # Strict comparison: the model is not told which architecture it runs
+        # under, so the goal message is identical for every architecture.
+        arch_line = (
+            ""
+            if self.strict_comparison
+            else f"Architecture memory: {self.architecture.value}\n"
+        )
         return [
             {"role": "system", "content": self.system_prompt},
             {
                 "role": "user",
                 "content": (
                     f"Goal:\n{self.goal}\n\n"
-                    f"Architecture memory: {self.architecture.value}\n"
+                    f"{arch_line}"
                     f"Budget regime: {self.budget_regime.value}\n"
                     f"Workspace: {self.workspace or 'n/a'}\n\n"
                     f"Available tools:\n{self._tool_catalog()}\n\n"
