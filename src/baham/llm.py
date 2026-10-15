@@ -297,6 +297,11 @@ def _parse_relaxed_action(text: str) -> dict[str, Any]:
     }
     if final_match:
         payload["final_answer"] = final_match.group(1)
+    subgoal_match = re.search(r'"subgoal"\s*:\s*"([^"]*)"', text)
+    if subgoal_match:
+        # HiAgent's B.2 protocol: a lost subgoal field would turn a new
+        # subgoal into a continuation.
+        payload["subgoal"] = subgoal_match.group(1)
     return payload
 
 

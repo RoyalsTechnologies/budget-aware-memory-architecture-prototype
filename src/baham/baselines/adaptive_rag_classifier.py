@@ -24,9 +24,13 @@ Departures (forced by the setting, docs/BASELINES_PAPER_FAITHFUL_SPEC.md):
   steps have no gold answer string; a strategy is counted successful when the
   generator's context (the no-retrieval context for A; that context plus the
   packed documents for B/C) contains every fact the step needs.
-- **Query.** The classifier sees the live step query: goal + the agent's last
-  stated thought (its intent) + latest observation (``step_query``), because
-  an agent step has no question.
+- **Query.** The classifier sees ``classifier_query``: the step position
+  "Step t/T" exactly as every architecture's step prompt shows it, then the
+  live step query (goal + the agent's last stated thought + latest
+  observation), because an agent step has no question. The n-gram features
+  collapse digits, so explicit step-position features (``position_features``:
+  steps remaining, horizon fraction, steps until a refused finish is
+  accepted) keep the position informative.
 - **Simulated reasoning for labelling.** Running an LLM to label thousands of
   steps is impractical and nondeterministic, so the IRCoT reasoning sentence
   is simulated deterministically when building labels: the next query is the
@@ -70,10 +74,59 @@ DEFAULT_PATH = Path(__file__).resolve().parent / "data" / "adaptive_rag_classifi
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
 
-def _features(text: str, n_features: int) -> dict[int, float]:
-    """Hashed unigram + bigram features, sublinear tf, L2-normalised.
+_STEP_RE = re.compile(r"^\s*Step (\d+)/(\d+)")
+_FLOOR_RE = re.compile(r"accepted from step (\d+) of (\d+)\. This is step (\d+)")
 
-    Digit-only tokens map to one placeholder so prices and ids do not dominate.
+
+def _bucket(value: int, edges: Sequence[tuple[int, str]]) -> str:
+    for upper, name in edges:
+        if value <= upper:
+            return name
+    return f">{edges[-1][0]}"
+
+
+def position_features(text: str) -> list[str]:
+    """Step-position features read from the classifier query.
+
+    The n-gram features collapse digits, so "Step 39/45" and "Step 5/45" (or
+    two horizon-floor refusals naming different steps) would look identical.
+    These features keep the position informative: steps remaining to the
+    step cap (T - t), the fraction of the horizon used, and, when the latest
+    observation is the strict harness's refusal ("the final report is accepted
+    from step F of T"), the steps until finishing is accepted (F - t).
+    A T5 reader would read these numbers directly; the linear model needs
+    them made explicit (capacity departure).
+    """
+    out: list[str] = []
+    step = _STEP_RE.search(text or "")
+    if not step:
+        return out
+    t, total = int(step.group(1)), max(1, int(step.group(2)))
+    remaining = total - t
+    out.append(
+        "pos:remaining="
+        + _bucket(
+            remaining,
+            ((0, "0"), (1, "1"), (3, "2-3"), (6, "4-6"), (12, "7-12"), (25, "13-25")),
+        )
+    )
+    out.append(f"pos:frac={min(9, int(10 * t / total))}")
+    floor = _FLOOR_RE.search(text or "")
+    if floor:
+        gap = int(floor.group(1)) - t
+        out.append(
+            "pos:floor_gap="
+            + _bucket(gap, ((0, "<=0"), (1, "1"), (3, "2-3"), (10, "4-10")))
+        )
+    return out
+
+
+def _features(text: str, n_features: int) -> dict[int, float]:
+    """Hashed unigram + bigram features (sublinear tf, L2-normalised) plus
+    unit-valued step-position features (``position_features``).
+
+    Digit-only tokens map to one placeholder in the n-grams so prices and ids
+    do not dominate; the position features carry the numbers that matter.
     """
     words = ["0" if w.isdigit() else w for w in _WORD_RE.findall((text or "").lower())]
     grams = [f"u:{w}" for w in words] + [f"b:{a} {b}" for a, b in zip(words, words[1:])]
@@ -83,7 +136,11 @@ def _features(text: str, n_features: int) -> dict[int, float]:
         counts[h] = counts.get(h, 0.0) + 1.0
     feats = {h: 1.0 + math.log(c) for h, c in counts.items()}
     norm = math.sqrt(sum(v * v for v in feats.values())) or 1.0
-    return {h: v / norm for h, v in feats.items()}
+    out = {h: v / norm for h, v in feats.items()}
+    for name in position_features(text):
+        h = zlib.crc32(name.encode("utf-8")) % n_features
+        out[h] = out.get(h, 0.0) + 1.0
+    return out
 
 
 class QueryComplexityClassifier:
@@ -403,7 +460,7 @@ def examples_from_task(
     introduced (a fact first revealed at step t comes from the environment,
     not memory). The final query needs ``final_required`` with o_n in context.
     """
-    from .adaptive_rag import split_passages, step_query
+    from .adaptive_rag import classifier_query, split_passages, step_query
 
     observations = [step.observation() for step in task.steps]
     base_id = task.id.split("__")[0]
@@ -423,7 +480,9 @@ def examples_from_task(
         )
         out.append(
             TrainingExample(
-                query,
+                classifier_query(
+                    t + 1, len(observations) + 1, task.description, current, situation
+                ),
                 outcome.label,
                 outcome.source,
                 task.id,

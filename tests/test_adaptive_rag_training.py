@@ -21,7 +21,7 @@ from typing import Any
 
 from baham.agents.base import RealMemoryAgent
 from baham.agents.forex import forex_tools
-from baham.baselines.adaptive_rag import step_query
+from baham.baselines.adaptive_rag import classifier_query
 from baham.baselines.adaptive_rag_training import (
     FAMILIES,
     GRANULARITIES,
@@ -241,9 +241,9 @@ class LiveShapeTest(unittest.TestCase):
             architecture="adaptive_rag",
             max_steps=10,
             horizon_floor=8,
-            policy_rule_assist=False,
+            strict_comparison=True,
         )
-        self.assertEqual(agent._horizon_floor_blocker(5, []), horizon_blocker(3))
+        self.assertEqual(agent._horizon_floor_blocker(5, []), horizon_blocker(8, 10, 5))
         # The strict harness keeps the horizon floor and drops every assist.
         strict = RealMemoryAgent(
             "Watch the desk.", {}, architecture="adaptive_rag", strict_comparison=True
@@ -257,6 +257,32 @@ class LiveShapeTest(unittest.TestCase):
         )
 
     def test_generator_reproduces_the_strict_harness(self) -> None:
+        floors_after = 0
+        for ep in generate_episodes(10, seed=0):
+            self.assertLessEqual(len(ep.steps), ep.max_steps)
+            floor = None
+            for t, step in enumerate(ep.steps, 1):
+                self.assertNotEqual(step.action, "parse_error")  # retried in-step
+                self.assertNotIn("Sustained monitoring phase", step.observation)
+                if step.action == "horizon_tick":
+                    m = re.match(
+                        r"Finish refused: the final report is accepted from step "
+                        r"(\d+) of (\d+)\. This is step (\d+)\.$",
+                        step.observation,
+                    )
+                    self.assertIsNotNone(m, step.observation)
+                    floor = int(m.group(1))
+                    self.assertEqual(int(m.group(2)), ep.max_steps)
+                    self.assertEqual(int(m.group(3)), t)
+                    self.assertLess(t, floor)
+                    self.assertEqual(
+                        step.observation, horizon_blocker(floor, ep.max_steps, t)
+                    )
+                if step.action == "finish" and floor is not None:
+                    self.assertGreaterEqual(t, floor)
+                    floors_after += ep.max_steps > floor
+        # Some runs keep finishing accepted for several steps after the floor.
+        self.assertGreater(floors_after, 5)
         for ep in generate_episodes(10, seed=0):
             for step in ep.steps:
                 self.assertNotIn("Rejected repeated action", step.observation)
@@ -290,12 +316,14 @@ class EpisodeLabellingTest(unittest.TestCase):
         ep = generate_episodes(1, seed=0)[0]
         rows = examples_from_episode(ep)
         self.assertEqual(len(rows), len(ep.steps))
-        self.assertEqual(rows[0].text, ep.goal)
+        self.assertEqual(rows[0].text, f"Step 1/{ep.max_steps}\n{ep.goal}")
         for t in range(2, len(ep.steps) + 1):
             latest = ep.steps[t - 2]
             self.assertEqual(
                 rows[t - 1].text,
-                step_query(ep.goal, latest.observation, latest.thought),
+                classifier_query(
+                    t, ep.max_steps, ep.goal, latest.observation, latest.thought
+                ),
             )
             self.assertTrue(latest.thought or latest.action == "parse_error")
             self.assertEqual(rows[t - 1].needed, ep.steps[t - 1].needed)

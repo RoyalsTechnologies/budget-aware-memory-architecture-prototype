@@ -784,7 +784,10 @@ class APCPolicy(BaselinePolicy):
         if self._o is None or not self._rounds or self._rounds[-1]["kind"] != "final":
             self.write_status = "not_written:no_planner_output"
             return
-        if self._final_answer is None or _norm_text(self._o) not in _norm_text(
+        # §3.1 "correct outputs" refers to the planner's output o, so the
+        # scored answer must BE o (normalised): if the actor appended or
+        # changed text, a success could come from the actor's additions.
+        if self._final_answer is None or _norm_text(self._o) != _norm_text(
             self._final_answer
         ):
             self.write_status = "not_written:answer_does_not_relay_o"

@@ -359,7 +359,7 @@ class HiAgentPaperEdgeTest(unittest.TestCase):
             [account, finish, finish], max_steps=6, horizon_floor=3
         )
         step3 = _text(fake.agent_contexts[2])
-        self.assertIn("Action: finish\nObservation: Sustained monitoring phase", step3)
+        self.assertIn("Action: finish\nObservation: Finish refused: the final report is accepted from step", step3)
         self.assertIn('"balance": 100012.74', step3)
         self.assertEqual(agent.paper_policy.metadata()["harness_feedback_pairs"], 1)
         self.assertEqual(result.final_answer, "Balance 100012.74 USD.")
@@ -479,12 +479,14 @@ class HiAgentStrictComparisonTest(unittest.TestCase):
         self.assertEqual(result.final_answer, "EUR_USD RSI 61.37.")
         finish = [log for log in result.logs if log.action == "finish"]
         self.assertEqual(finish[0].observation, "EUR_USD RSI 61.37.")
-        # Control: outside strict mode the harness salvage edits the answer,
-        # so the equality above is a real check.
-        _a, loose, _f = _run(
+        # A paper baseline cannot be run outside strict mode: asking for it
+        # (with steering on) still yields the model's own answer, untouched.
+        forced, loose, _f = _run(
             PAIR_TURNS, goal=PAIR_GOAL, strict=False, harness_steering=True
         )
-        self.assertNotEqual(loose.final_answer, "EUR_USD RSI 61.37.")
+        self.assertTrue(forced.strict_comparison)
+        self.assertFalse(forced.harness_steering)
+        self.assertEqual(loose.final_answer, "EUR_USD RSI 61.37.")
 
     def test_context_has_no_harness_progress_text(self) -> None:
         _agent, _result, fake = _run(PAIR_TURNS, goal=PAIR_GOAL)
@@ -495,14 +497,15 @@ class HiAgentStrictComparisonTest(unittest.TestCase):
             self.assertRegex(
                 context[-1]["content"], r"^Step \d+/10\nChoose the next JSON action\.$"
             )
-        # Control: with steering on, the same goal does inject progress text.
-        _a, _r, loose = _run(
+        # Strict mode is enforced for paper baselines: even when steering is
+        # requested, no progress text reaches HiAgent's context.
+        _a, _r, forced = _run(
             PAIR_TURNS, goal=PAIR_GOAL, strict=False, harness_steering=True
         )
-        self.assertTrue(
+        self.assertFalse(
             any(
                 text in _text(context)
-                for context in loose.agent_contexts
+                for context in forced.agent_contexts
                 for text in HARNESS_TEXT
             )
         )

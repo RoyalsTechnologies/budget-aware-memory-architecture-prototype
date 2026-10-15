@@ -60,7 +60,11 @@ def load_forex_tasks(path: Path) -> list[ForexTask]:
 
 
 def _score_forex_answer(
-    answer: str, checks: list[str], logs: list[Any] | None = None
+    answer: str,
+    checks: list[str],
+    logs: list[Any] | None = None,
+    *,
+    strict: bool = False,
 ) -> tuple[float, int, int]:
     """Score the final report, not hidden/tool evidence.
 
@@ -70,7 +74,7 @@ def _score_forex_answer(
     haystack, so an agent cannot pass by collecting evidence and omitting it
     from the report.
     """
-    return score_checks(answer, checks, logs=logs)
+    return score_checks(answer, checks, logs=logs, strict=strict)
 
 
 def forex_system_prompt(
@@ -672,10 +676,16 @@ def run_forex_agent(
         )
         base = agent.run("forex", orchestrator=orchestrator)
         score, passed, total = _score_forex_answer(
-            base.final_answer, checks, logs=base.logs
+            base.final_answer, checks, logs=base.logs, strict=agent.strict_comparison
         )
         delayed_recall = (
-            early_recall_score(base.final_answer, "", recall_checks, logs=base.logs)
+            early_recall_score(
+                base.final_answer,
+                "",
+                recall_checks,
+                logs=base.logs,
+                strict=agent.strict_comparison,
+            )
             if recall_checks
             else 1.0
         )

@@ -54,14 +54,25 @@ Departures, each forced by the setting:
 3. **Token cap and k come from the budget regime** (``agent.budget``):
    ``max_retrievals_per_step`` is k per retrieval and ``max_context_tokens``
    caps the packed memory block (the papers use a fixed passage count and no
-   token budget).
+   token budget). Consequence (re-audit B1): at the strict and balanced
+   budgets top-k is effectively top-1 for structured passages. With the
+   approximate tokenizer (``approx:word_punct``; tiktoken is not installed) a
+   whole account / price / RSI passage counts about 80-115 of the 130
+   balanced tokens (mock-MT5 payloads: account 98, each price 110, RSI 80),
+   and strict (75 tokens, k = 2) splits items so one or two fragments fit.
+   Only generous (210 tokens, k = 5) packs two structured passages; candle
+   and text windows (``cap // k``) do pack k at every budget.
 4. **Multi-step iteration cap = 3 and newest-first packing.** The paper gives
    no cap (IRCoT uses 8). IRCoT passes every collected paragraph (up to 15);
    under a token cap the collected set must be ordered before packing, and the
    passages retrieved by the newest reasoning sentence come first (they answer
    what the chain found still missing), then earlier iterations' passages in
    rank order. The reasoner at each iteration sees the passages collected so
-   far in that order. No reasoning call follows the final permitted retrieval,
+   far in that order. Consequence (re-audit A2): because the cap usually
+   holds one or two passages (see 3), a vague reasoning sentence can retrieve
+   weakly related passages that displace the query's own best passage from
+   the packed block; route C can then show the generator less relevant
+   memory than route B would have. No reasoning call follows the final permitted retrieval,
    because its sentence could neither trigger a retrieval nor change the set.
 5. **The final answer is not produced by the reasoning chain.** The generator
    is the acting agent, which receives the collected passages (§3.1 footnote
@@ -70,8 +81,10 @@ Departures, each forced by the setting:
 6. **Retrieval over an empty corpus is skipped.** When nothing besides the
    in-context record exists, routes B/C are recorded but no retrieval or
    reasoning call is made.
-7. **The classifier is not an LLM.** Multinomial logistic regression instead
-   of T5-Large: fine-tuning any T5 checkpoint would require downloading model
+7. **The classifier is not an LLM.** Its input is ``classifier_query``: the
+   step position "Step t/T" (as every architecture's step prompt shows it)
+   plus the step query; retrieval uses the step query alone. Multinomial
+   logistic regression instead of T5-Large: fine-tuning any T5 checkpoint would require downloading model
    weights, which needs the user's consent and was not given. It is trained on
    synthetic live-format forex episodes disjoint from T1–T18
    (``adaptive_rag_training``) and makes no LLM call, so it adds no tokens.
@@ -403,6 +416,16 @@ def step_query(goal: str, observation: str, thought: str) -> str:
     if observation:
         parts.append(observation)
     return "\n".join(parts).strip()
+
+
+def classifier_query(
+    step: int, max_steps: int, goal: str, observation: str, thought: str
+) -> str:
+    """The classifier's input: "Step t/T" (as the step prompt shows it) + the step query.
+
+    Retrieval uses ``step_query`` alone; only the classifier gets the position.
+    """
+    return f"Step {step}/{max_steps}\n{step_query(goal, observation, thought)}"
 
 
 # -- packing ----------------------------------------------------------------------
@@ -791,7 +814,18 @@ class AdaptiveRAGPolicy(RetrievalMemoryPolicy):
         """§3: classify the step's query (§3.2), then run strategy A, B or C (§3.1)."""
         self._begin_step(step, logs)
         query = self.query_for(agent, logs)
-        route = str(self.classifier.predict(query))
+        last = logs[-1] if logs else None
+        route = str(
+            self.classifier.predict(
+                classifier_query(
+                    step,
+                    int(agent.max_steps),
+                    agent.goal,
+                    last.observation if last else self._latest_observation,
+                    last.thought if last else "",
+                )
+            )
+        )
         if route not in ROUTES:
             raise ValueError(f"classifier returned unknown route {route!r}")
         trace = StepTrace(step=step, route=route)

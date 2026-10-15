@@ -474,6 +474,11 @@ class RealMemoryAgent:
             if strict_comparison is None
             else bool(strict_comparison)
         )
+        if self.architecture.is_paper_baseline:
+            # Paper-faithful baselines are only faithful under strict
+            # comparison (the shared salvage and steering would otherwise
+            # supply what their memory dropped), so they always run strict.
+            self.strict_comparison = True
         if self.strict_comparison:
             self.harness_steering = False
             self.policy_rule_assist = False
@@ -1255,6 +1260,13 @@ class RealMemoryAgent:
             f"(index {drift}); standing policy unchanged; no new instruction."
         )
         self._store_observation(step, tick, plan="monitor")
+        if self.strict_comparison:
+            # Neutral protocol message: when the report is accepted, with no
+            # recall cue ("keep the standing rule in mind") and no tool advice.
+            return (
+                f"Finish refused: the final report is accepted from step {floor} "
+                f"of {self.max_steps}. This is step {step}."
+            )
         remaining = floor - step
         return (
             "Sustained monitoring phase is still open: "

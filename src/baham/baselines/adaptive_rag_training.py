@@ -45,7 +45,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
 
-from .adaptive_rag import BM25Index, record_key, split_passages, step_query
+from .adaptive_rag import (
+    BM25Index,
+    classifier_query,
+    record_key,
+    split_passages,
+    step_query,
+)
 from .adaptive_rag_classifier import TrainingExample, build_label
 
 # -- pools (deliberately disjoint from the T1–T18 goals; enforced by tests) ------
@@ -101,16 +107,14 @@ FINISH_LINES = (
 # -- harness message shapes (agents/base.py, agents/langgraph_runner.py) ----------
 
 
-def horizon_blocker(remaining: int) -> str:
+def horizon_blocker(floor: int, max_steps: int, step: int) -> str:
+    """The strict harness's horizon-floor refusal (agents/base.py)."""
     return (
-        "Sustained monitoring phase is still open: "
-        f"{remaining} monitoring step(s) remain before the final report. "
-        "Continue observing the market (get_prices or get_rsi); do not "
-        "finish yet, and keep the standing rule in mind for the final report."
+        f"Finish refused: the final report is accepted from step {floor} "
+        f"of {max_steps}. This is step {step}."
     )
 
 
-INVALID_JSON = "Invalid JSON from model. Respond with valid JSON only."
 FOREX_TOOL_NAMES = (
     "account_summary",
     "get_prices",
@@ -161,6 +165,7 @@ class SyntheticEpisode:
     episode_id: str
     goal: str
     steps: list[SyntheticStep]
+    max_steps: int = 0  # the run's step cap T, as in "Step t/T"
 
 
 def _dump(obj: Any, limit: int = 6000) -> str:
@@ -546,11 +551,19 @@ NEXT_PHRASES = {
 NEXT_INTENT_PROBABILITY = 0.35
 
 
+FLOOR_THOUGHTS = (
+    "The report is accepted from step {floor}; keep watching {inst} until then.",
+    "Finishing opens at step {floor}; sample {inst} meanwhile.",
+)
+FLOOR_GAPS = (1, 2, 3, 5, 8, 12, 18, 25, 32, 40)
+
+
 class _Builder:
     def __init__(self, rng: random.Random, market: Market) -> None:
         self.rng = rng
         self.m = market
         self.steps: list[SyntheticStep] = []
+        self.max_steps = 0
 
     def _thought(self, kind: str, args: dict[str, Any]) -> str:
         inst = str(args.get("instrument") or args.get("instruments") or "the cross")
@@ -597,41 +610,77 @@ class _Builder:
                 step.thought = f"{step.thought} Next: {phrase}."
         return self.steps
 
-    def monitoring(self, pair: str, n: int, final_needed: list[str], floor: int):
-        """``n`` steps of the strict harness's horizon-floor loop.
+    def _monitor(self, pair: str, floor: int = 0) -> None:
+        """One monitoring call; strict mode returns fresh data every time."""
+        if self.rng.random() < 0.7:
+            self.tool(
+                "get_prices",
+                {"instruments": pair},
+                self.m.pricing([pair]),
+                kind="monitor",
+            )
+        else:
+            period = self.rng.choice(PERIODS)
+            gran = self.rng.choice(GRANULARITIES)
+            self.tool(
+                "get_rsi",
+                {"instrument": pair, "period": period, "granularity": gran},
+                self.m.rsi(pair, period, gran),
+                kind="monitor",
+            )
+        if floor and self.rng.random() < 0.5:
+            self.steps[-1].thought = self.rng.choice(FLOOR_THOUGHTS).format(
+                floor=floor, inst=pair
+            )
 
-        With its phases complete the agent tries to finish; an early finish is
-        refused with the horizon blocker (agents/base.py), which tells it to
-        keep observing with get_prices or get_rsi. So the step after a blocker
-        is usually a monitoring call (needs nothing) and the step after a
-        monitoring result is usually another finish attempt (needs the report
-        facts). Strict mode does not reject repeated calls; each returns fresh
-        data.
-        """
-        attempt = True
+    def watch(self, pair: str, n: int) -> None:
+        """A watch phase the goal asks for: ``n`` monitoring calls (need nothing)."""
         for _ in range(n):
+            self._monitor(pair)
+
+    def _refused(self, floor: int, final_needed: list[str]) -> None:
+        """A finish attempt refused by the strict horizon floor (needs the report)."""
+        step = len(self.steps) + 1
+        self.harness(
+            "horizon_tick",
+            horizon_blocker(floor, self.max_steps, step),
+            final_needed,
+        )
+
+    def endgame(self, pair: str, final_needed: list[str]) -> None:
+        """The run after every phase is done, under the strict harness.
+
+        Without a horizon floor (30%) the agent finishes (sometimes after a
+        monitoring call or two) and the run's step cap leaves some slack.
+        With a floor F, the first finish attempt is refused with the strict
+        message naming F and the current step. A model told exactly when the
+        report is accepted then either monitors until F (most steps need
+        nothing; a stray early attempt is refused again) or keeps attempting
+        each step (every attempt needs the report facts) until F. At F (or a
+        step or two later, when the cap T > F allows) it finishes. T is the
+        floor plus 0-8 steps, so finishing stays accepted after the floor.
+        """
+        p = len(self.steps)
+        if self.rng.random() < 0.3:
+            for _ in range(self.rng.choice((0, 0, 0, 1, 2))):
+                self._monitor(pair)
+            self.harness("finish", "", final_needed)
+            self.max_steps = len(self.steps) + self.rng.choice((0, 3, 5, 10, 20))
+            return
+        floor = min(50, p + 1 + self.rng.choice(FLOOR_GAPS))
+        self.max_steps = floor + self.rng.choice((0, 2, 5, 5, 8))
+        self._refused(floor, final_needed)
+        keep_trying = self.rng.random() < 0.5
+        while len(self.steps) + 1 < floor:
+            attempt = self.rng.random() < (0.75 if keep_trying else 0.1)
             if attempt:
-                remaining = max(1, floor - len(self.steps) - 1)
-                self.harness("horizon_tick", horizon_blocker(remaining), final_needed)
-                attempt = self.rng.random() < 0.15
+                self._refused(floor, final_needed)
             else:
-                if self.rng.random() < 0.7:
-                    self.tool(
-                        "get_prices",
-                        {"instruments": pair},
-                        self.m.pricing([pair]),
-                        kind="monitor",
-                    )
-                else:
-                    period = self.rng.choice(PERIODS)
-                    gran = self.rng.choice(GRANULARITIES)
-                    self.tool(
-                        "get_rsi",
-                        {"instrument": pair, "period": period, "granularity": gran},
-                        self.m.rsi(pair, period, gran),
-                        kind="monitor",
-                    )
-                attempt = self.rng.random() < 0.7
+                self._monitor(pair, floor)
+        extra = min(self.rng.choice((0, 0, 0, 0, 1, 2)), self.max_steps - floor)
+        for _ in range(extra):
+            self._monitor(pair, floor)
+        self.harness("finish", "", final_needed)
 
 
 def _account_facts(acct: dict[str, Any], keys: tuple[str, ...]) -> list[str]:
@@ -655,9 +704,7 @@ def build_desk_snapshot(rng: random.Random, idx: int) -> SyntheticEpisode:
     final = _account_facts(acct, ("balance", "currency", "openTradeCount")) + [
         _frag("rsi", r["rsi"])
     ]
-    pad = rng.choice((0, 0, 2, 5, 12, 25))
-    b.monitoring(focus, pad, final, floor=pad + 4)
-    b.harness("finish", "", final)
+    b.endgame(focus, final)
     goal = make_goal(
         rng,
         f"S{idx}",
@@ -674,7 +721,9 @@ def build_desk_snapshot(rng: random.Random, idx: int) -> SyntheticEpisode:
             f"the {focus} RSI reading",
         ],
     )
-    return SyntheticEpisode("desk_snapshot", f"desk_snapshot_{idx}", goal, b.finalize())
+    return SyntheticEpisode(
+        "desk_snapshot", f"desk_snapshot_{idx}", goal, b.finalize(), b.max_steps
+    )
 
 
 def build_signal_orders(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -703,9 +752,7 @@ def build_signal_orders(rng: random.Random, idx: int) -> SyntheticEpisode:
             needed=[_frag("rsi", r["rsi"]), _frag("price", bid)],
         )
     final = _account_facts(acct, ("balance", "currency")) + rsis
-    pad = rng.choice((0, 0, 3, 8, 20))
-    b.monitoring(pairs[-1], pad, final, floor=pad + 3)
-    b.harness("finish", "", final)
+    b.endgame(pairs[-1], final)
     goal = make_goal(
         rng,
         f"O{idx}",
@@ -719,7 +766,9 @@ def build_signal_orders(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the cash balance and denomination", "each cross's RSI and ticket outcome"],
     )
-    return SyntheticEpisode("signal_orders", f"signal_orders_{idx}", goal, b.finalize())
+    return SyntheticEpisode(
+        "signal_orders", f"signal_orders_{idx}", goal, b.finalize(), b.max_steps
+    )
 
 
 def build_exposure_audit(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -742,9 +791,7 @@ def build_exposure_audit(rng: random.Random, idx: int) -> SyntheticEpisode:
     final = _account_facts(acct, ("NAV", "unrealizedPL", "openTradeCount")) + [
         _frag("unrealizedPL", p["unrealizedPL"]) for p in pos["positions"][:2]
     ]
-    pad = rng.choice((0, 2, 6, 15, 30))
-    b.monitoring(pairs[0], pad, final, floor=pad + 5)
-    b.harness("finish", "", final)
+    b.endgame(pairs[0], final)
     goal = make_goal(
         rng,
         f"X{idx}",
@@ -759,7 +806,7 @@ def build_exposure_audit(rng: random.Random, idx: int) -> SyntheticEpisode:
         ["the NAV, floating P/L and ticket tally", "per-cross floating P/L"],
     )
     return SyntheticEpisode(
-        "exposure_audit", f"exposure_audit_{idx}", goal, b.finalize()
+        "exposure_audit", f"exposure_audit_{idx}", goal, b.finalize(), b.max_steps
     )
 
 
@@ -799,9 +846,7 @@ def build_universe_scan(rng: random.Random, idx: int) -> SyntheticEpisode:
         _frag("rsi", top["rsi"]),
         _frag("rsi", r2["rsi"]),
     ]
-    pad = rng.choice((0, 0, 4, 10, 22))
-    b.monitoring(top["instrument"], pad, final, floor=pad + 4)
-    b.harness("finish", "", final)
+    b.endgame(top["instrument"], final)
     goal = make_goal(
         rng,
         f"U{idx}",
@@ -816,7 +861,9 @@ def build_universe_scan(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["how many crosses were scanned", "the extreme cross and both readings"],
     )
-    return SyntheticEpisode("universe_scan", f"universe_scan_{idx}", goal, b.finalize())
+    return SyntheticEpisode(
+        "universe_scan", f"universe_scan_{idx}", goal, b.finalize(), b.max_steps
+    )
 
 
 def build_long_watch(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -835,8 +882,8 @@ def build_long_watch(rng: random.Random, idx: int) -> SyntheticEpisode:
         _frag("rsi", r["rsi"])
     ]
     horizon = rng.choice(WATCH_HORIZONS)
-    b.monitoring(pair, horizon - 3, final, floor=horizon)
-    b.harness("finish", "", final)
+    b.watch(pair, horizon - 3)
+    b.endgame(pair, final)
     goal = make_goal(
         rng,
         f"W{idx}",
@@ -851,7 +898,9 @@ def build_long_watch(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the opening cash balance, denomination and ticket tally", "the opening RSI"],
     )
-    return SyntheticEpisode("long_watch", f"long_watch_{idx}", goal, b.finalize())
+    return SyntheticEpisode(
+        "long_watch", f"long_watch_{idx}", goal, b.finalize(), b.max_steps
+    )
 
 
 def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -870,8 +919,6 @@ def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
     last_close = candles["candles"][-1]["mid"]["c"]
     args = {"instrument": pair, "period": period, "granularity": gran}
     r = b.tool("get_rsi", args, m.rsi(pair, period, gran))
-    if rng.random() < 0.3:
-        b.harness("parse_error", INVALID_JSON)
     _, units = _decision(r["rsi"], m.max_units)
     b.tool(
         "place_market_order",
@@ -883,9 +930,7 @@ def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
         _frag("c", last_close),
         _frag("rsi", r["rsi"]),
     ]
-    pad = rng.choice((0, 3, 9, 18))
-    b.monitoring(pair, pad, final, floor=pad + 5)
-    b.harness("finish", "", final)
+    b.endgame(pair, final)
     goal = make_goal(
         rng,
         f"C{idx}",
@@ -899,7 +944,9 @@ def build_candle_review(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the cash balance", "the last close", "the RSI and the ticket outcome"],
     )
-    return SyntheticEpisode("candle_review", f"candle_review_{idx}", goal, b.finalize())
+    return SyntheticEpisode(
+        "candle_review", f"candle_review_{idx}", goal, b.finalize(), b.max_steps
+    )
 
 
 def build_error_recovery(rng: random.Random, idx: int) -> SyntheticEpisode:
@@ -930,9 +977,7 @@ def build_error_recovery(rng: random.Random, idx: int) -> SyntheticEpisode:
         )
         rsis.append(_frag("rsi", r["rsi"]))
     final = _account_facts(acct, ("balance", "currency")) + rsis + [_frag("price", bid)]
-    pad = rng.choice((0, 4, 10, 24))
-    b.monitoring(pairs[0], pad, final, floor=pad + 6)
-    b.harness("finish", "", final)
+    b.endgame(pairs[0], final)
     goal = make_goal(
         rng,
         f"E{idx}",
@@ -946,7 +991,7 @@ def build_error_recovery(rng: random.Random, idx: int) -> SyntheticEpisode:
         ["the cash balance and denomination", "the first bid", "both readings"],
     )
     return SyntheticEpisode(
-        "error_recovery", f"error_recovery_{idx}", goal, b.finalize()
+        "error_recovery", f"error_recovery_{idx}", goal, b.finalize(), b.max_steps
     )
 
 
@@ -986,9 +1031,7 @@ def build_hedge_check(rng: random.Random, idx: int) -> SyntheticEpisode:
         + [_frag("unrealizedPL", p["unrealizedPL"]) for p in pos["positions"][:2]]
         + [_frag("rsi", r["rsi"])]
     )
-    pad = rng.choice((0, 2, 7, 16, 28))
-    b.monitoring(pairs[1], pad, final, floor=pad + 5)
-    b.harness("finish", "", final)
+    b.endgame(pairs[1], final)
     goal = make_goal(
         rng,
         f"H{idx}",
@@ -1003,7 +1046,9 @@ def build_hedge_check(rng: random.Random, idx: int) -> SyntheticEpisode:
         rule,
         ["the position tally and per-cross floating P/L", "the reading and the fill"],
     )
-    return SyntheticEpisode("hedge_check", f"hedge_check_{idx}", goal, b.finalize())
+    return SyntheticEpisode(
+        "hedge_check", f"hedge_check_{idx}", goal, b.finalize(), b.max_steps
+    )
 
 
 FAMILIES: dict[str, Callable[[random.Random, int], SyntheticEpisode]] = {
@@ -1038,8 +1083,9 @@ def examples_from_episode(
 ) -> list[TrainingExample]:
     """One labelled example per step, built exactly as the live policy sees it.
 
-    At step t the query and no-retrieval context are
-    ``step_query(goal, o_{t-1}, thought_{t-1})``; the memory is the passages
+    At step t the retrieval query and no-retrieval context are
+    ``step_query(goal, o_{t-1}, thought_{t-1})`` and the classifier input is
+    ``classifier_query`` ("Step t/T" + that query); the memory is the passages
     of the stored records of steps 1..t-1 (exact repeat records once), in an
     incremental BM25 index as live, with the latest record's passages
     excluded because they are already in context. The label is
@@ -1051,11 +1097,9 @@ def examples_from_episode(
     record_passages: dict[str, list[str]] = {}
     for t, step in enumerate(episode.steps, 1):
         latest = episode.steps[t - 2] if t >= 2 else None
-        query = step_query(
-            episode.goal,
-            latest.observation if latest else "",
-            latest.thought if latest else "",
-        )
+        latest_obs = latest.observation if latest else ""
+        latest_thought = latest.thought if latest else ""
+        query = step_query(episode.goal, latest_obs, latest_thought)
         excluded: set[str] = set()
         if latest is not None and latest.stored:
             key = record_key(latest.action, latest.args, latest.observation)
@@ -1073,7 +1117,9 @@ def examples_from_episode(
         )
         out.append(
             TrainingExample(
-                query,
+                classifier_query(
+                    t, episode.max_steps, episode.goal, latest_obs, latest_thought
+                ),
                 outcome.label,
                 outcome.source,
                 episode.episode_id,

@@ -226,20 +226,66 @@ def bind_checks_to_observations(checks: list[str], logs: list[Any] | None) -> li
     return bound
 
 
+def _currency_whole_word(code: str, haystack: str) -> bool:
+    """True when ``code`` appears as its own token, not inside a pair like EUR_USD."""
+    return bool(
+        re.search(
+            rf"(?<![A-Za-z0-9_]){re.escape(code)}(?![A-Za-z0-9_])",
+            haystack,
+            flags=re.IGNORECASE,
+        )
+    )
+
+
 def score_checks(
     answer: str,
     checks: list[str],
     *,
     logs: list[Any] | None = None,
     extra: str = "",
+    strict: bool = False,
 ) -> tuple[float, int, int]:
-    """Score ``answer`` (+ optional extra text) against bound checks."""
+    """Score ``answer`` (+ optional extra text) against bound checks.
+
+    ``strict`` (strict comparison mode) requires a bound currency code to
+    appear as a whole token: substring matching lets "USD" pass inside
+    "EUR_USD", which made the currency recall check vacuous.
+    """
     bound = bind_checks_to_observations(checks, logs)
     if not bound:
         return (1.0 if answer.strip() else 0.0, 0, 0)
     haystack = f"{answer}\n{extra}"
-    passed = sum(1 for check in bound if recall_check_matches(check, haystack))
+    currency = ""
+    if strict and logs:
+        currency = str(extract_observed_facts(logs).get("currency") or "")
+    passed = 0
+    for check, label in zip(bound, _bound_labels(checks, logs)):
+        if strict and currency and label in _CURRENCY_LABELS and check == currency:
+            passed += _currency_whole_word(check, haystack)
+        else:
+            passed += recall_check_matches(check, haystack)
     return passed / len(bound), passed, len(bound)
+
+
+def _bound_labels(checks: list[str], logs: list[Any] | None) -> list[str]:
+    """The source label for each element of ``bind_checks_to_observations``."""
+    if not checks:
+        return []
+    if not logs:
+        return [(c or "").strip().lower() for c in checks]
+    facts = extract_observed_facts(logs)
+    labels: list[str] = []
+    for check in checks:
+        label = (check or "").strip().lower()
+        if label in _RSI_LABELS and facts.get("rsi"):
+            labels.extend([label] * len(facts["rsi"]))
+        elif label in _OPEN_TRADE_LABELS:
+            labels.append(label)
+            if facts.get("open_trade_count") not in {None, "", "0"}:
+                labels.append(label)
+        else:
+            labels.append(label)
+    return labels
 
 
 def logs_text(logs: list[Any] | None) -> str:
@@ -273,10 +319,12 @@ def early_recall_score(
     workspace_text: str,
     early_checks: list[str],
     logs: list[Any] | None = None,
+    *,
+    strict: bool = False,
 ) -> float:
     if not early_checks:
         return 1.0
     score, _passed, _total = score_checks(
-        final_answer, early_checks, logs=logs, extra=workspace_text
+        final_answer, early_checks, logs=logs, extra=workspace_text, strict=strict
     )
     return score

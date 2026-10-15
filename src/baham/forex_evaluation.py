@@ -117,8 +117,17 @@ def run_forex_evaluation(
                 # Full experimental condition, so a pre-registered protocol card
                 # can be checked against what actually ran.
                 "agent_temperature": agent_temperature(),
-                "rule_gate": rule_gate(),
+                # Effective settings: strict comparison switches steering and
+                # the rule gate off, and paper-faithful baselines always run
+                # strict (RealMemoryAgent.__init__).
+                "rule_gate": rule_gate() and not strict_comparison(),
                 "strict_comparison": strict_comparison(),
+                "paper_baselines_strict": True,
+                "strict_architectures": [
+                    a.value
+                    for a in archs
+                    if strict_comparison() or a.is_paper_baseline
+                ],
                 "harness_steering": harness_steering(),
                 "resumed": resume,
                 "task_count": len(tasks),

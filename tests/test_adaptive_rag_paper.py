@@ -196,9 +196,11 @@ class GeneratorContextTest(unittest.TestCase):
     def test_query_has_goal_last_thought_and_latest_observation(self):
         route = FixedRoute("A")
         run_agent(route)
-        self.assertEqual(route.queries[0], GOAL)
+        # The classifier query: "Step t/T" as the step prompt shows it, then
+        # goal + last thought + latest observation.
+        self.assertEqual(route.queries[0], f"Step 1/8\n{GOAL}")
         second = route.queries[1]
-        self.assertTrue(second.startswith(GOAL))
+        self.assertTrue(second.startswith(f"Step 2/8\n{GOAL}"))
         self.assertIn("Intent: account", second)  # thought of the step-1 action
         self.assertIn('"balance": "100901.98"', second)  # step-1 observation
         self.assertIn("Intent: eur", route.queries[2])
@@ -284,6 +286,7 @@ class _Stub:
     def __init__(self, goal: str, k: int, cap: int, sentence: str) -> None:
         self.goal = goal
         self.budget = _Budget(k, cap)
+        self.max_steps = 10
         self.sentence = sentence
         self.prompts: list[tuple[str, str]] = []
 
@@ -548,6 +551,26 @@ class ClassifierTest(unittest.TestCase):
         # The policy loads it by default.
         policy = AdaptiveRAGPolicy()
         self.assertEqual(policy.classifier.source, str(DEFAULT_PATH))
+
+    def test_step_position_stays_informative(self):
+        from baham.baselines.adaptive_rag_classifier import (
+            _features,
+            position_features,
+        )
+
+        late = "Step 39/45\nGoal."
+        early = "Step 5/45\nGoal."
+        self.assertNotEqual(position_features(late), position_features(early))
+        self.assertNotEqual(_features(late, 4096), _features(early, 4096))
+        refusal = (
+            "Finish refused: the final report is accepted from step 40 of 45. "
+            "This is step 39."
+        )
+        now = position_features(f"Step 40/45\nGoal.\n{refusal}")
+        before = position_features(f"Step 30/45\nGoal.\n{refusal}")
+        self.assertIn("pos:floor_gap=<=0", now)
+        self.assertIn("pos:floor_gap=4-10", before)
+        self.assertEqual(position_features("Goal without a step line."), [])
 
     def test_save_load_round_trip(self):
         import tempfile
