@@ -642,6 +642,7 @@ def run_forex_agent(
     orchestrator: str = "langgraph",
     out_dir: Path | None = None,
     horizon_floor: int = 0,
+    baseline_options: dict[str, Any] | None = None,
 ) -> ForexAgentResult:
     """Run the Forex Portfolio Manager environment agent.
 
@@ -667,6 +668,7 @@ def run_forex_agent(
                 long_horizon=long_horizon,
             ),
             horizon_floor=horizon_floor,
+            baseline_options=baseline_options,
         )
         base = agent.run("forex", orchestrator=orchestrator)
         score, passed, total = _score_forex_answer(
@@ -682,6 +684,8 @@ def run_forex_agent(
             success = success and passed == total
         if recall_checks:
             success = success and delayed_recall >= 1.0
+        if agent.paper_policy is not None:
+            agent.paper_policy.on_scored(agent, success)
         result = ForexAgentResult(
             agent_type=base.agent_type,
             goal=base.goal,
@@ -727,6 +731,10 @@ def run_forex_agent(
             "long_horizon": long_horizon,
             "broker": client.broker,
             "logs": [log.__dict__ for log in result.logs],
+            "token_breakdown": dict(agent.token_breakdown),
+            "baseline": (
+                agent.paper_policy.metadata() if agent.paper_policy is not None else {}
+            ),
         }
         slug = (task_id or goal[:40]).replace(" ", "_").replace("/", "-")
         (out_dir / f"forex_{slug}.json").write_text(

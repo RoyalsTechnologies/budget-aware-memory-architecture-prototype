@@ -118,3 +118,31 @@ to.
 5. **Correct the documents listed above** and the thesis/manuscript method text.
 
 Fixes 1–3 change the live comparison and require a new pre-registered run.
+
+## Resolution for the baselines (2026-10-15)
+
+Paper-faithful baselines are implemented to the binding specification in
+`docs/BASELINES_PAPER_FAITHFUL_SPEC.md` and owned through
+`src/baham/baselines/`:
+
+| Configuration | Paper | Tests |
+|---|---|---|
+| `hiagent_paper` | Hu et al. (subgoals, LLM summaries that replace completed trajectories, §3.3 prompt verbatim, `retrieve(subgoal_id)` at position q per §3.1 m′ₜ) | `tests/test_hiagent_paper.py` |
+| `apc_paper` | Zhang et al. (LLM intent keyword with B.4.3 prompt verbatim, exact match, per-round planner loop of Alg. 2/3, template cached only after a correct miss with rule plus B.4.4 LLM filter, small-model adaptation, persistent LRU cache) | `tests/test_apc_paper.py` |
+| `budgeted_retrieval` | Lewis et al. (top-k BM25 retrieval under the token cap on every step; context = query + retrieved documents) | `tests/test_budgeted_retrieval_paper.py` |
+| `adaptive_rag` | Jeong et al. (trained A/B/C classifier on in-domain synthetic episodes disjoint from T1–T18; BM25 single-step; IRCoT-style multi-step) | `tests/test_adaptive_rag_paper.py`, `tests/test_adaptive_rag_training.py` |
+
+Testing:
+
+- Every test drives the real agent loop with live-format tool output.
+- Each implementer deliberately broke the defining mechanisms and confirmed that a test failed every time.
+- Every auxiliary LLM call is charged to the architecture and recorded by role and model.
+- The legacy configurations (`hiagent`, `agentic_plan_caching`, `fixed_rag`) are unchanged, so the reported results stay reproducible.
+
+Still open, because they concern BA-HAM and scoring rather than baseline fidelity:
+
+- the BA-HAM-only rolling window, tool-output compaction and nudges;
+- the final-answer salvage;
+- the standing rule's placement in the goal.
+
+A new pre-registered live run is needed before any comparison with these baselines is reported.

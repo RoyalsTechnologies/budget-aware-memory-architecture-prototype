@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..costing import resolve_step_tokens, tokenizer_id
+from ..config import agent_model
 from ..llm import call_chat, parse_json_action
 from ..memory_controller import MemoryController
 from ..models import Architecture, BudgetRegime, Task, TaskStep, Tier
@@ -420,6 +421,7 @@ class RealMemoryAgent:
         policy_rule_assist: bool | None = None,
         temperature: float | None = None,
         harness_steering: bool | None = None,
+        baseline_options: dict[str, Any] | None = None,
     ):
         self.goal = goal
         self.tools = tools
@@ -461,6 +463,18 @@ class RealMemoryAgent:
         self._horizon_ticks = 0
         self.workspace = workspace
         self.system_prompt = system_prompt or SYSTEM_PROMPT
+        # Paper-faithful baselines own their memory and context through a
+        # policy (docs/BASELINES_PAPER_FAITHFUL_SPEC.md); None otherwise.
+        from ..baselines import make_policy
+
+        self.paper_policy = make_policy(self.architecture, **(baseline_options or {}))
+        if self.paper_policy is not None:
+            addendum = self.paper_policy.system_prompt_addendum()
+            if addendum:
+                self.system_prompt = f"{self.system_prompt.rstrip()}\n\n{addendum}"
+        # Tokens by role and model, including auxiliary calls (summariser,
+        # planner, adapter, classifier) that a baseline's paper requires.
+        self.token_breakdown: dict[str, int] = {}
         self.run_id = uuid.uuid4().hex[:12]
         self.memory = MemoryStore(architecture=self.architecture, run_id=self.run_id)
         self.token_cost = 0
@@ -1189,6 +1203,8 @@ class RealMemoryAgent:
     def _store_observation(
         self, step: int, observation: str, *, plan: str | None = None
     ) -> None:
+        if self.paper_policy is not None:
+            return  # the policy records observations itself (on_observation)
         action_plan = plan or self.goal
         self._controller.write(self._task, step, observation, action_plan)
 
@@ -1321,7 +1337,40 @@ class RealMemoryAgent:
         tokens, source = resolve_step_tokens(text, usage)
         self.token_cost += tokens
         self._token_sources.add(source)
+        key = f"agent:{self.model or agent_model()}"
+        self.token_breakdown[key] = self.token_breakdown.get(key, 0) + tokens
         return tokens
+
+    def aux_llm(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        role: str,
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> str:
+        """Call an auxiliary LLM that a baseline's paper requires, charging its tokens.
+
+        Every such call (summariser, keyword extractor, planner, adapter,
+        retrieval reasoning) counts toward the architecture's ``token_cost`` and
+        is recorded by role and model in ``token_breakdown``.
+        """
+        use_model = model or self.model or agent_model()
+        result = call_chat(
+            messages,
+            model=use_model,
+            temperature=self.temperature if temperature is None else temperature,
+        )
+        content = str(result.get("content", ""))
+        prompt_text = "\n".join(m.get("content", "") for m in messages)
+        tokens, source = resolve_step_tokens(
+            prompt_text + content, result.get("usage") or {}
+        )
+        self.token_cost += tokens
+        self._token_sources.add(source)
+        key = f"{role}:{use_model}"
+        self.token_breakdown[key] = self.token_breakdown.get(key, 0) + tokens
+        return content
 
     def _token_cost_source(self) -> str:
         sources = sorted(self._token_sources)
@@ -1345,8 +1394,12 @@ class RealMemoryAgent:
         )
 
     def _call_llm(self, messages: list[dict[str, str]]) -> dict:
+        if self.paper_policy is not None:
+            context = self.paper_policy.build_messages(self, messages)
+        else:
+            context = self._messages_for_llm(messages)
         return call_chat(
-            self._messages_for_llm(messages),
+            context,
             model=self.model,
             temperature=self.temperature,
         )
@@ -1410,6 +1463,11 @@ class RealMemoryAgent:
         return self._with_protocol(result)
 
     def _run_legacy(self, agent_type: str) -> AgentRunResult:
+        if self.paper_policy is not None:
+            raise NotImplementedError(
+                f"{self.architecture.value} runs on the LangGraph orchestrator only "
+                "(docs/BASELINES_PAPER_FAITHFUL_SPEC.md)."
+            )
         logs: list[AgentStepLog] = []
         messages = self._initial_messages()
         final_answer = ""

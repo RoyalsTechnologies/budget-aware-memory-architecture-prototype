@@ -33,10 +33,28 @@ class Architecture(str, Enum):
     # Label-free configurations (docs/PREREG_LABEL_FREE_FIX.md); store protocol.
     BAHAM_LF = "baham_lf"
     FIXED_RAG_ATOMIC = "fixed_rag_atomic"
+    # Paper-faithful baselines (docs/BASELINES_PAPER_FAITHFUL_SPEC.md); live
+    # agent loop only. HIAGENT, AGENTIC_PLAN_CACHING and FIXED_RAG above are the
+    # legacy configurations that produced the results reported to 2026-10-15.
+    HIAGENT_PAPER = "hiagent_paper"
+    APC_PAPER = "apc_paper"
+    ADAPTIVE_RAG = "adaptive_rag"
+    # Budgeted Retrieval as RAG (Lewis et al., 2020): top-k retrieval under the
+    # regime's token cap on every step, context = query + retrieved documents.
+    BUDGETED_RETRIEVAL = "budgeted_retrieval"
 
     @property
     def is_baham_family(self) -> bool:
         return self.value.startswith("baham")
+
+    @property
+    def is_paper_baseline(self) -> bool:
+        return self in {
+            Architecture.HIAGENT_PAPER,
+            Architecture.APC_PAPER,
+            Architecture.ADAPTIVE_RAG,
+            Architecture.BUDGETED_RETRIEVAL,
+        }
 
     @property
     def is_label_free(self) -> bool:

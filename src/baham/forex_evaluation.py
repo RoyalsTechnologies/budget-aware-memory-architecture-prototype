@@ -146,6 +146,9 @@ def run_forex_evaluation(
                             budget_regime=regime,
                             model=resolved_model,
                             horizon_floor=horizon_floor,
+                            baseline_options=_baseline_options(
+                                arch, out_dir, seed=seed, regime=regime
+                            ),
                             out_dir=(
                                 out_dir
                                 / "runs"
@@ -185,6 +188,22 @@ def run_forex_evaluation(
                     _write_outputs(out_dir, rows)
 
     return rows
+
+
+def _baseline_options(
+    arch: Architecture, out_dir: Path, *, seed: int, regime: BudgetRegime
+) -> dict[str, object]:
+    """Per-run options for paper-faithful baselines.
+
+    APC's plan cache is test-time memory reused across tasks (Zhang et al.,
+    Alg. 1), so it persists across the task stream within one arm, seed and
+    regime, and never leaks between arms or seeds.
+    """
+    if arch is Architecture.APC_PAPER:
+        return {
+            "cache_path": out_dir / "apc_cache" / f"seed{seed}_{regime.value}.json"
+        }
+    return {}
 
 
 def _failed_row(

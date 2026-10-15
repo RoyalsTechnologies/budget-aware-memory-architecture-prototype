@@ -53,6 +53,10 @@ def _route_after_llm(state: AgentGraphState) -> str:
         if state.get("parse_retries", 0) >= 2:
             return "advance"
         return "retry"
+    if action == "internal":
+        # A paper-faithful baseline handled the action itself (e.g. HiAgent's
+        # retrieve(subgoal_id)); it consumes a step like a tool call.
+        return "advance"
     if action in ("blocked_finish", "horizon_tick"):
         # A refused finish ADVANCES the step (re-prompting at the next step with
         # the blocker message in history), mirroring the legacy loop's `continue`.
@@ -80,8 +84,13 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
         if agent._baham_should_hard_stop(step):
             return {"step": step, "done": True}
 
-        mem_query = agent._memory_query(step)
-        mem_text, retrieved_ids = agent._retrieve_context(mem_query, step=step)
+        if agent.paper_policy is not None:
+            mem_text, retrieved_ids = agent.paper_policy.step_context(
+                agent, step, list(state["logs"])
+            )
+        else:
+            mem_query = agent._memory_query(step)
+            mem_text, retrieved_ids = agent._retrieve_context(mem_query, step=step)
         agent._current_logs = list(state["logs"])
         user_turn = agent._step_user_turn(step, mem_text)
         return {
@@ -135,6 +144,50 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             }
 
         thought = str(action_obj.get("thought", ""))
+        if agent.paper_policy is not None:
+            internal = agent.paper_policy.on_model_output(
+                agent, state["step"], action_obj
+            )
+            if internal is not None:
+                agent.paper_policy.on_observation(
+                    agent,
+                    state["step"],
+                    internal.action,
+                    internal.args,
+                    internal.observation,
+                    thought,
+                )
+                logs = list(state["logs"]) + [
+                    AgentStepLog(
+                        state["step"],
+                        thought,
+                        internal.action,
+                        internal.args,
+                        internal.observation[:4000],
+                        state["retrieved_ids"],
+                        step_tokens,
+                        result["latency_ms"],
+                    )
+                ]
+                return {
+                    "messages": messages
+                    + [
+                        {
+                            "role": "user",
+                            "content": f"Action `{internal.action}` result:\n"
+                            f"{internal.observation}",
+                        }
+                    ],
+                    "logs": logs,
+                    "pending_action": "internal",
+                    "pending_args": internal.args,
+                    "pending_thought": thought,
+                    "pending_observation": internal.observation,
+                    "step_tokens": step_tokens,
+                    "latency_ms": result["latency_ms"],
+                    "done": False,
+                    "parse_retries": 0,
+                }
         action = str(action_obj.get("action", "")).strip()
         args = action_obj.get("args") or {}
         if not isinstance(args, dict):
@@ -210,6 +263,8 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             agent._store_observation(
                 state["step"], f"FINISH: {final_answer}", plan="finish"
             )
+            if agent.paper_policy is not None:
+                agent.paper_policy.on_finish(agent, final_answer)
             return {
                 "messages": messages,
                 "logs": logs,
@@ -291,6 +346,15 @@ def build_agent_graph(agent: RealMemoryAgent) -> Any:
             agent._stored_tool_observation(action, args, observation),
             plan=state["pending_thought"] or action,
         )
+        if agent.paper_policy is not None:
+            agent.paper_policy.on_observation(
+                agent,
+                state["step"],
+                action,
+                args,
+                observation[:4000],
+                state["pending_thought"],
+            )
         prompt_obs = agent._prompt_observation(action, observation)
         return {
             "logs": logs,
