@@ -124,3 +124,25 @@ class StrictComparisonTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MixedComparisonRefusedTest(unittest.TestCase):
+    def test_paper_baselines_with_other_architectures_require_strict_mode(self):
+        import tempfile
+        from pathlib import Path
+
+        from baham.forex_evaluation import run_forex_evaluation
+
+        with patch.dict("os.environ", {"BAHAM_STRICT_COMPARISON": "false"}):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(ValueError, "BAHAM_STRICT_COMPARISON"):
+                    run_forex_evaluation(
+                        Path("data/tasks/long_horizon_forex.jsonl"),
+                        Path(tmp),
+                        architectures=[
+                            Architecture.BUDGETED_RETRIEVAL,
+                            Architecture.BAHAM,
+                        ],
+                        limit=1,
+                        seeds=[0],
+                    )

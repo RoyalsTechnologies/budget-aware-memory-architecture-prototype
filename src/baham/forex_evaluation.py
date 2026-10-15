@@ -88,6 +88,17 @@ def run_forex_evaluation(
         raise ValueError(f"No forex tasks found in {tasks_path}")
 
     archs = list(architectures or BENCHMARK_ARCHITECTURES)
+    if any(a.is_paper_baseline for a in archs) and not strict_comparison():
+        # Paper-faithful baselines always run strict; comparing them with
+        # architectures that still get salvage, steering and nudges would be
+        # a mixed comparison. Require the experiment-wide strict mode.
+        mixed = [a.value for a in archs if not a.is_paper_baseline]
+        if mixed:
+            raise ValueError(
+                "Paper-faithful baselines run in strict comparison mode; set "
+                "BAHAM_STRICT_COMPARISON=true so "
+                f"{', '.join(mixed)} run under the same conditions."
+            )
     regimes = list(budget_regimes or list(BudgetRegime))
     seed_list = list(seeds) if seeds else experiment_seeds()
     if enforce_horizon is None:

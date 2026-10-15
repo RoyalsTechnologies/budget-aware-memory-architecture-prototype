@@ -146,3 +146,23 @@ Still open, because they concern BA-HAM and scoring rather than baseline fidelit
 - the standing rule's placement in the goal.
 
 A new pre-registered live run is needed before any comparison with these baselines is reported.
+
+## Final verification (2026-10-15)
+
+Two rounds of independent adversarial audits re-checked the four paper-faithful baselines. The auditors did not write the code. Each round drove the real agent loop through adversarial scenarios, followed by a live run on llama3.2-3b. Final verdicts, all under strict comparison mode (enforced for these baselines):
+
+| Configuration | Verdict |
+|---|---|
+| `hiagent_paper` | Faithful with stated departures |
+| `apc_paper` | Faithful with stated departures |
+| `budgeted_retrieval` | Faithful with stated departures |
+| `adaptive_rag` | Faithful with stated departures |
+
+All departures are listed in `docs/BASELINES_PAPER_FAITHFUL_SPEC.md`. `run_forex_evaluation` refuses to compare paper baselines with other architectures unless `BAHAM_STRICT_COMPARISON=true`.
+
+The live strict-mode run showed that the 3B model rarely completes the tasks once the harness stops helping, so every architecture scored at or near zero. A meaningful live comparison therefore needs a stronger model.
+
+Still open:
+
+- BA-HAM's rolling window, tool-output compaction and final-step recall cue: specify them as part of BA-HAM, or remove them.
+- `max_steps` greater than the horizon floor in the next run's task file.
