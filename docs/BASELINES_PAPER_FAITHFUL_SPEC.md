@@ -45,7 +45,7 @@ This specification follows the fidelity audit (`docs/ARCHITECTURE_FIDELITY_AUDIT
 
 ## Budgeted Retrieval (Lewis et al., NeurIPS 2020): `budgeted_retrieval`
 
-The thesis's central comparator, implemented as RAG under the regime's budget.
+The thesis's central comparator: retrieval-augmented generation in its frozen retrieve-then-read form (Lewis et al., 2020), with the BM25 retriever the paper itself evaluates (§4, Table 6), under the regime's budget. It is not trained RAG: there is no joint training of retriever and generator and no marginalisation over documents. Verified against the full text of `docs/RetrievalAG.pdf`.
 
 | Mechanism | Paper | Implementation |
 |---|---|---|
