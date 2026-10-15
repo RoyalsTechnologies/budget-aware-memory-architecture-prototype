@@ -9,7 +9,16 @@ This specification follows the fidelity audit (`docs/ARCHITECTURE_FIDELITY_AUDIT
   - Every departure from the paper is forced by the setting and is stated here, not hidden.
   - Each mechanism has a test that fails if it stops operating, written in the live observation format (the audit found that store-format tests hid live defects).
 
-## Shared rules for the three faithful baselines
+## Comparison set
+
+Decision (2026-10-15): comparisons keep the thesis's three baselines, in their paper-faithful versions: `budgeted_retrieval`, `hiagent_paper` and `apc_paper`, against BA-HAM (`PAPER_COMPARISON_ARCHITECTURES` in `src/baham/coding_evaluation.py`). `adaptive_rag` remains implemented and tested but is excluded from the comparison set.
+
+Two limitations of this set are stated, not hidden:
+
+- APC is a cross-task plan cache aimed at serving cost rather than a factual memory, and each task occurs once per stream, so it is expected to run mostly with a cold cache. It is reported as the comparator for BA-HAM's plan-cache tier.
+- The set includes no plain sliding-window or full-context control in the live run, so the share of BA-HAM's live saving due to its context window, rather than its memory tiers, is not isolated.
+
+## Shared rules for the faithful baselines
 
 | Rule | Detail |
 |---|---|

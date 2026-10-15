@@ -25,6 +25,18 @@ BENCHMARK_ARCHITECTURES = (
     Architecture.BAHAM,
 )
 
+# Comparison set for runs after the 2026-10-15 fidelity audit: BA-HAM against
+# the paper-faithful versions of the thesis's three baselines
+# (docs/BASELINES_PAPER_FAITHFUL_SPEC.md). BENCHMARK_ARCHITECTURES above is the
+# legacy set that produced the results reported to date. Adaptive-RAG is
+# implemented and tested but is not part of this comparison set.
+PAPER_COMPARISON_ARCHITECTURES = (
+    Architecture.BUDGETED_RETRIEVAL,
+    Architecture.HIAGENT_PAPER,
+    Architecture.APC_PAPER,
+    Architecture.BAHAM,
+)
+
 
 @dataclass
 class CodingEvalRow:
