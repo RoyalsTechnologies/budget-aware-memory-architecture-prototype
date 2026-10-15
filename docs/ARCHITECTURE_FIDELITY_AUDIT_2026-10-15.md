@@ -164,5 +164,5 @@ The live strict-mode run showed that the 3B model rarely completes the tasks onc
 
 Still open:
 
-- BA-HAM's rolling window, tool-output compaction and final-step recall cue: specify them as part of BA-HAM, or remove them.
+- Resolved: BA-HAM's context window is specified as part of BA-HAM, with a full-transcript ablation (`BAHAM_CONTEXT_WINDOW=false`). Prompt-side tool-output compaction is off in strict mode, and `tests/test_fairness.py` checks that the agent loop is identical for every architecture.
 - `max_steps` greater than the horizon floor in the next run's task file.

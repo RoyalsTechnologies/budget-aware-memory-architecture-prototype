@@ -942,9 +942,11 @@ threshold, admission gates and the cost and risk weights used in ranking.
 Strict regimes retrieve less and penalise cost and risk more heavily; generous
 regimes admit more at a lower cost penalty. The admission gates remain in force
 in every regime, which is why relaxing the weights does not by itself admit
-poisoned material. These limits govern the deterministic store; in the live
-agent the window is the model's own prompt budget, and the same controller
-decides which memories enter that prompt.
+poisoned material. These limits govern the memory pack in both protocols. In the live agent,
+BA-HAM's prompt is a fixed context window: the system prompt, the task, the
+latest tool result and the current step carrying the memory pack. Earlier steps
+are not replayed, so the pack, bounded by these limits, is the only route by
+which earlier information reaches the model.
 
 ### 3.3.2 Stress Conditions
 
@@ -1036,8 +1038,8 @@ tier under capacity pressure.
 All agents, whether simulated or live, interact with the store through a single
 seam consisting of two operations: *retrieve*, which assembles a pack of
 memories subject to the budget, and *write*, which records new observations and
-performs maintenance. Confining architectural variation to this seam makes the comparison in Chapter Four one of memory policies rather than of orchestrations, because every condition shares the same goal, tool
-surface, step cap and scoring.
+performs maintenance. Every condition shares the same agent loop, goal, tool
+surface, tool-output presentation, step cap and scoring, so the comparison in Chapter Four is one of memory architectures rather than of orchestrations. Each architecture does, however, define its own context policy, that is, which part of the episode its prompt contains, because that is part of how a memory architecture bounds cost. BA-HAM's prompt holds the system prompt, the task, the latest tool result and the current step with its memory pack. HiAgent's holds its subgoal summaries and the current subgoal's actions and observations. Budgeted Retrieval's holds the query, the latest observation and the retrieved passages. APC's executor keeps the full transcript and adds the planner's message.
 
 Two guarantees are enforced on every write, outside the model's action stream.
 If semantic memory is enabled, the fact index is refreshed. If the episodic
@@ -1055,9 +1057,10 @@ always reported, because the efficient operating point is expected to exchange a
 *Retrieval policy.* Retrieval proceeds in a fixed order. A recall query returns the fact index alone, with the generous regime permitted to append at
 most one provenance source. A non-recall query returns a matched plan-cache
 template together with the index when one is present, and otherwise returns an
-empty pack, so that the live transcript is not replayed as episodic context —
-a deliberate token-control decision justified by the fact that mid-horizon tool
-observations are already present in the conversation. When neither shortcut
+empty pack, so that earlier episodic context is not replayed —
+a deliberate token-control decision: under BA-HAM's context window the latest
+tool observation is already in the prompt, and earlier observations reach the
+model only through the fact index when a recall is required. When neither shortcut
 applies, items are scored by the utility function, the fact index is pinned
 when present, and the remainder is packed by utility and novelty until the
 budget is exhausted.

@@ -428,6 +428,7 @@ class RealMemoryAgent:
         harness_steering: bool | None = None,
         baseline_options: dict[str, Any] | None = None,
         strict_comparison: bool | None = None,
+        baham_context_window: bool | None = None,
     ):
         self.goal = goal
         self.tools = tools
@@ -473,6 +474,15 @@ class RealMemoryAgent:
             cfg_strict_comparison()
             if strict_comparison is None
             else bool(strict_comparison)
+        )
+        from ..config import baham_context_window as cfg_context_window
+
+        # BA-HAM's context window is part of its specification; False is the
+        # full-transcript ablation (config.baham_context_window).
+        self.baham_context_window = (
+            cfg_context_window()
+            if baham_context_window is None
+            else bool(baham_context_window)
         )
         if self.architecture.is_paper_baseline:
             # Paper-faithful baselines are only faithful under strict
@@ -1092,13 +1102,17 @@ class RealMemoryAgent:
         )
 
     def _messages_for_llm(self, messages: list[dict[str, str]]) -> list[dict[str, str]]:
-        """BA-HAM-only rolling window. Baselines keep the full transcript.
+        """BA-HAM's context window (part of its specification).
 
-        The window starts as soon as the chat has a middle to drop. Finish
-        turns keep the opening plus the latest turn. A fact digest is inserted
-        only when that turn does not already carry the index.
+        BA-HAM's prompt keeps the system prompt and task, then the latest turns
+        only: the latest tool result and the current step with its memory pack.
+        Outside strict comparison, finish turns keep only the latest turn and a
+        fact digest may be inserted (BA-HAM nudges, off in strict mode). Other
+        architectures define their own context policy (paper baselines through
+        their policy; legacy baselines keep the full transcript).
+        ``baham_context_window=False`` is the full-transcript ablation.
         """
-        if not self.architecture.is_baham_family:
+        if not self.architecture.is_baham_family or not self.baham_context_window:
             return messages
         if len(messages) <= 3:
             return messages

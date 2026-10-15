@@ -81,6 +81,23 @@ def strict_comparison() -> bool:
     }
 
 
+def baham_context_window() -> bool:
+    """BA-HAM's context window (``BAHAM_CONTEXT_WINDOW``), default on.
+
+    BA-HAM's specified context policy keeps the system prompt, the task, the
+    latest tool result and the current step with its memory pack. Setting it
+    to false is an ablation that gives BA-HAM the full transcript instead, so
+    the share of its token saving due to the window can be measured.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_CONTEXT_WINDOW", "true").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+
+
 def rule_gate() -> bool:
     """Whether the finish-gate (restate the standing rule before finishing) is on.
 

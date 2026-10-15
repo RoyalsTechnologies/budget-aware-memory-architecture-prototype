@@ -246,7 +246,7 @@ The gap addressed by this work is therefore specific. Budgeted retrieval caps co
 Each item carries content, tier, step, salience, trust, risk, stale and poisoned flags, source identifiers, and metadata. Token cost is the tokenizer length of the content.
 
 \begin{enumerate}
-  \item \textbf{Working memory} holds the immediate step: the active subgoal, tool input, and latest observation. It is volatile. On live agent loops the latest observation is already in the chat transcript, so the retriever skips working-memory items to avoid duplicating them.
+  \item \textbf{Working memory} holds the immediate step: the active subgoal, tool input, and latest observation. It is volatile. On live agent loops the latest observation is already in BA-HAM's context window, so the retriever skips working-memory items to avoid duplicating them.
   \item \textbf{Episodic memory} stores chronological observations with provenance. It is the exact-evidence tier and the first tier evicted under archive pressure.
   \item \textbf{Semantic memory} stores a compact, provenance-linked evidence index of trusted facts derived from episodic items. Delayed recall is designed to ride this index rather than a full transcript.
   \item \textbf{Plan-cache memory} stores successful procedural templates keyed by task constraints. A finished template can be reused; an incomplete same-run template is not re-injected on every step, because the live transcript already contains that workflow.
@@ -328,7 +328,7 @@ Candidates are sorted by \(U(m)\). A diversity filter then rejects an item whose
 \end{equation}
 Packing also stops at \texttt{max\_retrievals\_per\_step} and \texttt{max\_context\_tokens}.
 
-Algorithm~\ref{alg:retrieve} is the retrieval order used by the utility path. Recall queries return the fact index alone. A generous budget may append one provenance source; strict and balanced budgets do not, and a plan template is not added to a recall pack. Non-recall queries return a finished plan-cache hit plus the index when present, and otherwise return an empty pack so the live transcript is not replayed as episodic context. That omission is a token-control decision: mid-horizon tool observations are already in the chat.
+Algorithm~\ref{alg:retrieve} is the retrieval order used by the utility path. Recall queries return the fact index alone. A generous budget may append one provenance source; strict and balanced budgets do not, and a plan template is not added to a recall pack. Non-recall queries return a finished plan-cache hit plus the index when present, and otherwise return an empty pack so the live transcript is not replayed as episodic context. That omission is a token-control decision: under BA-HAM's context window the latest tool observation is already in the prompt, and earlier observations reach the model only through the fact index on recall.
 
 \begin{algorithm}[ht]
 \caption{\baham{} retrieval under a budget}
@@ -425,7 +425,7 @@ The lexical weight favors exact strings, which delayed recall of measurements re
 \subsection{Agent Loop and Baselines}
 \label{sec:loop}
 
-The environment agent receives a goal and a step index, retrieves a pack, appends it to the prompt, and emits a JSON action that is either a tool call or \texttt{finish}. Tool observations are written back through the controller. A legacy loop and a LangGraph-compatible path share this seam. Changing the architecture changes memory behavior only. The Forex Portfolio Manager agent, goals, tools, model interface, and success checks stay shared; BA-HAM, HiAgent, APC, and Budgeted Retrieval are memory-controller backends, not separate forex agents or separate trading policies.
+The environment agent receives a goal and a step index, retrieves a pack, appends it to the prompt, and emits a JSON action that is either a tool call or \texttt{finish}. Tool observations are written back through the controller. A legacy loop and a LangGraph-compatible path share this seam. The agent loop, tools, tool-output presentation and scoring are shared; each architecture defines its own memory and its own context policy, that is, which part of the episode its prompt contains. BA-HAM's prompt is a fixed window: the system prompt, the task, the latest tool result and the current step carrying its memory pack. The Forex Portfolio Manager agent, goals, tools, model interface, and success checks stay shared; BA-HAM, HiAgent, APC, and Budgeted Retrieval are memory-controller backends, not separate forex agents or separate trading policies.
 
 The baselines are paper-aligned mechanisms in the same codebase.
 

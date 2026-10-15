@@ -74,6 +74,7 @@ def run_forex_evaluation(
     """
     from .config import (
         agent_temperature,
+        baham_context_window,
         harness_steering,
         rule_gate,
         strict_comparison,
@@ -134,6 +135,7 @@ def run_forex_evaluation(
                 "rule_gate": rule_gate() and not strict_comparison(),
                 "strict_comparison": strict_comparison(),
                 "paper_baselines_strict": True,
+                "baham_context_window": baham_context_window(),
                 "strict_architectures": [
                     a.value
                     for a in archs

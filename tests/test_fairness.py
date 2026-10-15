@@ -146,3 +146,34 @@ class EpisodeFairnessTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BahamContextWindowTest(unittest.TestCase):
+    """BA-HAM's specified context policy, and its full-transcript ablation."""
+
+    SCRIPT = [
+        json.dumps({"thought": "t", "action": "account_summary", "args": {}}),
+        json.dumps({"thought": "t", "action": "get_prices", "args": {"instruments": "EUR_USD"}}),
+        json.dumps({"thought": "t", "action": "get_rsi", "args": {"instrument": "EUR_USD"}}),
+        json.dumps({"thought": "t", "action": "finish", "args": {}, "final_answer": "HOLD"}),
+    ]
+
+    def contexts(self, window: bool):
+        agent = make("baham", baham_context_window=window)
+        chat = FakeChat(self.SCRIPT)
+        with patch("baham.agents.base.call_chat", side_effect=chat):
+            agent.run("forex", orchestrator="langgraph")
+        return chat.agent_calls
+
+    def test_window_is_system_goal_latest_result_and_step(self):
+        last = self.contexts(True)[-1]
+        self.assertEqual(len(last), 4)
+        self.assertEqual(last[0]["role"], "system")
+        self.assertIn("Goal:\n", last[1]["content"])
+        self.assertTrue(last[2]["content"].startswith("Tool `get_rsi` result:"))
+        self.assertTrue(last[3]["content"].startswith("Step 4/6"))
+
+    def test_ablation_gives_the_full_transcript(self):
+        last = self.contexts(False)[-1]
+        self.assertGreater(len(last), 4)
+        self.assertTrue(any("Tool `account_summary` result:" in m["content"] for m in last))
