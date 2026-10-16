@@ -525,6 +525,9 @@ class RealMemoryAgent:
         self._controller: MemoryController = self._sim
         self._task = self._build_real_agent_task()
         self._baham_finish_nudged = False
+        # BA-HAM episodic action ledger: (step, action, args) of its own tool
+        # calls, written on every store (see _baham_action_ledger_text).
+        self._baham_actions: list[tuple[int, str, str]] = []
         self._policy_rule_recall = False
         self._sim.begin_trajectory(
             run_id=self.run_id,
@@ -1133,17 +1136,51 @@ class RealMemoryAgent:
             window = head + [digest] + list(messages[-tail_n:])
         return window
 
+    def _baham_action_ledger_text(self, max_entries: int = 8) -> str:
+        """BA-HAM's episodic action ledger as one compact memory line.
+
+        Lists BA-HAM's own completed tool calls, grouped by (action, args) with
+        the steps they ran at, most recent last. It states facts only, with no
+        instruction; it is part of BA-HAM's memory pack and is charged to its
+        tokens like any other prompt text.
+        """
+        if not self._baham_actions:
+            return ""
+        grouped: dict[tuple[str, str], list[int]] = {}
+        for step, action, args in self._baham_actions:
+            grouped.setdefault((action, args), []).append(step)
+        entries = sorted(grouped.items(), key=lambda kv: kv[1][-1])[-max_entries:]
+        parts = []
+        for (action, args), steps in entries:
+            arg_text = "" if args in ("", "{}") else f" {args}"
+            when = ",".join(str(s) for s in steps[-3:])
+            more = f" (+{len(steps) - 3} earlier)" if len(steps) > 3 else ""
+            parts.append(f"{action}{arg_text} @ step {when}{more}")
+        return "Memory, actions so far: " + "; ".join(parts)
+
+    def _baham_report_window(self, step: int) -> bool:
+        """True from the step before the report is accepted, or after a refused finish."""
+        floor = min(self.horizon_floor, self.max_steps) if self.horizon_floor else 0
+        if floor > 0 and step >= floor - 1:
+            return True
+        logs = list(getattr(self, "_current_logs", []) or [])
+        return bool(logs) and logs[-1].action == "blocked_finish"
+
     def _memory_query(self, step: int) -> str:
         """Build the retrieve query for an agent loop step.
 
         Near the end of the budgeted horizon, add an explicit recall cue so
-        BA-HAM pins the compact fact index for the final deliverable.
+        BA-HAM pins the compact fact index for the final deliverable. In strict
+        comparison mode the cue also fires from the step before the report is
+        accepted (the shared step prompt states that step) and right after a
+        refused finish, so the index is present whenever a report can be made.
         """
         query = f"{self.goal} step {step}"
         if (
             step >= max(1, self.max_steps - 1)
             or self._baham_should_nudge_finish()
             or self._policy_rule_recall
+            or (self.strict_comparison and self._baham_report_window(step))
         ):
             query += " recall earlier evidence for final deliverable"
         if self._policy_rule_recall:
@@ -1224,23 +1261,32 @@ class RealMemoryAgent:
             progress = self._baham_tool_progress()
             if progress:
                 nudge += "\n" + progress
+        if self.architecture.is_baham_family and self.strict_comparison:
+            ledger = self._baham_action_ledger_text()
+            if ledger:
+                mem_text = f"{mem_text}\n{ledger}" if mem_text else ledger
         pair_line = self._pair_progress_line(
             list(getattr(self, "_current_logs", []) or [])
         )
         if pair_line:
             nudge += "\n" + pair_line
+        header = f"Step {step}/{self.max_steps}"
+        floor = min(self.horizon_floor, self.max_steps) if self.horizon_floor else 0
+        if self.strict_comparison and floor > 0:
+            # Shared protocol fact, identical for every architecture: when the
+            # final report is accepted. Without it, an agent refused once has
+            # no way to know when finishing becomes possible.
+            header += f" (the final report is accepted from step {floor})"
         if mem_text:
             return (
-                f"Step {step}/{self.max_steps}\n"
+                f"{header}\n"
                 f"Retrieved memory:\n{mem_text}"
                 f"{nudge}\n\n"
                 "Choose the next JSON action."
             )
         if nudge:
-            return (
-                f"Step {step}/{self.max_steps}{nudge}\n\nChoose the next JSON action."
-            )
-        return f"Step {step}/{self.max_steps}\nChoose the next JSON action."
+            return f"{header}{nudge}\n\nChoose the next JSON action."
+        return f"{header}\nChoose the next JSON action."
 
     def _retrieve_context(
         self, query: str, *, step: int | None = None
@@ -1258,6 +1304,13 @@ class RealMemoryAgent:
     ) -> None:
         if self.paper_policy is not None:
             return  # the policy records observations itself (on_observation)
+        if self.architecture.is_baham_family and observation.startswith("Tool "):
+            head = observation.split(" result=", 1)[0]
+            parts = head.split(" args=", 1)
+            action = parts[0][len("Tool ") :].strip()
+            args = parts[1].strip() if len(parts) > 1 else "{}"
+            if not action.lower().startswith(("error", "unknown")):
+                self._baham_actions.append((step, action, args))
         action_plan = plan or self.goal
         self._controller.write(self._task, step, observation, action_plan)
 

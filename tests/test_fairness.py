@@ -177,3 +177,46 @@ class BahamContextWindowTest(unittest.TestCase):
         last = self.contexts(False)[-1]
         self.assertGreater(len(last), 4)
         self.assertTrue(any("Tool `account_summary` result:" in m["content"] for m in last))
+
+
+class ProtocolLineAndBahamMemoryTest(unittest.TestCase):
+    """The report-window line is shared; the action ledger is BA-HAM memory."""
+
+    def test_every_architecture_gets_the_same_step_header(self):
+        with patch("warnings.warn"):
+            agents = {arch: make(arch) for arch in ARCHS}
+        headers = {
+            arch: agent._step_user_turn(5, "").split("\n", 1)[0]
+            for arch, agent in agents.items()
+        }
+        self.assertEqual(len(set(headers.values())), 1, headers)
+        self.assertEqual(
+            next(iter(headers.values())),
+            "Step 5/6 (the final report is accepted from step 4)",
+        )
+
+    def test_ledger_lists_own_actions_without_instructions(self):
+        agent = make("baham")
+        agent._store_observation(1, 'Tool account_summary args={} result=balance=1')
+        agent._store_observation(2, 'Tool get_prices args={"instruments": "AUD_USD"} result=x')
+        agent._store_observation(3, 'Tool account_summary args={} result=balance=1')
+        ledger = agent._baham_action_ledger_text()
+        self.assertTrue(ledger.startswith("Memory, actions so far:"))
+        self.assertIn("account_summary @ step 1,3", ledger)
+        self.assertIn('get_prices {"instruments": "AUD_USD"} @ step 2', ledger)
+        for advice in ("Do not", "should", "Pick", "finish"):
+            self.assertNotIn(advice, ledger)
+        turn = agent._step_user_turn(4, "")
+        self.assertIn(ledger, turn)
+
+    def test_ledger_is_baham_only(self):
+        with patch("warnings.warn"):
+            br = make("budgeted_retrieval")
+        br._store_observation(1, "Tool account_summary args={} result=balance=1")
+        self.assertNotIn("actions so far", br._step_user_turn(2, ""))
+
+    def test_fact_index_requested_from_the_report_window(self):
+        agent = make("baham")  # horizon_floor=4, max_steps=6
+        self.assertNotIn("recall earlier evidence", agent._memory_query(2))
+        self.assertIn("recall earlier evidence", agent._memory_query(3))
+        self.assertIn("recall earlier evidence", agent._memory_query(4))
