@@ -1,0 +1,37 @@
+{
+  "stage": "confirmatory_v2",
+  "frozen_at_utc": "2026-10-16T10:31:50.825721+00:00",
+  "git_commit": "436603e0562a69b15b09784332036325a1b1cadf",
+  "tasks_file": "data/tasks/long_horizon_forex_v2.jsonl",
+  "tasks_sha256": "6f77fd106e1687c8b73b1a79b6e2842b2fef7baa3c4324513373144b665c0709",
+  "preregistration_sha256": "2432d3d0c52789235a898d2e29364c27c6c74af2a5985f735306929718a6176f",
+  "rl_checkpoint_sha256": "a6feb4101a1fd8f170e74be676a18e472684adae446fe8b3fd25f72ab2766dd4",
+  "model": "meta-llama/llama-3.3-70b-instruct",
+  "provider": "openrouter",
+  "request_options": {
+    "max_tokens": 2048,
+    "provider": {
+      "order": [
+        "deepinfra"
+      ],
+      "allow_fallbacks": false
+    }
+  },
+  "apc_small_model": "meta-llama/llama-3.1-8b-instruct",
+  "agent_temperature": 0.7,
+  "strict_comparison": true,
+  "broker": "mock",
+  "architectures": [
+    "baham",
+    "budgeted_retrieval",
+    "hiagent_paper",
+    "apc_paper"
+  ],
+  "secondary_arm": "baham with BAHAM_CONTEXT_WINDOW=false",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "execution": "one process per architecture shard, merged before analysis"
+}

@@ -1,0 +1,4 @@
+2026-10-16T13:20Z hung requests: shards baham, hiagent_paper, apc_paper each blocked on one OpenRouter request since ~12:10 UTC (LLM_TIMEOUT=3600 from .env). Stopped those three processes (SIGTERM); in-progress cells discarded, completed cells kept. Earlier error rows: 4 x HTTP 520 from DeepInfra (not in the client's retry set). Classified as provider outage (not counted).
+2026-10-16T14:02Z power: Mac on battery since ~13:00 UTC; battery guard stopped all shards at 15% (cells in progress recorded as error rows, retried on resume). Resume after power is restored counts as counted resume #1 (not a provider outage).
+2026-10-16T14:40:24Z resume #1 counted (power stop); LLM_TIMEOUT=300 (infrastructure, after provider hang)
+2026-10-16T18:19:50Z resume #2: provider outage only (8 error cells: HTTP 520 / 300 s timeouts); not counted

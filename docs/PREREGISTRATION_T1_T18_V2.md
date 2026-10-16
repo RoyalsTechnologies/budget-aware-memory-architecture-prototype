@@ -69,4 +69,8 @@ BA-HAM was developed only on `data/tasks/dev_forex.jsonl` (disjoint from T1–T1
 
 ## 9. Deviations
 
-None yet.
+Run: launched 2026-10-16 10:31 UTC at commit 436603e; finished 18:44 UTC; 270/270 cells, 0 error rows; 54/54 instances used (none excluded). Ledger: `outputs/prereg_t1_t18_v2/resume_ledger.txt`.
+
+- **V1 (infrastructure, provider hang).** From about 12:10 UTC the BA-HAM, HiAgent and APC shards each sat on one OpenRouter request for over an hour, because the client timeout came from `.env` (`LLM_TIMEOUT=3600`, set for local Ollama). The three processes were stopped at 13:20 UTC. In-progress cells were discarded and completed cells kept. All later passes ran with `LLM_TIMEOUT=300`. This is a client setting, not a registered condition. It changes no prompt, model, decoding or scoring.
+- **V2 (provider errors).** DeepInfra returned HTTP 520 on several requests (the client retries 500/502/503/504 but not 520), and some requests exceeded the 300 s timeout. Each became an error row and was retried on resume, as §7 specifies.
+- **V3 (resumes).** Counted resume #1: the Mac ran on battery from about 13:00 UTC, and a battery guard stopped all shards at 15% (14:02 UTC); the run resumed on mains power at 14:40 UTC. Uncounted provider-outage resume: 18:19 UTC, retrying 8 error cells (HTTP 520 and timeouts). Total counted resumes: 1 of the 3 allowed.
