@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
+import os
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -20,6 +22,7 @@ from .coding_evaluation import (
 from .costing import annotate_token_step_split
 from .config import agent_model
 from .experiment_protocol import evaluation_manifest, write_manifest
+from .llm import request_options
 from .models import Architecture, BudgetRegime
 
 DEFAULT_FOREX_TASKS = Path("data/tasks/long_horizon_forex.jsonl")
@@ -136,10 +139,12 @@ def run_forex_evaluation(
                 "strict_comparison": strict_comparison(),
                 "paper_baselines_strict": True,
                 "baham_context_window": baham_context_window(),
+                "apc_small_model": os.getenv("BAHAM_APC_SMALL_MODEL", "")
+                or "llama3.2:1b",
+                "llm_request_options": request_options(),
+                "rl_checkpoint": _rl_checkpoint_record(),
                 "strict_architectures": [
-                    a.value
-                    for a in archs
-                    if strict_comparison() or a.is_paper_baseline
+                    a.value for a in archs if strict_comparison() or a.is_paper_baseline
                 ],
                 "harness_steering": harness_steering(),
                 "resumed": resume,
@@ -224,6 +229,17 @@ def run_forex_evaluation(
     return rows
 
 
+def _rl_checkpoint_record() -> dict[str, object]:
+    """Path and SHA-256 of the learned BA-HAM controller the run would load."""
+    from .rl.controller import default_checkpoint_path, rl_disabled
+
+    path = default_checkpoint_path()
+    if rl_disabled() or not path.is_file():
+        return {"path": str(path), "sha256": None, "loaded": False}
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {"path": str(path), "sha256": digest, "loaded": True}
+
+
 def _baseline_options(
     arch: Architecture, out_dir: Path, *, seed: int, regime: BudgetRegime
 ) -> dict[str, object]:
@@ -234,9 +250,15 @@ def _baseline_options(
     regime, and never leaks between arms or seeds.
     """
     if arch is Architecture.APC_PAPER:
-        return {
+        options: dict[str, object] = {
             "cache_path": out_dir / "apc_cache" / f"seed{seed}_{regime.value}.json"
         }
+        small = os.getenv("BAHAM_APC_SMALL_MODEL", "").strip()
+        if small:
+            # The small LM for keyword extraction, adaptation and filtering
+            # (Zhang et al. use Llama-3.1-8B as the small planner).
+            options["small_model"] = small
+        return options
     return {}
 
 

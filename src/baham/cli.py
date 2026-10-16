@@ -195,6 +195,10 @@ def main(argv: list[str] | None = None) -> None:
             "agentic_plan_caching",
             "baham",
             "baham_utility",
+            "budgeted_retrieval",
+            "hiagent_paper",
+            "apc_paper",
+            "adaptive_rag",
         ],
         help=(
             "architecture to evaluate (repeatable; default: fixed_rag, hiagent, "

@@ -40,12 +40,18 @@ from .stats import (
 
 REFERENCE = "baham"
 BASELINES = ("fixed_rag", "hiagent", "agentic_plan_caching")
+# Paper-faithful baselines (docs/BASELINES_PAPER_FAITHFUL_SPEC.md); used when
+# present in the run, otherwise the legacy set above.
+PAPER_BASELINES = ("budgeted_retrieval", "hiagent_paper", "apc_paper")
 NONINFERIORITY_MARGIN = 0.10
 LABELS = {
     "baham": "BA-HAM",
     "fixed_rag": "Budgeted Retrieval",
     "hiagent": "HiAgent",
     "agentic_plan_caching": "APC",
+    "budgeted_retrieval": "Budgeted Retrieval",
+    "hiagent_paper": "HiAgent",
+    "apc_paper": "APC",
 }
 METRICS = {
     "success": lambda r: float(r["success"]),
@@ -115,8 +121,13 @@ def analyze(
 ) -> PreregReport:
     arm_rows = {name: _load(path) for name, path in arms.items()}
     archs_present = {r["architecture"] for rows in arm_rows.values() for r in rows}
-    compared = [a for a in (REFERENCE, *BASELINES) if a in archs_present]
-    baselines = [b for b in BASELINES if b in compared]
+    candidates = (
+        PAPER_BASELINES
+        if any(b in archs_present for b in PAPER_BASELINES)
+        else BASELINES
+    )
+    compared = [a for a in (REFERENCE, *candidates) if a in archs_present]
+    baselines = [b for b in candidates if b in compared]
 
     def inst(r):
         return (r["task_id"], int(r["seed"]))

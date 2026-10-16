@@ -85,6 +85,27 @@ def extract_completion_content(data: Any, *, model: str | None = None) -> str:
     return str(content).strip()
 
 
+def request_options() -> dict[str, Any]:
+    """Experiment-wide request options, identical for every call and architecture.
+
+    ``AGENT_MAX_TOKENS`` caps each completion (guards against runaway
+    generation). ``OPENROUTER_PROVIDER`` pins OpenRouter to one hosting
+    provider with fallbacks disabled, so every call is served by the same
+    deployment (quantisation can differ between providers). Both are off
+    unless set.
+    """
+    import os
+
+    options: dict[str, Any] = {}
+    max_tokens = os.getenv("AGENT_MAX_TOKENS", "").strip()
+    if max_tokens.isdigit() and int(max_tokens) > 0:
+        options["max_tokens"] = int(max_tokens)
+    provider = os.getenv("OPENROUTER_PROVIDER", "").strip()
+    if provider and llm_provider_name() == "openrouter":
+        options["provider"] = {"order": [provider], "allow_fallbacks": False}
+    return options
+
+
 def call_chat(
     messages: list[dict[str, str]],
     model: str | None = None,
@@ -95,11 +116,12 @@ def call_chat(
     timeout = _resolve_timeout(timeout)
     api_key, base_url = llm_credentials()
     resolved_model = model or agent_model()
-    payload = {
+    payload: dict[str, Any] = {
         "model": resolved_model,
         "temperature": temperature,
         "messages": messages,
     }
+    payload.update(request_options())
     body = json.dumps(payload).encode("utf-8")
     started = time.perf_counter()
     data = None
