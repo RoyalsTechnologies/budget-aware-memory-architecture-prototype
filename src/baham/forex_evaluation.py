@@ -78,7 +78,9 @@ def run_forex_evaluation(
     from .config import (
         agent_temperature,
         baham_context_window,
+        baham_task_card,
         harness_steering,
+        perturbation_condition,
         rule_gate,
         strict_comparison,
     )
@@ -139,6 +141,8 @@ def run_forex_evaluation(
                 "strict_comparison": strict_comparison(),
                 "paper_baselines_strict": True,
                 "baham_context_window": baham_context_window(),
+                "baham_task_card": baham_task_card(),
+                "perturbation": perturbation_condition(),
                 "apc_small_model": os.getenv("BAHAM_APC_SMALL_MODEL", "")
                 or "llama3.2:1b",
                 "llm_request_options": request_options(),
@@ -188,6 +192,7 @@ def run_forex_evaluation(
                             baseline_options=_baseline_options(
                                 arch, out_dir, seed=seed, regime=regime
                             ),
+                            perturbation_seed=seed,
                             out_dir=(
                                 out_dir
                                 / "runs"

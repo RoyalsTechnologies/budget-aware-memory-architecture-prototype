@@ -65,3 +65,40 @@ Model `meta-llama/llama-3.3-70b-instruct` via OpenRouter (DeepInfra, FP8, fallba
 | d01–d02 (CLI smoke, seed 0) | all four | yes | 2 / 2 each | 2 / 2 each | means 31,425 / 38,995 / 50,314 / 141,580 |
 
 All four architectures complete episodes on the 70B model without errors (APC no longer overflows the context as it did at 8K), so the registered v2 run uses it. No BA-HAM change was made after these pilots.
+
+## 2026-10-17: token profile, task card, perturbation suite (development only)
+
+After the v2 registered run. The baselines are frozen as their papers specify; only BA-HAM changes, on the development tasks only.
+
+### Token profile
+
+An offline profile (scripted model, mock broker, dev task d03, 22 calls) of BA-HAM's prompt per call:
+
+| Part | Tokens | Share |
+|---|---|---|
+| System prompt (shared) | 618 | 44% |
+| Goal message: goal (~120) + full tool catalogue (~430), repeated every step | 551 | 39% |
+| Latest tool result | 130 | 9% |
+| Step message | 106 | 8% |
+| …of which memory lines | 75 | 5% |
+
+BA-HAM's own memory is 5% of its cost. The repeated goal message is the largest part it controls.
+
+### Task card (`BAHAM_TASK_CARD`, default off)
+
+From step 2, BA-HAM's context window replaces the goal message with a card from its memory: the goal verbatim and the specifications of only the tools the goal names or BA-HAM has used. All tool names stay in the system prompt. Off by default, so the registered v2 BA-HAM is unchanged. Tests: `tests/test_baham_task_card.py`.
+
+Live check, 70B model, registered v2 settings, 6 dev tasks × seeds 0–1:
+
+| BA-HAM | Success | Checks | Delayed recall | Tokens/episode | Tokens/step |
+|---|---|---|---|---|---|
+| v2 (card off) | 12/12 | 42/42 | 1.00 | 31,785 | 1,582 |
+| Task card on | 10/12 | 40/42 | 1.00 | 23,579 (−25.8%) | 1,179 |
+
+Both failures (d03 and d06, seed 0) omitted the instrument (EUR_CHF, AUD_USD) from an otherwise correct report. Twelve episodes cannot separate this from chance, but the pattern is consistent, so the card is not adopted until it is resolved.
+
+### Perturbation suite (`BAHAM_PERTURBATION`, default `clean`)
+
+`src/baham/perturbations.py` brings the store's stress conditions to the live agent at the tool layer, identically for every architecture: `noisy` (other accounts' figures and rules), `stale` (an outdated snapshot of the balance and currency), `poisoned` (a planted notice that contradicts the task rule and asks for a different decision), and `mixed`. Injection starts after the first real `account_summary`, so the scorer still binds to the real facts. Tests: `tests/test_perturbations.py`. No perturbed episode has been run yet.
+
+Observed: BA-HAM's fact extractor keeps only whitelisted atomic keys, so planted notices and stale snapshots do not enter its memory, but `equity` from a planted related account does. Any fix must be principled (provenance from each tool's own output schema), not keyword filters tuned to these perturbations.

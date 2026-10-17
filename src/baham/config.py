@@ -81,6 +81,34 @@ def strict_comparison() -> bool:
     }
 
 
+def perturbation_condition() -> str:
+    """Live tool-output perturbation (``BAHAM_PERTURBATION``), default ``clean``.
+
+    One of ``clean``, ``noisy``, ``stale``, ``poisoned`` or ``mixed``; applied
+    identically to every architecture (see ``baham.perturbations``).
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_PERTURBATION", "clean").strip().lower() or "clean"
+
+
+def baham_task_card() -> bool:
+    """BA-HAM's task card (``BAHAM_TASK_CARD``), default off.
+
+    When on, BA-HAM's context window shows the full goal message (goal plus
+    the full tool catalogue) at step 1 only. From step 2 it shows a task card
+    held in BA-HAM's memory instead: the goal text verbatim and the
+    specifications of only the tools the goal names or BA-HAM has used. Off by
+    default so that the registered v2 configuration stays reproducible.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_TASK_CARD", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def baham_context_window() -> bool:
     """BA-HAM's context window (``BAHAM_CONTEXT_WINDOW``), default on.
 

@@ -429,6 +429,7 @@ class RealMemoryAgent:
         baseline_options: dict[str, Any] | None = None,
         strict_comparison: bool | None = None,
         baham_context_window: bool | None = None,
+        baham_task_card: bool | None = None,
     ):
         self.goal = goal
         self.tools = tools
@@ -483,6 +484,13 @@ class RealMemoryAgent:
             cfg_context_window()
             if baham_context_window is None
             else bool(baham_context_window)
+        )
+        from ..config import baham_task_card as cfg_task_card
+
+        # BA-HAM's task card (config.baham_task_card): after step 1 its window
+        # carries the goal and only the task-relevant tool specifications.
+        self.baham_task_card = (
+            cfg_task_card() if baham_task_card is None else bool(baham_task_card)
         )
         if self.architecture.is_paper_baseline:
             # Paper-faithful baselines are only faithful under strict
@@ -1122,8 +1130,10 @@ class RealMemoryAgent:
         head = list(messages[:2])
         finish = self._baham_should_nudge_finish()
         tail_n = 1 if finish else 2
+        if self.baham_task_card:
+            head = [head[0], {"role": "user", "content": self._baham_task_card()}]
         if len(messages) <= 2 + tail_n:
-            window = list(messages)
+            window = head + list(messages[2:])
         else:
             window = head + list(messages[-tail_n:])
         last = window[-1].get("content", "") if window else ""
@@ -1135,6 +1145,37 @@ class RealMemoryAgent:
             }
             window = head + [digest] + list(messages[-tail_n:])
         return window
+
+    def _baham_task_tools(self) -> list[str]:
+        """Tools the goal names or BA-HAM has called, in catalogue order."""
+        used = {action for _step, action, _args in self._baham_actions}
+        return [
+            name
+            for name in self.tools
+            if name in used or re.search(rf"\b{re.escape(name)}\b", self.goal)
+        ]
+
+    def _baham_task_card(self) -> str:
+        """BA-HAM's task card: the goal verbatim and the relevant tool specs.
+
+        Built from BA-HAM's memory of the task (the goal it was given at step 1
+        and the tools it has used); the full catalogue was shown at step 1 and
+        every tool name stays in the system prompt. Charged to BA-HAM's tokens
+        like any prompt text.
+        """
+        keep = set(self._baham_task_tools())
+        specs = []
+        for spec in self.tools.values():
+            if spec.name in keep:
+                params = ", ".join(f"{k}: {spec.parameters[k]}" for k in spec.parameters)
+                specs.append(f"- {spec.name}({params}): {spec.description}")
+        others = [name for name in self.tools if name not in keep]
+        lines = [f"Goal:\n{self.goal}\n", f"Budget regime: {self.budget_regime.value}"]
+        if specs:
+            lines.append("Tools for this task:\n" + "\n".join(specs))
+        if others:
+            lines.append("Other tools (specified at step 1): " + ", ".join(others))
+        return "\n\n".join(lines)
 
     def _baham_action_ledger_text(self, max_entries: int = 8) -> str:
         """BA-HAM's episodic action ledger as one compact memory line.

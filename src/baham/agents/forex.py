@@ -647,6 +647,8 @@ def run_forex_agent(
     out_dir: Path | None = None,
     horizon_floor: int = 0,
     baseline_options: dict[str, Any] | None = None,
+    perturbation: str | None = None,
+    perturbation_seed: int = 0,
 ) -> ForexAgentResult:
     """Run the Forex Portfolio Manager environment agent.
 
@@ -658,10 +660,21 @@ def run_forex_agent(
     """
     checks = [c.strip() for c in (success_checks or []) if c.strip()]
     recall_checks = [c.strip() for c in (early_checks or []) if c.strip()]
+    from ..config import perturbation_condition
+    from ..perturbations import perturb_tools
+
+    condition = perturbation or perturbation_condition()
     with create_forex_client() as client:
+        tools = perturb_tools(
+            forex_tools(client, allow_orders=allow_orders, max_units=max_units),
+            condition=condition,
+            task_id=task_id,
+            seed=perturbation_seed,
+            checks=checks,
+        )
         agent = RealMemoryAgent(
             goal,
-            forex_tools(client, allow_orders=allow_orders, max_units=max_units),
+            tools,
             architecture=architecture,
             budget_regime=budget_regime,
             model=model or agent_model(),
