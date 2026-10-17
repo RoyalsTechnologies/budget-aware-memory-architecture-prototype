@@ -715,6 +715,8 @@ def run_forex_agent(
             checks_total=total,
             delayed_recall_success=delayed_recall,
             early_checks=recall_checks,
+            model=base.model,
+            temperature=agent.temperature,
         )
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)

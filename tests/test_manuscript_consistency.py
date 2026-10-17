@@ -13,8 +13,8 @@ Tables covered: step50_live, T1_T18, the ten-seed store matrix (regenerable
 with ``baham store-matrix``), the RQ2 knockout, the RQ3 held-out comparison, the
 paired-contrast Pareto table (``baham pareto-report``), the token-gap
 decomposition (``baham token-decomposition``), the benchmark-robustness table,
-the two pre-registered label-free tables, and the two confirmatory live-run
-tables.
+the two pre-registered label-free tables, the two confirmatory live-run
+tables, and the three tables of the second registered live run.
 """
 
 from __future__ import annotations
@@ -415,6 +415,61 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
             self.assertEqual(cells[4], "Yes" if c["h1_cost_supported"] else "No", key)
             self.assertEqual(cells[5], "Yes" if c["h2_noninferior"] else "No", key)
         self.assertEqual(seen, set(contrasts))
+
+    V2_ANALYSIS = OUTPUTS / "prereg_t1_t18_v2" / "confirmatory" / "analysis"
+    V2_LABELS = {
+        "\\baham{}": "baham",
+        "Budgeted Retrieval": "budgeted_retrieval",
+        "HiAgent": "hiagent_paper",
+        "APC": "apc_paper",
+    }
+
+    def test_v2_per_architecture_table_matches_artifact(self) -> None:
+        art = _load(self.V2_ANALYSIS / "prereg_analysis.json")
+        per_arch = {x["architecture"]: x for x in art["per_arch"]}
+        seen = set()
+        for cells in _rows("tab:v2"):
+            arch = self.V2_LABELS.get(cells[0])
+            if arch is None:
+                continue
+            seen.add(arch)
+            row = per_arch[arch]
+            self._assert_triple(cells[1], row["success"], 3, f"{arch}.success")
+            self._assert_triple(cells[2], row["delayed_recall"], 3, f"{arch}.recall")
+            self._assert_triple(cells[3], row["tokens"], 0, f"{arch}.tokens")
+            self._assert_triple(cells[4], row["tokens_per_step"], 0, f"{arch}.tps")
+        self.assertEqual(seen, set(self.V2_LABELS.values()))
+
+    def test_v2_contrast_table_matches_artifact(self) -> None:
+        art = _load(self.V2_ANALYSIS / "prereg_analysis.json")
+        contrasts = {c["baseline"]: c for c in art["contrasts"]}
+        seen = set()
+        for cells in _rows("tab:v2contrasts"):
+            base = self.V2_LABELS.get(cells[0])
+            if base is None:
+                continue
+            seen.add(base)
+            c = contrasts[base]
+            self._assert_triple(cells[1], c["d_tokens_adj"], 0, f"{base}.d_tokens")
+            self._assert_triple(cells[2], c["d_success_adj"], 3, f"{base}.d_success")
+            self.assertEqual(cells[3], "Yes" if c["h1_cost_supported"] else "No", base)
+            self.assertEqual(cells[4], "Yes" if c["h2_noninferior"] else "No", base)
+        self.assertEqual(seen, set(contrasts))
+
+    def test_v2_secondary_table_matches_artifact(self) -> None:
+        art = _load(self.V2_ANALYSIS / "secondary.json")
+        savings = {x["baseline"]: x["relative_saving"] for x in art["savings"]}
+        recall = {x["baseline"]: x["d_recall"] for x in art["recall"]}
+        seen = set()
+        for cells in _rows("tab:v2secondary"):
+            base = self.V2_LABELS.get(cells[0])
+            if base is None:
+                continue
+            seen.add(base)
+            pct = {k: 100 * v for k, v in savings[base].items()}
+            self._assert_triple(cells[1], pct, 1, f"{base}.saving")
+            self._assert_triple(cells[2], recall[base], 3, f"{base}.d_recall")
+        self.assertEqual(seen, set(savings))
 
 
 if __name__ == "__main__":
