@@ -2037,22 +2037,28 @@ consequence.
 8. *No robustness claim survives.* The original store-protocol robustness to poisoned and stale content rested on keyword matching, and the label-free configuration uses no trust signal.
 9. *Live results before the second registered run used unfaithful comparators and a BA-HAM-only context policy and assist* (Section 4.4); the live task file was partially reconstructed, and the original eighteen-task table cannot be regenerated.
 10. *The domain is a single financial-reporting workflow*, and no coding or public-benchmark result is reported.
+11. *The baselines' fidelity was checked by tests and automated audits, not by independent human reviewers.*
+12. *One store table is interpreter-dependent.* The knockout table's token means are reproduced on Python 3.13 and 3.14 but differ on Python 3.12; the cause has not been isolated.
 
 ## 5.4 Future Work
 
-Six directions for future work follow, in order of priority.
+The open questions are listed in order of priority. The first three can be answered with the existing agent loop and registration procedure at small cost.
 
-*Give every architecture the same context window.* The second registered run attributes BA-HAM's saving to its context window. Running HiAgent and APC with the same window, and BA-HAM with each of theirs, would separate what the window contributes from what the memory hierarchy contributes. That is the most important open control.
+*Separate the window from the memory.* The second registered run attributes BA-HAM's saving to its context window. A registered window-only control — BA-HAM's window with no memory pack — would show directly whether the fact index is needed for success and recall, without altering any baseline. Running each baseline under BA-HAM's window would be a further control, but it departs from the baselines' papers and would have to be reported as a variant rather than as the published architecture.
 
-*Establish non-inferiority against Budgeted Retrieval.* The two architectures had identical success, but 54 instances could not exclude a difference of 0.10. A registered run with more instances, other models and the standing rules moved out of the goal message would settle the comparison and make the rule checks a test of memory.
+*Establish non-inferiority against Budgeted Retrieval.* The two architectures had identical success, but 54 instances could not exclude a difference of 0.10. On the observed variance, about 240 instances (eighteen tasks with thirteen seeds) would be needed; BA-HAM and Budgeted Retrieval are inexpensive to run, so this is a modest registered experiment.
 
-*Carry the label-free configuration into the live agent.* BA-HAM-LF is currently a store-protocol configuration. The explicit final-step signal maps directly onto the live loop's finish and horizon logic, and the segmenter onto its tool output, so a live label-free arm would be a modest extension of considerable evidential value.
+*Replicate on a second model.* Every live result rests on one model from one provider. Repeating the registered comparison on a second open model of similar size would show whether the ranking is a property of the architectures or of the model.
 
-*Execute a public-benchmark cell.* The SWE-bench Lite adapter is implemented with a pre-specified subset and official-harness scoring. A benchmark not written by the author of the system is the strongest available response to the central threat to the validity of this study.
+*Test robustness in the live agent.* A tool-layer perturbation suite is implemented (`src/baham/perturbations.py`) that adds noisy, stale and poisoned content to tool output identically for every architecture, but it has not been run. Registering it before any defence is built, and moving standing rules from the goal message into tool observations, would turn the live rule checks into a test of memory and give the study the robustness evidence it currently lacks.
 
-*Test recall that is not prompted by the request.* A store variant in which the final request names the *kind* of fact required rather than the facts themselves would separate efficient packing from unprompted recall for every architecture.
+*Evaluate on tasks not written by the author.* The SWE-bench Lite adapter is implemented with a pre-specified subset and official-harness scoring, and public tool-using benchmarks such as τ-bench would test the forex result in other domains. A benchmark not written by the author of the system is the strongest available response to the central threat to the validity of this study.
 
-*Resolve the remaining components.* The plan cache and archive should be demonstrated on workloads where they would be expected to matter, or removed from the architecture. The comparison with APC should be repeated on repeated workflows, where its cache can hit. The learned controller should be tested on a task family in which quality is not saturated, and a robustness signal that is semantic rather than lexical should be developed.
+*Reduce repeated context further.* In development tests on the six development tasks only, replacing BA-HAM's repeated goal message with a task card holding the goal and only the task's tools cut its tokens by about a quarter, with two of twelve reports omitting an instrument name. It is implemented behind a switch and would need its own registered test.
+
+*Resolve the remaining components.* The plan cache and archive should be demonstrated on workloads where they would be expected to matter, such as repeated workflows for the plan cache, or removed from the architecture; the comparison with APC should be repeated on such workflows, where its cache can hit. The learned controller should be tested on a task family in which quality is not saturated, a robustness signal that is semantic rather than lexical should be developed, and the label-free configuration should be carried into the live agent.
+
+*Independent review of the baselines.* The baselines were checked by tests and by automated adversarial audits; a review by researchers outside the project, against the source papers, would strengthen the fairness claim.
 
 ## 5.5 Final Statement
 
