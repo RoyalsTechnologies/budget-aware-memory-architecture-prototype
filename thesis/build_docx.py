@@ -296,7 +296,7 @@ def title_page(logo_xml: str) -> str:
             c("ALEXANDER ADADE", bold=True, size=26, spacing_after=120),
             c("(ID: ____________)", size=24, spacing_after=360),
             c("A THESIS SUBMITTED TO THE SCHOOL OF GRADUATE STUDIES IN PARTIAL "
-              "FULFILMENT OF THE AWARD OF DEGREE OF MASTER OF PHILOSOPHY",
+              "FULFILLMENT OF THE AWARD OF DEGREE OF MASTER OF SCIENCE IN COMPUTER SCIENCE",
               size=24, spacing_after=360),
             c("DEPARTMENT OF COMPUTER SCIENCE", bold=True, size=26,
               spacing_after=360),
