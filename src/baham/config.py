@@ -81,6 +81,22 @@ def strict_comparison() -> bool:
     }
 
 
+def context_controller_settings() -> tuple[str, str, bool]:
+    """BA-HAM's context controller: (mode, policy path, explore).
+
+    ``BAHAM_CONTEXT_CONTROLLER`` is ``off`` (default), ``teacher`` or
+    ``learned``; ``BAHAM_CONTEXT_POLICY`` is the learned checkpoint and
+    ``BAHAM_CONTEXT_EXPLORE`` samples from it (for training runs only).
+    Off by default so the registered v2 configuration stays reproducible.
+    """
+    load_dotenv()
+    mode = os.getenv("BAHAM_CONTEXT_CONTROLLER", "off").strip().lower() or "off"
+    if mode not in {"off", "teacher", "learned"}:
+        raise ValueError(f"BAHAM_CONTEXT_CONTROLLER must be off/teacher/learned, not {mode!r}")
+    explore = os.getenv("BAHAM_CONTEXT_EXPLORE", "").strip().lower() in {"1", "true", "yes", "on"}
+    return mode, os.getenv("BAHAM_CONTEXT_POLICY", "").strip(), explore
+
+
 def perturbation_condition() -> str:
     """Live tool-output perturbation (``BAHAM_PERTURBATION``), default ``clean``.
 

@@ -171,6 +171,19 @@ call account_summary, then finish immediately with those facts.
     )
 
 
+def forex_compact_system_prompt(*, max_units: int = 1000, allow_orders: bool = False) -> str:
+    """BA-HAM's compact system prompt: a verbatim slice of the full one.
+
+    It keeps the response format, tool names, decision vocabulary, order limits
+    and every rule, and drops the role prose and the workflow sections. It is
+    cut from ``forex_system_prompt`` so the two cannot disagree. Used only by
+    BA-HAM's context controller after step 1 (``baham.context_control``).
+    """
+    full = forex_system_prompt(max_units=max_units, allow_orders=allow_orders)
+    start = full.index("Respond with ONLY valid JSON:")
+    return "You are a Forex Portfolio Manager agent.\n\n" + full[start:].rstrip() + "\n"
+
+
 # Backward-compatible default (balanced demo cap of 1000).
 FOREX_PROMPT_TEMPLATE = "forex_system_prompt"
 FOREX_SYSTEM_PROMPT = forex_system_prompt(max_units=1000, allow_orders=False)
@@ -683,6 +696,9 @@ def run_forex_agent(
                 max_units=max_units,
                 allow_orders=allow_orders,
                 long_horizon=long_horizon,
+            ),
+            compact_system_prompt=forex_compact_system_prompt(
+                max_units=max_units, allow_orders=allow_orders
             ),
             horizon_floor=horizon_floor,
             baseline_options=baseline_options,

@@ -430,8 +430,12 @@ class RealMemoryAgent:
         strict_comparison: bool | None = None,
         baham_context_window: bool | None = None,
         baham_task_card: bool | None = None,
+        compact_system_prompt: str | None = None,
     ):
         self.goal = goal
+        # BA-HAM's compact system prompt for its context controller
+        # (baham.context_control); unused unless that controller is enabled.
+        self.compact_system_prompt = compact_system_prompt
         self.tools = tools
         self.architecture = Architecture(architecture)
         self.budget_regime = BudgetRegime(budget_regime)
