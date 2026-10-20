@@ -92,8 +92,15 @@ def context_controller_settings() -> tuple[str, str, bool]:
     load_dotenv()
     mode = os.getenv("BAHAM_CONTEXT_CONTROLLER", "off").strip().lower() or "off"
     if mode not in {"off", "teacher", "learned"}:
-        raise ValueError(f"BAHAM_CONTEXT_CONTROLLER must be off/teacher/learned, not {mode!r}")
-    explore = os.getenv("BAHAM_CONTEXT_EXPLORE", "").strip().lower() in {"1", "true", "yes", "on"}
+        raise ValueError(
+            f"BAHAM_CONTEXT_CONTROLLER must be off/teacher/learned, not {mode!r}"
+        )
+    explore = os.getenv("BAHAM_CONTEXT_EXPLORE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
     return mode, os.getenv("BAHAM_CONTEXT_POLICY", "").strip(), explore
 
 
@@ -105,6 +112,22 @@ def perturbation_condition() -> str:
     """
     load_dotenv()
     return os.getenv("BAHAM_PERTURBATION", "clean").strip().lower() or "clean"
+
+
+def baham_memory_pack() -> bool:
+    """BA-HAM's memory pack (``BAHAM_MEMORY_PACK``), default on.
+
+    Setting it to false is the *window-only* control: BA-HAM keeps its context
+    window, but neither its memory pack nor its action ledger reaches the
+    model, so the contribution of memory beyond the window can be measured.
+    """
+    load_dotenv()
+    return os.getenv("BAHAM_MEMORY_PACK", "true").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
 
 
 def baham_task_card() -> bool:

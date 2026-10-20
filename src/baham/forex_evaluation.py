@@ -78,6 +78,7 @@ def run_forex_evaluation(
     from .config import (
         agent_temperature,
         baham_context_window,
+        baham_memory_pack,
         baham_task_card,
         harness_steering,
         perturbation_condition,
@@ -142,6 +143,7 @@ def run_forex_evaluation(
                 "paper_baselines_strict": True,
                 "baham_context_window": baham_context_window(),
                 "baham_task_card": baham_task_card(),
+                "baham_memory_pack": baham_memory_pack(),
                 "perturbation": perturbation_condition(),
                 "apc_small_model": os.getenv("BAHAM_APC_SMALL_MODEL", "")
                 or "llama3.2:1b",

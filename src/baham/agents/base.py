@@ -431,6 +431,7 @@ class RealMemoryAgent:
         baham_context_window: bool | None = None,
         baham_task_card: bool | None = None,
         compact_system_prompt: str | None = None,
+        baham_memory_pack: bool | None = None,
     ):
         self.goal = goal
         # BA-HAM's compact system prompt for its context controller
@@ -495,6 +496,12 @@ class RealMemoryAgent:
         # carries the goal and only the task-relevant tool specifications.
         self.baham_task_card = (
             cfg_task_card() if baham_task_card is None else bool(baham_task_card)
+        )
+        from ..config import baham_memory_pack as cfg_memory_pack
+
+        # False is the window-only control: BA-HAM's window without memory.
+        self.baham_memory_pack = (
+            cfg_memory_pack() if baham_memory_pack is None else bool(baham_memory_pack)
         )
         if self.architecture.is_paper_baseline:
             # Paper-faithful baselines are only faithful under strict
@@ -1273,6 +1280,8 @@ class RealMemoryAgent:
 
     def _step_user_turn(self, step: int, mem_text: str) -> str:
         """Build the per-step user turn; omit empty memory blocks for thrift."""
+        if self.architecture.is_baham_family and not self.baham_memory_pack:
+            mem_text = ""  # window-only control: no memory reaches the model
         nudge = ""
         goal_l = self.goal.lower()
         if (
@@ -1306,7 +1315,11 @@ class RealMemoryAgent:
             progress = self._baham_tool_progress()
             if progress:
                 nudge += "\n" + progress
-        if self.architecture.is_baham_family and self.strict_comparison:
+        if (
+            self.architecture.is_baham_family
+            and self.strict_comparison
+            and self.baham_memory_pack
+        ):
             ledger = self._baham_action_ledger_text()
             if ledger:
                 mem_text = f"{mem_text}\n{ledger}" if mem_text else ledger
