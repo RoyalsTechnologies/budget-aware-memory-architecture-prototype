@@ -156,3 +156,14 @@ The checks below matter most, in rough priority order. First, read **BudgetMem's
 The literature check moves the contribution from "budget-conditioned memory" to "constrained learning for context selection". ContextBudget and BudgetMem have taken the budget-conditioning headline in 2026. What remains open is a different, more defensible question: can a small selector, steered by a cost preference, learn beyond an interpretable heuristic while a mask keeps the agent's critical context in place? The answer rests on the RL+mask versus full-system comparison. If the teacher adds nothing beyond the mask, the paper's real result is that shielded RL works for context selection. That is still publishable, but it should be framed honestly from the start.
 
 The least-cited and most valuable experiment is the unconstrained-RL omission measurement. No paper reports how often learned context policies drop the goal or other critical state, and the only published evidence points the other way. A pre-registered measurement of that rate, and of its downstream cost, would give the project a finding that holds even if a near-identical method appears before submission. In the BA-HAM regime, where memory is a small share of tokens, the context-block action is where both the savings and the risk of dropping critical state are concentrated.
+
+## Addendum (2026-10-20): BudgetMem checked against its full text
+
+The top pre-submission check was run on "Learning Query-Aware Budget-Tier Routing for Runtime Agent Memory" (BudgetMem, arXiv 2602.06025v3, ICML 2026; arXiv HTML read this session, first two-thirds of the text) [F].
+
+- **Budget is not a policy input.** The router state is an embedding of the query, the module input and a module descriptor; the cost weight λ appears only in the reward, r = r_task + λ·α·r_cost. Operating points come from varying λ ("By varying the cost weight λ, BudgetMem traces smooth, controllable frontiers"), which implies one router per λ. The paper does not state this outright, so this is an inference.
+- **No teacher, mask or fallback.** The router is trained with PPO alone.
+- **It routes memory-construction modules, not prompt composition.** Filter, entity, temporal, topic and summary modules each pick a LOW, MID or HIGH tier.
+- **It is evaluated on conversational and multi-hop QA** (LoCoMo, LongMemEval, HotpotQA). Cost–accuracy curves are given for LoCoMo only.
+
+**Consequence.** BudgetMem does not cover cost-preference conditioning: one policy taking λ, or the budget, as an input. It also does not cover teacher-guided or shielded training, or prompt composition for tool-using agents. It is a required baseline and a citation, and its λ-sweep (one router per λ) is the natural comparison for a single budget-conditioned policy.
