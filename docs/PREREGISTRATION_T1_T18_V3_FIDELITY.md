@@ -80,7 +80,9 @@ As in v2 §7.
 
 ## 9. Deviations
 
-None yet.
+Stage 1 (`window`): launched 2026-10-21 08:07 UTC at commit d704e27 and finished at 11:24 UTC. All 108 cells completed with no error rows and no resumes, so all 54 instances were used. No deviations. Report: `docs/results/T1_T18_V3_window_report.md`.
+
+Stage 2 (`fidelity`): not yet run.
 
 ## Estimated cost
 
