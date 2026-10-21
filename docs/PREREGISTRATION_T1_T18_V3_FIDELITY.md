@@ -1,6 +1,6 @@
 # Pre-registration: T1–T18 v3, baseline fidelity and window-only control
 
-Status: DRAFT (2026-10-20, branch `research/novelty`). It becomes binding when committed with the status REGISTERED and a frozen protocol card, before any v3 episode is run. Deviations after registration are logged in §9.
+Status: REGISTERED 2026-10-21 (branch `research/novelty`), approved by the author before any v3 episode was run. The commit that sets this status is the registration; each stage's protocol card records that commit and the hashes of the task file, this document and the controller checkpoint. Deviations after registration are logged in §9.
 
 ## 1. Questions
 
