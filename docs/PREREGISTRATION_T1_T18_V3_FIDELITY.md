@@ -82,7 +82,9 @@ As in v2 §7.
 
 Stage 1 (`window`): launched 2026-10-21 08:07 UTC at commit d704e27 and finished at 11:24 UTC. All 108 cells completed with no error rows and no resumes, so all 54 instances were used. No deviations. Report: `docs/results/T1_T18_V3_window_report.md`.
 
-Stage 2 (`fidelity`): not yet run.
+Stage 2 (`fidelity`): launched 2026-10-21 15:21 UTC and finished at 20:39 UTC. All 378 cells completed with no error rows and no resumes, so all 54 instances were used. It ran at commit 52fd19f, which differs from the registration commit d704e27 only in documentation and thesis files; `git diff d704e27 52fd19f -- src tests scripts data/tasks` is empty. Report: `docs/results/T1_T18_V3_fidelity_report.md`.
+
+The registered drift check flags BA-HAM's success as lower than in v2: −0.148, 95% interval −0.278 to −0.019. This is reported as found. It is one of eight drift contrasts, none of which was adjusted for multiplicity.
 
 ## Estimated cost
 

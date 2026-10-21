@@ -1,0 +1,37 @@
+{
+  "stage": "confirmatory_v3_fidelity",
+  "frozen_at_utc": "2026-10-21T15:21:49.834159+00:00",
+  "git_commit": "52fd19f9898ba8a331c29388728ec76a0187f6c8",
+  "tasks_file": "data/tasks/long_horizon_forex_v2.jsonl",
+  "tasks_sha256": "6f77fd106e1687c8b73b1a79b6e2842b2fef7baa3c4324513373144b665c0709",
+  "preregistration_sha256": "185ca907a863ee1a7d35618385a8f79aba5a16e85d5ee7126322f48ea8162564",
+  "rl_checkpoint_sha256": "a6feb4101a1fd8f170e74be676a18e472684adae446fe8b3fd25f72ab2766dd4",
+  "model": "meta-llama/llama-3.3-70b-instruct",
+  "provider": "openrouter",
+  "request_options": {
+    "max_tokens": 2048,
+    "provider": {
+      "order": [
+        "deepinfra"
+      ],
+      "allow_fallbacks": false
+    }
+  },
+  "apc_small_model": "meta-llama/llama-3.1-8b-instruct",
+  "agent_temperature": 0.7,
+  "strict_comparison": true,
+  "arms": [
+    "baham",
+    "budgeted_retrieval",
+    "hiagent_paper",
+    "apc_paper",
+    "fixed_rag",
+    "hiagent",
+    "agentic_plan_caching"
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ]
+}
