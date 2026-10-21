@@ -46,6 +46,11 @@ LABELS = {
 }
 MARGIN = 0.10
 FAMILY = 8
+STAGES = {
+    "window": [REFERENCE, WINDOW_ONLY],
+    "fidelity": [REFERENCE] + [a for pair in PAIRS for a in pair],
+    "all": [REFERENCE, WINDOW_ONLY] + [a for pair in PAIRS for a in pair],
+}
 METRICS = {
     "success": lambda r: float(r["success"]),
     "delayed_recall": lambda r: float(r["delayed_recall_success"]),
@@ -100,14 +105,20 @@ def analyze(
     rows: list[dict[str, Any]],
     *,
     v2_rows: list[dict[str, Any]] | None = None,
+    stage: str = "all",
     replicates: int = 2000,
     seed: int = 0,
 ) -> V3Report:
-    arms = [REFERENCE, WINDOW_ONLY] + [a for pair in PAIRS for a in pair]
+    """Analyse one registered stage: ``window`` (W1, W2), ``fidelity`` (D1, D2)
+    or ``all``. Intervals use the 8-test family level in every stage."""
+    if stage not in STAGES:
+        raise ValueError(f"stage must be one of {sorted(STAGES)}, not {stage!r}")
+    arms = STAGES[stage]
     present = {r["architecture"] for r in rows}
     missing = [a for a in arms if a not in present]
     if missing:
-        raise ValueError(f"v3 analysis needs every arm; missing {missing}")
+        raise ValueError(f"v3 {stage} analysis needs arms {missing}")
+    rows = [r for r in rows if r["architecture"] in arms]
     all_inst = {_inst(r) for r in rows}
     bad = {_inst(r) for r in rows if r.get("error")}
     complete = set.intersection(
@@ -141,7 +152,7 @@ def analyze(
             for m, v in series[a].items()
         }
     ref = series[REFERENCE]
-    for faithful, legacy in PAIRS:
+    for faithful, legacy in PAIRS if stage in ("fidelity", "all") else ():
         tok_l, tok_f = series[legacy]["tokens"], series[faithful]["tokens"]
         s_l = interval(
             _ratio(ref["tokens"], tok_l, full),
@@ -190,14 +201,19 @@ def analyze(
                 h2_vs_faithful=ds_f.low > -MARGIN,
             )
         )
-    win = series[WINDOW_ONLY]
-    rep.w1_d_recall = paired_difference(
-        ref["delayed_recall"], win["delayed_recall"], draws, level
-    )
-    rep.w1_holds = rep.w1_d_recall.low > 0
-    rep.w2_d_success = paired_difference(ref["success"], win["success"], draws, level)
-    rep.w2_holds = rep.w2_d_success.low > -MARGIN
-    rep.d_tokens_window = paired_difference(ref["tokens"], win["tokens"], draws, 0.95)
+    if stage in ("window", "all"):
+        win = series[WINDOW_ONLY]
+        rep.w1_d_recall = paired_difference(
+            ref["delayed_recall"], win["delayed_recall"], draws, level
+        )
+        rep.w1_holds = rep.w1_d_recall.low > 0
+        rep.w2_d_success = paired_difference(
+            ref["success"], win["success"], draws, level
+        )
+        rep.w2_holds = rep.w2_d_success.low > -MARGIN
+        rep.d_tokens_window = paired_difference(
+            ref["tokens"], win["tokens"], draws, 0.95
+        )
     if v2_rows:
         rep.drift = _drift(series, order, v2_rows, draws)
     return rep
@@ -208,7 +224,7 @@ def _drift(series, order, v2_rows, draws) -> dict[str, dict[str, Interval]]:
     out: dict[str, dict[str, Interval]] = {}
     v2 = {(r["architecture"], _inst(r)): r for r in v2_rows if not r.get("error")}
     for arch in (REFERENCE, "budgeted_retrieval", "hiagent_paper", "apc_paper"):
-        if not all((arch, i) in v2 for i in order):
+        if arch not in series or not all((arch, i) in v2 for i in order):
             continue
         out[arch] = {
             m: paired_difference(
@@ -246,7 +262,22 @@ def render_markdown(r: V3Report) -> str:
             f"| {LABELS.get(a, a)} | {_f(m['success'])} | {_f(m['delayed_recall'])} "
             f"| {_f(m['tokens'], 0)} |"
         )
-    lines += [
+    if r.fidelity:
+        lines += _fidelity_lines(r, yn)
+    if r.w1_d_recall is not None:
+        lines += _window_lines(r)
+    if r.drift:
+        lines += ["", "## Drift check (v3 − v2, 95%)", ""]
+        for a, m in r.drift.items():
+            lines.append(
+                f"- {LABELS.get(a, a)}: success {_f(m['success'])}, "
+                f"tokens {_f(m['tokens'], 0)}"
+            )
+    return "\n".join(lines) + "\n"
+
+
+def _fidelity_lines(r: V3Report, yn: dict[bool, str]) -> list[str]:
+    lines = [
         "",
         "## Fidelity contrasts (D1 cost, D2 success)",
         "",
@@ -273,7 +304,11 @@ def render_markdown(r: V3Report) -> str:
             f"| {LABELS[c.baseline].split(' (')[0]} | H1 {yn[c.h1_vs_legacy]}, "
             f"H2 {yn[c.h2_vs_legacy]} | H1 {yn[c.h1_vs_faithful]}, H2 {yn[c.h2_vs_faithful]} |"
         )
-    lines += [
+    return lines
+
+
+def _window_lines(r: V3Report) -> list[str]:
+    return [
         "",
         "## Window-only control (W1, W2)",
         "",
@@ -283,14 +318,6 @@ def render_markdown(r: V3Report) -> str:
         f"{'holds' if r.w2_holds else 'does not hold'}",
         f"- Δ tokens (BA-HAM − window-only, 95%): {_f(r.d_tokens_window, 0)}",
     ]
-    if r.drift:
-        lines += ["", "## Drift check (v3 − v2, 95%)", ""]
-        for a, m in r.drift.items():
-            lines.append(
-                f"- {LABELS.get(a, a)}: success {_f(m['success'])}, "
-                f"tokens {_f(m['tokens'], 0)}"
-            )
-    return "\n".join(lines) + "\n"
 
 
 def write_report(r: V3Report, out: Path) -> None:

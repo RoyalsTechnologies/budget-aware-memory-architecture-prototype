@@ -9,9 +9,14 @@ Status: DRAFT (2026-10-20, branch `research/novelty`). It becomes binding when c
 
 The v1 and v2 runs differed in four ways at once: baseline fidelity, model, agent loop and BA-HAM's own context handling. A comparison between them therefore cannot attribute the change in conclusions to fidelity. This run changes one factor at a time.
 
-## 2. Arms
+## 2. Arms and stages
 
-All arms run in one execution, under identical conditions:
+The run is executed in two stages, both registered here before either starts. Every stage reruns BA-HAM (A0), so each contrast compares arms run concurrently under identical conditions.
+
+- **Stage 1, `window`:** A0 and A1. Tests W1 and W2.
+- **Stage 2, `fidelity`:** A0, F1–F3 and L1–L3. Tests D1 and D2.
+
+The stages can run at different times; stage 2 may run after stage 1's results are known, because no stage-2 setting depends on them.
 
 | Arm | Architecture | Role |
 |---|---|---|
@@ -35,7 +40,7 @@ Differences are taken over paired task–seed instances.
 - **W1 (memory helps recall within the window).** Δ delayed recall(A0 − A1) has an interval lying entirely above 0.
 - **W2 (memory does not hurt success within the window).** Δ success(A0 − A1) has a lower bound above −0.10.
 
-The confirmatory family has 3 + 3 + 1 + 1 = 8 tests; intervals are Bonferroni-adjusted to 99.375%.
+The confirmatory family has 3 + 3 + 1 + 1 = 8 tests. Intervals are Bonferroni-adjusted to 99.375% in both stages. W1 and W2 use stage 1's A0; D1 and D2 use stage 2's A0.
 
 ## 4. Secondary analyses (reported, not confirmatory)
 
@@ -61,7 +66,7 @@ Identical to the v2 registration (`docs/PREREGISTRATION_T1_T18_V2.md` §4), exce
 
 ## 6. Analysis
 
-Paired cluster bootstrap over task–seed instances: 2,000 replicates, seed 0. The difference-of-differences and relative-saving intervals are computed on the same draws. Listwise exclusion of any instance with an error row in any arm; the run is inconclusive if more than 20% of instances are excluded. The code is to be fixed in `src/baham/prereg_v3_fidelity.py` and committed before registration.
+Paired cluster bootstrap over task–seed instances: 2,000 replicates, seed 0. The difference-of-differences and relative-saving intervals are computed on the same draws. Listwise exclusion within each stage of any instance with an error row in any of that stage's arms; a stage is inconclusive if more than 20% of its instances are excluded. The analysis is fixed in `src/baham/prereg_v3_fidelity.py` (`analyze(..., stage="window" | "fidelity")`), with tests in `tests/test_prereg_v3_fidelity.py`. The run script is `scripts/run_preregistered_t1_t18_v3.sh window|fidelity`.
 
 ## 7. Exclusions, failures and resumes
 
@@ -79,4 +84,7 @@ None yet.
 
 ## Estimated cost
 
-About 85M tokens, roughly US$10–15. Most of it is the legacy arms, which keep the full transcript, and APC.
+- Stage 1 (`window`): about 7M tokens, roughly US$1.
+- Stage 2 (`fidelity`): about 95M tokens, roughly US$11–13. Most of it is the legacy arms, which keep the full transcript, and APC.
+
+A one-task smoke test of both stages (development task d01, seed 0) ran without error on 2026-10-21. Its output is not part of the registered data.

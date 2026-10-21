@@ -79,6 +79,21 @@ class V3FidelityAnalysisTest(unittest.TestCase):
         self.assertIn("Window-only control", md)
         self.assertIn("D1", md)
 
+    def test_window_stage_needs_only_two_arms(self):
+        two = [r for r in rows() if r["architecture"] in (REFERENCE, WINDOW_ONLY)]
+        rep = analyze(two, stage="window", replicates=100)
+        self.assertTrue(rep.w1_holds)
+        self.assertEqual(rep.fidelity, [])
+        self.assertAlmostEqual(rep.level, 1 - 0.05 / 8, places=6)
+        self.assertNotIn("Fidelity contrasts", render_markdown(rep))
+
+    def test_fidelity_stage_ignores_window_arm(self):
+        no_window = [r for r in rows() if r["architecture"] != WINDOW_ONLY]
+        rep = analyze(no_window, stage="fidelity", replicates=100)
+        self.assertEqual(len(rep.fidelity), 3)
+        self.assertIsNone(rep.w1_d_recall)
+        self.assertNotIn("Window-only control", render_markdown(rep))
+
     def test_missing_arm_is_refused(self):
         with self.assertRaises(ValueError):
             analyze([r for r in rows() if r["architecture"] != "hiagent"])
