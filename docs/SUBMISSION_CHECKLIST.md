@@ -43,7 +43,10 @@ The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-wa
     - A-MEM (NeurIPS 2025)
     - Agent workflow memory (ICML 2025)
     - Z. Zhang et al.'s memory survey (ACM TOIS 2025)
-- Abstract: 296 words.
+- Abstract: 294 words. It is written as continuous prose. If the School of Graduate Studies requires a structured abstract, restore the labels Context, Aim, Method, Result and Conclusion; the wording can stay.
+- Academic register (2026-10-22):
+  - The body prose was revised for academic tone: em dashes removed, run-in labels and bold-lead lists turned into connected paragraphs, rhetorical flourishes removed.
+  - A script confirmed that every number, citation, cross-reference, table, heading and inline path is unchanged. Two independent reviews checked that no claim became stronger or weaker and that no caveat was lost.
 - Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 12).
 
 ## Draft AI-use disclosure (adapt to the university's policy)
