@@ -328,7 +328,7 @@ def main() -> None:
     start = next(i for i, (k, v) in enumerate(bl) if k == "h1" and v == "DECLARATION")
     bl = bl[start:]
 
-    in_body = False
+    in_body = in_refs = False
     fig_w, fig_h = png_size(FIGURE) if FIGURE.exists() else (1931, 990)
 
     for kind, val in bl:
@@ -344,6 +344,7 @@ def main() -> None:
                 body.append(page_break())
             elif val == "REFERENCES":
                 body.append(page_break())
+            in_refs = val == "REFERENCES"
             body.append(para(val, style="Heading1", align="center"))
             if val == "TABLE OF CONTENTS":
                 body.append(field(' TOC \\o "1-3" \\h \\z \\u ',
@@ -359,6 +360,9 @@ def main() -> None:
             body.append(para(val, style="Heading2"))
         elif kind == "h3":
             body.append(para(val, style="Heading3"))
+        elif kind == "p" and in_refs:
+            # APA 7: flush left with a 0.5-inch hanging indent
+            body.append(para(val, align="left", indent=720, hanging=720))
         elif kind == "p":
             body.append(para(val, align="both"))
         elif kind == "li":

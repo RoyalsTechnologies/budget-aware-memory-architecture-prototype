@@ -142,10 +142,10 @@ styles so that the field updates correctly.)*
 
 An autonomous agent built on a large language model operates as a closed loop:
 it observes, retrieves relevant prior experience, plans, calls a tool, and
-incorporates the result before acting again (Yao et al., 2023). When such a loop is short, the question of memory scarcely arises, because the entire interaction fits within the model's context window. The situation
+incorporates the result before acting again (Yao, Zhao, et al., 2023). When such a loop is short, the question of memory scarcely arises, because the entire interaction fits within the model's context window. The situation
 changes when the horizon lengthens from a single question to dozens or hundreds
 of dependent steps, as it does in repository-scale software maintenance
-(Jimenez et al., 2024; Yang et al., 2024), multi-document synthesis, web
+(Jimenez et al., 2024; J. Yang et al., 2024), multi-document synthesis, web
 navigation (Zhou et al., 2024), and continuous monitoring workflows. At that
 scale, what the agent chooses to carry forward becomes the binding constraint
 on both the quality and the cost of its behaviour.
@@ -166,16 +166,13 @@ rather than a purely architectural concern.
 The established alternatives each relieve one pressure while introducing
 another. Retrieval-augmented generation bounds the prompt by fetching a small
 number of relevant passages on demand (Lewis et al., 2020), and a substantial
-literature refines what to fetch and when (Guu et al., 2020; Karpukhin et al.,
-2020; Borgeaud et al., 2022; Asai et al., 2024; Jeong et al., 2024; Gao et al.,
-2024). Retrieval, however, is typically organised around semantic similarity to
+literature refines what to fetch and when (Asai et al., 2024; Borgeaud et al., 2022; Gao et al., 2024; Guu et al., 2020; Jeong et al., 2024; Karpukhin et al., 2020). Retrieval, however, is typically organised around semantic similarity to
 a query, and is comparatively weak on recency, provenance and the explicit
 accounting of how much context a decision is permitted to consume.
 Summarisation and prompt compression reduce cost directly (Jiang et al., 2023),
 but compression is lossy in precisely the dimension that long-horizon tasks test: a summary that preserves the gist of an account balance while omitting its digits is of no use to a later step that must restate the figure. Hierarchical
 and operating-system-inspired memories introduce structure and paging between
-tiers (Packer et al., 2023; Hu et al., 2025), and procedural approaches cache and adapt successful plans to reduce planning overhead (Zhang et al., 2025; Wang
-et al., 2024b). Richer constructions build graphs over memory or allow notes to
+tiers (Hu et al., 2025; Packer et al., 2023), and procedural approaches cache and adapt successful plans to reduce planning overhead (Z. Z. Wang et al., 2024; Q. Zhang et al., 2025). Richer constructions build graphs over memory or allow notes to
 evolve (Edge et al., 2024; Gutiérrez et al., 2024; Sarthi et al., 2024; Xu et
 al., 2025). A recurring feature of this body of work is that the *budget* remains implicit. Structure and policy are specified, but the token allowance within which the policy must operate is rarely treated as a
 first-class control signal with measurable consequences.
@@ -334,10 +331,10 @@ the evidence obtained, states the limitations, and sets out future work.
 
 This review situates the proposed architecture among the principal families of
 memory management for language-model agents. Several surveys map the same
-design space from complementary angles: autonomous agent architectures (Wang et
-al., 2024a), augmented language models (Mialon et al., 2023),
+design space from complementary angles: autonomous agent architectures (L. Wang et
+al., 2024), augmented language models (Mialon et al., 2023),
 retrieval-augmented generation (Gao et al., 2024), and agent memory
-specifically (Zhang et al., 2024). The review is organised by *mechanism*
+specifically (Z. Zhang et al., 2024). The review is organised by *mechanism*
 rather than by publication venue or chronology, because the central argument of
 this thesis concerns what a mechanism decides to keep, and at what cost, rather
 than which system reported the highest score on a particular benchmark.
@@ -358,8 +355,8 @@ transcript as an agent's memory (Brown et al., 2020; Ouyang et al., 2022). The
 simplest such memory is the chronological record of queries, intermediate
 reasoning, tool invocations and observations, carried forward in full. Methods
 that elicit explicit deliberation lengthen that record further, whether as a
-linear chain (Wei et al., 2022) or as a search over branching thoughts (Yao et
-al., 2023b).
+linear chain (Wei et al., 2022) or as a search over branching thoughts (Yao, Yu, et
+al., 2023).
 
 The flat transcript has one decisive virtue: it is lossless with respect to
 order and detail. Nothing is discarded, so no decision about relevance can be
@@ -392,7 +389,7 @@ and cost.
 Key–value cache eviction methods hold the attention cache to a fixed budget by
 discarding cached tokens judged unimportant. H2O retains a small set of
 "heavy-hitter" tokens that accumulate the most attention, together with recent
-tokens (Zhang et al., 2023). SnapKV exploits the observation that each attention head
+tokens (Z. Zhang et al., 2023). SnapKV exploits the observation that each attention head
 attends consistently to particular prompt positions and compresses the cache
 to those positions before generation begins (Li et al., 2024). These methods
 enforce an explicit budget and are evaluated on long-context benchmarks, so
@@ -413,10 +410,10 @@ should not be taken to lie in the idea of a token budget as such.
 
 The memory problem becomes concrete only when an agent acts. ReAct established
 the pattern of interleaving reasoning traces with tool calls so that each
-observation informs subsequent reasoning (Yao et al., 2023). Subsequent work
+observation informs subsequent reasoning (Yao, Zhao, et al., 2023). Subsequent work
 trained models to invoke tools directly (Schick et al., 2023), scaled the tool
 surface to thousands of web APIs (Qin et al., 2024), and established demanding
-evaluation settings in software maintenance (Jimenez et al., 2024; Yang et al.,
+evaluation settings in software maintenance (Jimenez et al., 2024; J. Yang et al.,
 2024) and browser-based tasks (Zhou et al., 2024). Multi-agent conversation
 frameworks coordinate several such loops within one application (Wu et al.,
 2023).
@@ -522,10 +519,10 @@ The HiAgent condition evaluated in Chapter Four implements this mechanism as the
 
 Agentic Plan Caching extracts structured plan templates from completed
 executions, matches incoming requests against the cache, and adapts a matched
-template using a lighter model (Zhang et al., 2025). On agent-serving workloads
+template using a lighter model (Q. Zhang et al., 2025). On agent-serving workloads
 the approach reports substantial reductions in cost and latency while retaining
 most of the accuracy of an uncached planner. A related family stores reusable
-skills (Wang et al., 2023), induced workflows (Wang et al., 2024b), distilled
+skills (G. Wang et al., 2023), induced workflows (Z. Z. Wang et al., 2024), distilled
 experiential lessons (Zhao et al., 2024), and verbal self-reflections (Shinn et
 al., 2023).
 
@@ -1070,7 +1067,7 @@ context* retains the entire transcript and is the fidelity reference. *No
 memory* retains nothing and is the floor. *Summary-only* replaces history with a
 narrative. *Budgeted Retrieval* retrieves the highest-ranked stored items on every step under top-*k* and context-token caps, and is the strongest simple baseline. *HiAgent* implements
 subgoal-chunked hierarchical working memory (Hu et al., 2025). *APC* implements
-keyword-keyed plan-template caching with adaptation on a hit (Zhang et al.,
+keyword-keyed plan-template caching with adaptation on a hit (Q. Zhang et al.,
 2025). Ablation conditions remove individual BA-HAM components.
 
 *Two generations of comparators.* The store protocol and every live experiment before the second registered run use the original, *legacy* comparators. An audit after the first registered live run (Section 4.4) found that the legacy HiAgent and APC did not implement the mechanisms that define them in their papers, and that the legacy Budgeted Retrieval's confidence-based early stopping almost never fired, so it was not adaptive in practice. The legacy comparators are kept unchanged so that the earlier results remain reproducible. They are reported under their original names but should be read with Section 4.4.
@@ -1079,7 +1076,7 @@ For the second registered live run, three comparators were rebuilt to the specif
 
 - *Budgeted Retrieval* follows retrieve-then-read retrieval-augmented generation (Lewis et al., 2020): a frozen BM25 retriever over passages of about 100 words of the agent's own records, top-*k* passages admitted under the token cap on every step, and a prompt holding the query, the latest observation and the retrieved passages.
 - *HiAgent* follows Hu et al. (2025): the model states a subgoal with each action; when the subgoal changes, the completed subgoal's actions and observations are replaced in the prompt by a summary written by the model with the paper's summarisation prompt; and the model may call `retrieve(subgoal_id)` to restore a summarised subgoal's detail.
-- *APC* follows Zhang et al. (2025): a small model (Llama-3.1-8B) extracts an intent keyword with the paper's prompt; an exact-match lookup in a cache that persists across episodes either returns a template, which the small model adapts, or invokes the large planner; and after a correct miss the trace is filtered by the small model with the paper's prompt and cached. The large planner and the executor share the agent model.
+- *APC* follows Q. Zhang et al. (2025): a small model (Llama-3.1-8B) extracts an intent keyword with the paper's prompt; an exact-match lookup in a cache that persists across episodes either returns a template, which the small model adapts, or invokes the large planner; and after a correct miss the trace is filtered by the small model with the paper's prompt and cached. The large planner and the executor share the agent model.
 
 Every auxiliary model call — HiAgent's summaries, APC's keyword, planner, adaptation and filter calls — is charged to its architecture's tokens. The remaining departures from the papers are listed in `docs/BASELINES_PAPER_FAITHFUL_SPEC.md`. Two rounds of automated adversarial audits, run by separate AI agents that had not written the code, judged all three faithful with stated departures; no independent human review was made.
 
@@ -1092,7 +1089,7 @@ rule-based and require no fitting.
 
 Training proceeds in two stages. *Behaviour cloning* imitates the utility
 teacher's actions from the same state features, which establishes a policy that is legal and broadly competent before any reward is applied. *REINFORCE*
-(Williams, 1992; Sutton & Barto, 2018) then updates the policy on
+(Sutton & Barto, 2018; Williams, 1992) then updates the policy on
 delayed-recall trajectories under a shaped return that rewards task success and
 delayed recall and penalises normalised token cost.
 
@@ -1340,7 +1337,7 @@ Two qualifications apply. First, the window-only arm is minimal: it keeps only t
 
 ### 4.2.6 Replication on the Same Model and on a Second Model
 
-The comparison of Section 4.2 was repeated twice, under further registrations. Stage 2 of the third registered run reran BA-HAM and the paper-faithful baselines on the same model, alongside the legacy baselines of Section 4.5. A fourth registered run repeated the comparison and the window-only control on a second model from a different family, Qwen3-235B-A22B-Instruct-2507 in its non-thinking mode (Yang et al., 2025; `docs/PREREGISTRATION_T1_T18_V4_SECOND_MODEL.md`), changing nothing else. In the fourth run, persistent rate limiting by the provider left eight cells failed after a permitted retry. These were excluded listwise: 7 of 54 instances (13 per cent), below the registered 20 per cent threshold, so 47 instances were analysed.
+The comparison of Section 4.2 was repeated twice, under further registrations. Stage 2 of the third registered run reran BA-HAM and the paper-faithful baselines on the same model, alongside the legacy baselines of Section 4.5. A fourth registered run repeated the comparison and the window-only control on a second model from a different family, Qwen3-235B-A22B-Instruct-2507 in its non-thinking mode (A. Yang et al., 2025; `docs/PREREGISTRATION_T1_T18_V4_SECOND_MODEL.md`), changing nothing else. In the fourth run, persistent rate limiting by the provider left eight cells failed after a permitted retry. These were excluded listwise: 7 of 54 instances (13 per cent), below the registered 20 per cent threshold, so 47 instances were analysed.
 
 **Table 4.7.** BA-HAM against the paper-faithful baselines in three registered comparisons: per-architecture success, delayed recall and tokens, and the verdicts (H1 cheaper; H2 success non-inferior within 0.10). The second and fourth runs' verdicts are confirmatory, on 99.17 per cent intervals; the third run's were pre-specified secondary analyses, on 99.375 per cent intervals. Sources: `docs/results/T1_T18_V2_report.md`, `docs/results/T1_T18_V3_fidelity_report.md` and `docs/results/T1_T18_V4_report.md`.
 
@@ -1427,7 +1424,7 @@ Delayed recall was between 0.981 and 1.000 for every architecture. Section 4.4 s
 
 ## 4.4 Fidelity Audit of the Live Comparison
 
-After the first registered run, four automated audits, run by separate AI agents that had not written the code, compared each architecture used in the reported results with its source: HiAgent with Hu et al. (2025), APC with Zhang et al. (2025), Budgeted Retrieval with the retrieval literature it was described as following, and BA-HAM with its own specification in Chapter Three. Key findings were re-checked against the code and the run logs. The audit was made after the registered analysis and does not change its verdicts. It changes what those verdicts can be attributed to. Table 4.11 summarises it; the full record is `docs/ARCHITECTURE_FIDELITY_AUDIT_2026-10-15.md`.
+After the first registered run, four automated audits, run by separate AI agents that had not written the code, compared each architecture used in the reported results with its source: HiAgent with Hu et al. (2025), APC with Q. Zhang et al. (2025), Budgeted Retrieval with the retrieval literature it was described as following, and BA-HAM with its own specification in Chapter Three. Key findings were re-checked against the code and the run logs. The audit was made after the registered analysis and does not change its verdicts. It changes what those verdicts can be attributed to. Table 4.11 summarises it; the full record is `docs/ARCHITECTURE_FIDELITY_AUDIT_2026-10-15.md`.
 
 **Table 4.11.** Principal audit findings for the architectures and agent loop used in the store protocol and the earlier live runs (Sections 4.3 and 4.6 to 4.13).
 
@@ -2076,245 +2073,340 @@ That sequence is the most transferable lesson of this work. Benchmarks and compa
 
 # REFERENCES
 
-Asai, A., Wu, Z., Wang, Y., Sil, A., & Hajishirzi, H. (2024). Self-RAG:
-Learning to retrieve, generate, and critique through self-reflection.
-*International Conference on Learning Representations*.
+Asai, A., Wu, Z., Wang, Y., Sil, A., & Hajishirzi, H. (2024). Self-RAG: Learning
+to retrieve, generate, and critique through self-reflection. In *International
+Conference on Learning Representations* (pp. 9112–9141).
+https://proceedings.iclr.cc/paper_files/paper/2024/hash/25f7be9694d7b32d5cc670927b8091e1-Abstract-Conference.html
 
 Atkinson, R. C., & Shiffrin, R. M. (1968). Human memory: A proposed system and
-its control processes. *The Psychology of Learning and Motivation, 2*, 89–195.
+its control processes. In K. W. Spence & J. T. Spence (Eds.), *The psychology of
+learning and motivation* (Vol. 2, pp. 89–195). Academic Press.
+https://doi.org/10.1016/S0079-7421(08)60422-3
 
 Baddeley, A. (2000). The episodic buffer: A new component of working memory?
-*Trends in Cognitive Sciences, 4*(11), 417–423.
+*Trends in Cognitive Sciences*, *4*(11), 417–423.
+https://doi.org/10.1016/S1364-6613(00)01538-2
 
-Beltagy, I., Peters, M. E., & Cohan, A. (2020). Longformer: The long-document
-transformer. *arXiv:2004.05150*.
+Beltagy, I., Peters, M. E., & Cohan, A. (2020). *Longformer: The long-document
+transformer* (arXiv:2004.05150). arXiv.
+https://doi.org/10.48550/arXiv.2004.05150
 
 Borgeaud, S., Mensch, A., Hoffmann, J., Cai, T., Rutherford, E., Millican, K.,
-… Sifre, L. (2022). Improving language models by retrieving from trillions of
-tokens. *Proceedings of the 39th International Conference on Machine Learning*,
-2206–2240.
+van den Driessche, G., Lespiau, J.-B., Damoc, B., Clark, A., de Las Casas, D.,
+Guy, A., Menick, J., Ring, R., Hennigan, T., Huang, S., Maggiore, L., Jones, C.,
+Cassirer, A., … Sifre, L. (2022). Improving language models by retrieving from
+trillions of tokens. In *Proceedings of the 39th International Conference on
+Machine Learning* (Vol. 162, pp. 2206–2240). PMLR.
+https://proceedings.mlr.press/v162/borgeaud22a.html
 
-Brown, T. B., Mann, B., Ryder, N., Subbiah, M., Kaplan, J., Dhariwal, P., …
-Amodei, D. (2020). Language models are few-shot learners. *Advances in Neural
-Information Processing Systems, 33*, 1877–1901.
+Brown, T. B., Mann, B., Ryder, N., Subbiah, M., Kaplan, J. D., Dhariwal, P.,
+Neelakantan, A., Shyam, P., Sastry, G., Askell, A., Agarwal, S., Herbert-Voss,
+A., Krueger, G., Henighan, T., Child, R., Ramesh, A., Ziegler, D. M., Wu, J.,
+Winter, C., … Amodei, D. (2020). Language models are few-shot learners. In
+*Advances in Neural Information Processing Systems* (Vol. 33, pp. 1877–1901).
+Curran Associates, Inc.
+https://proceedings.neurips.cc/paper/2020/hash/1457c0d6bfcb4967418bfb8ac142f64a-Abstract.html
 
-Chhikara, P., Khant, D., Aryan, S., Singh, T., & Yadav, D. (2025). Mem0:
-Building production-ready AI agents with scalable long-term memory.
-*arXiv:2504.19413*.
+Chhikara, P., Khant, D., Aryan, S., Singh, T., & Yadav, D. (2025). *Mem0:
+Building production-ready AI agents with scalable long-term memory*
+(arXiv:2504.19413). arXiv. https://doi.org/10.48550/arXiv.2504.19413
 
 Dao, T., Fu, D. Y., Ermon, S., Rudra, A., & Ré, C. (2022). FlashAttention: Fast
-and memory-efficient exact attention with IO-awareness. *Advances in Neural
-Information Processing Systems, 35*, 16344–16359.
+and memory-efficient exact attention with IO-awareness. In *Advances in Neural
+Information Processing Systems* (Vol. 35, pp. 16344–16359). Curran Associates,
+Inc.
+https://proceedings.neurips.cc/paper_files/paper/2022/hash/67d57c32e20fd0a7a302cb81d36e40d5-Abstract-Conference.html
 
 Edge, D., Trinh, H., Cheng, N., Bradley, J., Chao, A., Mody, A., Truitt, S., &
-Larson, J. (2024). From local to global: A graph RAG approach to query-focused
-summarization. *arXiv:2404.16130*.
+Larson, J. (2024). *From local to global: A graph RAG approach to query-focused
+summarization* (arXiv:2404.16130). arXiv.
+https://doi.org/10.48550/arXiv.2404.16130
 
-Efron, B., & Tibshirani, R. J. (1993). *An introduction to the bootstrap*. Chapman & Hall.
+Efron, B., & Tibshirani, R. J. (1993). *An introduction to the bootstrap*.
+Chapman & Hall. https://doi.org/10.1007/978-1-4899-4541-9
 
-Ferrari Dacrema, M., Cremonesi, P., & Jannach, D. (2019). Are we really making much progress? A worrying analysis of recent neural recommendation approaches. *Proceedings of the 13th ACM Conference on Recommender Systems*, 101–109.
+Ferrari Dacrema, M., Cremonesi, P., & Jannach, D. (2019). Are we really making
+much progress? A worrying analysis of recent neural recommendation approaches.
+In *Proceedings of the 13th ACM Conference on Recommender Systems* (pp.
+101–109). Association for Computing Machinery.
+https://doi.org/10.1145/3298689.3347058
 
-Gao, Y., Xiong, Y., Gao, X., Jia, K., Pan, J., Bi, Y., … Wang, H. (2024).
-Retrieval-augmented generation for large language models: A survey.
-*arXiv:2312.10997*.
+Gao, Y., Xiong, Y., Gao, X., Jia, K., Pan, J., Bi, Y., Dai, Y., Sun, J., Wang,
+M., & Wang, H. (2024). *Retrieval-augmented generation for large language
+models: A survey* (arXiv:2312.10997). arXiv.
+https://doi.org/10.48550/arXiv.2312.10997
 
-Grattafiori, A., Dubey, A., Jauhri, A., Pandey, A., Kadian, A., et al. (2024). The Llama 3 herd of models. *arXiv:2407.21783*.
+Grattafiori, A., Dubey, A., Jauhri, A., Pandey, A., Kadian, A., Al-Dahle, A.,
+Letman, A., Mathur, A., Schelten, A., Vaughan, A., Yang, A., Fan, A., Goyal, A.,
+Hartshorn, A., Yang, A., Mitra, A., Sravankumar, A., Korenev, A., Hinsvark, A.,
+… Ma, Z. (2024). *The Llama 3 herd of models* (arXiv:2407.21783). arXiv.
+https://doi.org/10.48550/arXiv.2407.21783
 
 Greshake, K., Abdelnabi, S., Mishra, S., Endres, C., Holz, T., & Fritz, M.
 (2023). Not what you've signed up for: Compromising real-world LLM-integrated
-applications with indirect prompt injection. *Proceedings of the 16th ACM
-Workshop on Artificial Intelligence and Security*, 79–90.
+applications with indirect prompt injection. In *Proceedings of the 16th ACM
+Workshop on Artificial Intelligence and Security* (pp. 79–90). Association for
+Computing Machinery. https://doi.org/10.1145/3605764.3623985
 
 Gutiérrez, B. J., Shu, Y., Gu, Y., Yasunaga, M., & Su, Y. (2024). HippoRAG:
-Neurobiologically inspired long-term memory for large language models.
-*Advances in Neural Information Processing Systems, 37*.
+Neurobiologically inspired long-term memory for large language models. In
+*Advances in Neural Information Processing Systems* (Vol. 37, pp. 59532–59569).
+Curran Associates, Inc. https://doi.org/10.52202/079017-1902
 
-Guu, K., Lee, K., Tung, Z., Pasupat, P., & Chang, M.-W. (2020). REALM:
-Retrieval-augmented language model pre-training. *Proceedings of the 37th
-International Conference on Machine Learning*, 3929–3938.
+Guu, K., Lee, K., Tung, Z., Pasupat, P., & Chang, M.-W. (2020). Retrieval
+augmented language model pre-training. In *Proceedings of the 37th International
+Conference on Machine Learning* (Vol. 119, pp. 3929–3938). PMLR.
+https://proceedings.mlr.press/v119/guu20a.html
 
-Henderson, P., Islam, R., Bachman, P., Pineau, J., Precup, D., & Meger, D. (2018). Deep reinforcement learning that matters. *Proceedings of the AAAI Conference on Artificial Intelligence, 32*(1).
+Henderson, P., Islam, R., Bachman, P., Pineau, J., Precup, D., & Meger, D.
+(2018). Deep reinforcement learning that matters. *Proceedings of the AAAI
+Conference on Artificial Intelligence*, *32*(1).
+https://doi.org/10.1609/aaai.v32i1.11694
 
 Hevner, A. R., March, S. T., Park, J., & Ram, S. (2004). Design science in
-information systems research. *MIS Quarterly, 28*(1), 75–105.
+information systems research. *MIS Quarterly*, *28*(1), 75–105.
+https://doi.org/10.2307/25148625
 
 Hu, M., Chen, T., Chen, Q., Mu, Y., Shao, W., & Luo, P. (2025). HiAgent:
-Hierarchical working memory management for solving long-horizon agent tasks
-with large language models. *Proceedings of the 63rd Annual Meeting of the
-Association for Computational Linguistics (Volume 1: Long Papers)*.
+Hierarchical working memory management for solving long-horizon agent tasks with
+large language model. In *Proceedings of the 63rd Annual Meeting of the
+Association for Computational Linguistics (Volume 1: Long Papers)* (pp.
+32779–32798). Association for Computational Linguistics.
+https://doi.org/10.18653/v1/2025.acl-long.1575
 
 Jeong, S., Baek, J., Cho, S., Hwang, S. J., & Park, J. C. (2024). Adaptive-RAG:
 Learning to adapt retrieval-augmented large language models through question
-complexity. *Proceedings of the 2024 Conference of the North American Chapter
-of the Association for Computational Linguistics: Human Language Technologies*.
+complexity. In *Proceedings of the 2024 Conference of the North American Chapter
+of the Association for Computational Linguistics: Human Language Technologies
+(Volume 1: Long Papers)* (pp. 7036–7050). Association for Computational
+Linguistics. https://doi.org/10.18653/v1/2024.naacl-long.389
 
 Jiang, H., Wu, Q., Lin, C.-Y., Yang, Y., & Qiu, L. (2023). LLMLingua:
-Compressing prompts for accelerated inference of large language models.
+Compressing prompts for accelerated inference of large language models. In
 *Proceedings of the 2023 Conference on Empirical Methods in Natural Language
-Processing*, 13358–13376.
+Processing* (pp. 13358–13376). Association for Computational Linguistics.
+https://doi.org/10.18653/v1/2023.emnlp-main.825
 
-Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., &
-Narasimhan, K. (2024). SWE-bench: Can language models resolve real-world GitHub
-issues? *International Conference on Learning Representations*.
+Jimenez, C. E., Yang, J., Wettig, A., Yao, S., Pei, K., Press, O., & Narasimhan,
+K. (2024). SWE-bench: Can language models resolve real-world GitHub issues? In
+*International Conference on Learning Representations* (pp. 54107–54157).
+https://proceedings.iclr.cc/paper_files/paper/2024/hash/edac78c3e300629acfe6cbe9ca88fb84-Abstract-Conference.html
 
-Johnson, J., Douze, M., & Jégou, H. (2021). Billion-scale similarity search
-with GPUs. *IEEE Transactions on Big Data, 7*(3), 535–547.
+Johnson, J., Douze, M., & Jégou, H. (2021). Billion-scale similarity search with
+GPUs. *IEEE Transactions on Big Data*, *7*(3), 535–547.
+https://doi.org/10.1109/TBDATA.2019.2921572
 
-Kapoor, S., Stroebl, B., Siegel, Z. S., Nadgir, N., & Narayanan, A. (2024). AI agents that matter. *arXiv:2407.01502*.
+Kapoor, S., Stroebl, B., Siegel, Z. S., Nadgir, N., & Narayanan, A. (2024). *AI
+agents that matter* (arXiv:2407.01502). arXiv.
+https://doi.org/10.48550/arXiv.2407.01502
 
 Karpukhin, V., Oğuz, B., Min, S., Lewis, P., Wu, L., Edunov, S., Chen, D., &
 Yih, W.-t. (2020). Dense passage retrieval for open-domain question answering.
-*Proceedings of the 2020 Conference on Empirical Methods in Natural Language
-Processing*, 6769–6781.
+In *Proceedings of the 2020 Conference on Empirical Methods in Natural Language
+Processing (EMNLP)* (pp. 6769–6781). Association for Computational Linguistics.
+https://doi.org/10.18653/v1/2020.emnlp-main.550
 
 Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C. H., Gonzalez, J. E.,
 Zhang, H., & Stoica, I. (2023). Efficient memory management for large language
-model serving with PagedAttention. *Proceedings of the 29th Symposium on
-Operating Systems Principles*, 611–626.
+model serving with PagedAttention. In *Proceedings of the 29th Symposium on
+Operating Systems Principles* (pp. 611–626). Association for Computing
+Machinery. https://doi.org/10.1145/3600006.3613165
 
-Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N., …
-Kiela, D. (2020). Retrieval-augmented generation for knowledge-intensive NLP
-tasks. *Advances in Neural Information Processing Systems, 33*, 9459–9474.
-
-Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., &
-Liang, P. (2024). Lost in the middle: How language models use long contexts.
-*Transactions of the Association for Computational Linguistics, 12*, 157–173.
+Lewis, P., Perez, E., Piktus, A., Petroni, F., Karpukhin, V., Goyal, N.,
+Küttler, H., Lewis, M., Yih, W.-t., Rocktäschel, T., Riedel, S., & Kiela, D.
+(2020). Retrieval-augmented generation for knowledge-intensive NLP tasks. In
+*Advances in Neural Information Processing Systems* (Vol. 33, pp. 9459–9474).
+Curran Associates, Inc.
+https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html
 
 Li, Y., Huang, Y., Yang, B., Venkitesh, B., Locatelli, A., Ye, H., Cai, T.,
 Lewis, P., & Chen, D. (2024). SnapKV: LLM knows what you are looking for before
-generation. *Advances in Neural Information Processing Systems, 37*.
+generation. In *Advances in Neural Information Processing Systems* (Vol. 37, pp.
+22947–22970). Curran Associates, Inc. https://doi.org/10.52202/079017-0722
 
-Melis, G., Dyer, C., & Blunsom, P. (2018). On the state of the art of evaluation in neural language models. *International Conference on Learning Representations*.
+Liu, N. F., Lin, K., Hewitt, J., Paranjape, A., Bevilacqua, M., Petroni, F., &
+Liang, P. (2024). Lost in the middle: How language models use long contexts.
+*Transactions of the Association for Computational Linguistics*, *12*, 157–173.
+https://doi.org/10.1162/tacl_a_00638
+
+Melis, G., Dyer, C., & Blunsom, P. (2018). On the state of the art of evaluation
+in neural language models. In *International Conference on Learning
+Representations*. https://openreview.net/forum?id=ByJHuTgA-
 
 Mialon, G., Dessì, R., Lomeli, M., Nalmpantis, C., Pasunuru, R., Raileanu, R.,
-… Scialom, T. (2023). Augmented language models: A survey. *Transactions on
-Machine Learning Research*.
+Rozière, B., Schick, T., Dwivedi-Yu, J., Celikyilmaz, A., Grave, E., LeCun, Y.,
+& Scialom, T. (2023). Augmented language models: A survey. *Transactions on
+Machine Learning Research*. https://openreview.net/forum?id=jh7wH2AzKK
 
-Musgrave, K., Belongie, S., & Lim, S.-N. (2020). A metric learning reality check. *European Conference on Computer Vision*.
+Musgrave, K., Belongie, S., & Lim, S.-N. (2020). A metric learning reality
+check. In A. Vedaldi, H. Bischof, T. Brox, & J.-M. Frahm (Eds.), *Computer
+vision – ECCV 2020* (Lecture Notes in Computer Science, Vol. 12370, pp.
+681–699). Springer. https://doi.org/10.1007/978-3-030-58595-2_41
 
-Nosek, B. A., Ebersole, C. R., DeHaven, A. C., & Mellor, D. T. (2018). The preregistration revolution. *Proceedings of the National Academy of Sciences, 115*(11), 2600–2606.
+Nosek, B. A., Ebersole, C. R., DeHaven, A. C., & Mellor, D. T. (2018). The
+preregistration revolution. *Proceedings of the National Academy of Sciences*,
+*115*(11), 2600–2606. https://doi.org/10.1073/pnas.1708274114
 
-Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C. L., Mishkin, P., …
-Lowe, R. (2022). Training language models to follow instructions with human
-feedback. *Advances in Neural Information Processing Systems, 35*,
-27730–27744.
+Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C. L., Mishkin, P.,
+Zhang, C., Agarwal, S., Slama, K., Ray, A., Schulman, J., Hilton, J., Kelton,
+F., Miller, L., Simens, M., Askell, A., Welinder, P., Christiano, P. F., Leike,
+J., & Lowe, R. (2022). Training language models to follow instructions with
+human feedback. In *Advances in Neural Information Processing Systems* (Vol. 35,
+pp. 27730–27744). Curran Associates, Inc. https://doi.org/10.52202/068431-2011
 
 Packer, C., Wooders, S., Lin, K., Fang, V., Patil, S. G., Stoica, I., &
-Gonzalez, J. E. (2023). MemGPT: Towards LLMs as operating systems.
-*arXiv:2310.08560*.
+Gonzalez, J. E. (2023). *MemGPT: Towards LLMs as operating systems*
+(arXiv:2310.08560). arXiv. https://doi.org/10.48550/arXiv.2310.08560
 
-Park, J. S., O'Brien, J. C., Cai, C. J., Morris, M. R., Liang, P., &
-Bernstein, M. S. (2023). Generative agents: Interactive simulacra of human
-behavior. *Proceedings of the 36th Annual ACM Symposium on User Interface
-Software and Technology*, 1–22.
+Park, J. S., O'Brien, J. C., Cai, C. J., Morris, M. R., Liang, P., & Bernstein,
+M. S. (2023). Generative agents: Interactive simulacra of human behavior. In
+*Proceedings of the 36th Annual ACM Symposium on User Interface Software and
+Technology* (pp. 1–22). Association for Computing Machinery.
+https://doi.org/10.1145/3586183.3606763
 
 Press, O., Smith, N. A., & Lewis, M. (2022). Train short, test long: Attention
-with linear biases enables input length extrapolation. *International
+with linear biases enables input length extrapolation. In *International
 Conference on Learning Representations*.
+https://openreview.net/forum?id=R8sQPpGCv0
 
-Qin, Y., Liang, S., Ye, Y., Zhu, K., Yan, L., Lu, Y., … Sun, M. (2024).
-ToolLLM: Facilitating large language models to master 16000+ real-world APIs.
-*International Conference on Learning Representations*.
+Qin, Y., Liang, S., Ye, Y., Zhu, K., Yan, L., Lu, Y., Lin, Y., Cong, X., Tang,
+X., Qian, B., Zhao, S., Hong, L., Tian, R., Xie, R., Zhou, J., Gerstein, M., Li,
+D., Liu, Z., & Sun, M. (2024). ToolLLM: Facilitating large language models to
+master 16000+ real-world APIs. In *International Conference on Learning
+Representations* (pp. 9695–9717).
+https://proceedings.iclr.cc/paper_files/paper/2024/hash/28e50ee5b72e90b50e7196fde8ea260e-Abstract-Conference.html
 
 Reimers, N., & Gurevych, I. (2019). Sentence-BERT: Sentence embeddings using
-Siamese BERT-networks. *Proceedings of the 2019 Conference on Empirical Methods
-in Natural Language Processing*, 3982–3992.
+Siamese BERT-networks. In *Proceedings of the 2019 Conference on Empirical
+Methods in Natural Language Processing and the 9th International Joint
+Conference on Natural Language Processing (EMNLP-IJCNLP)* (pp. 3982–3992).
+Association for Computational Linguistics. https://doi.org/10.18653/v1/D19-1410
 
 Robertson, S., & Zaragoza, H. (2009). The probabilistic relevance framework:
-BM25 and beyond. *Foundations and Trends in Information Retrieval, 3*(4),
-333–389.
+BM25 and beyond. *Foundations and Trends in Information Retrieval*, *3*(4),
+333–389. https://doi.org/10.1561/1500000019
 
 Sarthi, P., Abdullah, S., Tuli, A., Khanna, S., Goldie, A., & Manning, C. D.
 (2024). RAPTOR: Recursive abstractive processing for tree-organized retrieval.
-*International Conference on Learning Representations*.
+In *International Conference on Learning Representations* (pp. 32628–32649).
+https://proceedings.iclr.cc/paper_files/paper/2024/hash/8a2acd174940dbca361a6398a4f9df91-Abstract-Conference.html
 
 Schick, T., Dwivedi-Yu, J., Dessì, R., Raileanu, R., Lomeli, M., Hambro, E.,
-Zettlemoyer, L., Cancedda, N., & Scialom, T. (2023). Toolformer: Language
-models can teach themselves to use tools. *Advances in Neural Information
-Processing Systems, 36*.
+Zettlemoyer, L., Cancedda, N., & Scialom, T. (2023). Toolformer: Language models
+can teach themselves to use tools. In *Advances in Neural Information Processing
+Systems* (Vol. 36, pp. 68539–68551). Curran Associates, Inc.
+https://doi.org/10.52202/075280-2997
 
 Shinn, N., Cassano, F., Gopinath, A., Narasimhan, K., & Yao, S. (2023).
-Reflexion: Language agents with verbal reinforcement learning. *Advances in
-Neural Information Processing Systems, 36*.
+Reflexion: Language agents with verbal reinforcement learning. In *Advances in
+Neural Information Processing Systems* (Vol. 36, pp. 8634–8652). Curran
+Associates, Inc. https://doi.org/10.52202/075280-0377
 
 Sumers, T. R., Yao, S., Narasimhan, K., & Griffiths, T. L. (2024). Cognitive
 architectures for language agents. *Transactions on Machine Learning Research*.
+https://openreview.net/forum?id=1i6ZCvflQJ
 
 Sutton, R. S., & Barto, A. G. (2018). *Reinforcement learning: An introduction*
 (2nd ed.). MIT Press.
 
-Tulving, E. (1972). Episodic and semantic memory. In *Organization of Memory*
-(pp. 381–403).
+Tulving, E. (1972). Episodic and semantic memory. In E. Tulving & W. Donaldson
+(Eds.), *Organization of memory* (pp. 381–403). Academic Press.
 
 Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N.,
-Kaiser, Ł., & Polosukhin, I. (2017). Attention is all you need. *Advances in
-Neural Information Processing Systems, 30*.
+Kaiser, Ł., & Polosukhin, I. (2017). Attention is all you need. In *Advances in
+Neural Information Processing Systems* (Vol. 30). Curran Associates, Inc.
+https://proceedings.neurips.cc/paper_files/paper/2017/hash/3f5ee243547dee91fbd053c1c4a845aa-Abstract.html
 
 Wang, G., Xie, Y., Jiang, Y., Mandlekar, A., Xiao, C., Zhu, Y., Fan, L., &
-Anandkumar, A. (2023). Voyager: An open-ended embodied agent with large
-language models. *arXiv:2305.16291*.
+Anandkumar, A. (2023). *Voyager: An open-ended embodied agent with large
+language models* (arXiv:2305.16291). arXiv.
+https://doi.org/10.48550/arXiv.2305.16291
 
-Wang, L., Ma, C., Feng, X., Zhang, Z., Yang, H., Zhang, J., … Wen, J.-R.
-(2024a). A survey on large language model based autonomous agents. *Frontiers
-of Computer Science, 18*(6), 186345.
+Wang, L., Ma, C., Feng, X., Zhang, Z., Yang, H., Zhang, J., Chen, Z., Tang, J.,
+Chen, X., Lin, Y., Zhao, W. X., Wei, Z., & Wen, J.-R. (2024). A survey on large
+language model based autonomous agents. *Frontiers of Computer Science*,
+*18*(6), Article 186345. https://doi.org/10.1007/s11704-024-40231-1
 
-Wang, Z. Z., Mao, J., Fried, D., & Neubig, G. (2024b). Agent workflow memory.
-*arXiv:2409.07429*.
+Wang, Z. Z., Mao, J., Fried, D., & Neubig, G. (2024). *Agent workflow memory*
+(arXiv:2409.07429). arXiv. https://doi.org/10.48550/arXiv.2409.07429
 
-Wei, J., Wang, X., Schuurmans, D., Bosma, M., Ichter, B., Xia, F., Chi, E. H.,
-Le, Q. V., & Zhou, D. (2022). Chain-of-thought prompting elicits reasoning in
-large language models. *Advances in Neural Information Processing Systems, 35*,
-24824–24837.
+Wei, J., Wang, X., Schuurmans, D., Bosma, M., Ichter, B., Xia, F., Chi, E., Le,
+Q. V., & Zhou, D. (2022). Chain-of-thought prompting elicits reasoning in large
+language models. In *Advances in Neural Information Processing Systems* (Vol.
+35, pp. 24824–24837). Curran Associates, Inc.
+https://doi.org/10.52202/068431-1800
 
 Williams, R. J. (1992). Simple statistical gradient-following algorithms for
-connectionist reinforcement learning. *Machine Learning, 8*(3–4), 229–256.
+connectionist reinforcement learning. *Machine Learning*, *8*(3–4), 229–256.
+https://doi.org/10.1007/BF00992696
 
-Wu, Q., Bansal, G., Zhang, J., Wu, Y., Li, B., Zhu, E., … Wang, C. (2023).
-AutoGen: Enabling next-gen LLM applications via multi-agent conversation.
-*arXiv:2308.08155*.
+Wu, Q., Bansal, G., Zhang, J., Wu, Y., Li, B., Zhu, E., Jiang, L., Zhang, X.,
+Zhang, S., Liu, J., Awadallah, A. H., White, R. W., Burger, D., & Wang, C.
+(2023). *AutoGen: Enabling next-gen LLM applications via multi-agent
+conversation* (arXiv:2308.08155). arXiv.
+https://doi.org/10.48550/arXiv.2308.08155
 
 Xiao, G., Tian, Y., Chen, B., Han, S., & Lewis, M. (2024). Efficient streaming
-language models with attention sinks. *International Conference on Learning
-Representations*.
+language models with attention sinks. In *International Conference on Learning
+Representations* (pp. 21875–21895).
+https://proceedings.iclr.cc/paper_files/paper/2024/hash/5e5fd18f863cbe6d8ae392a93fd271c9-Abstract-Conference.html
 
-Xu, W., Liang, Z., Mei, K., Gao, H., Tan, J., & Zhang, Y. (2025). A-MEM:
-Agentic memory for LLM agents. *arXiv:2502.12110*.
+Xu, W., Liang, Z., Mei, K., Gao, H., Tan, J., & Zhang, Y. (2025). *A-MEM:
+Agentic memory for LLM agents* (arXiv:2502.12110). arXiv.
+https://doi.org/10.48550/arXiv.2502.12110
 
-Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., et al. (2025). Qwen3 technical report. *arXiv:2505.09388*.
+Yang, A., Li, A., Yang, B., Zhang, B., Hui, B., Zheng, B., Yu, B., Gao, C.,
+Huang, C., Lv, C., Zheng, C., Liu, D., Zhou, F., Huang, F., Hu, F., Ge, H., Wei,
+H., Lin, H., Tang, J., … Qiu, Z. (2025). *Qwen3 technical report*
+(arXiv:2505.09388). arXiv. https://doi.org/10.48550/arXiv.2505.09388
 
 Yang, J., Jimenez, C. E., Wettig, A., Lieret, K., Yao, S., Narasimhan, K., &
-Press, O. (2024). SWE-agent: Agent-computer interfaces enable automated
-software engineering. *Advances in Neural Information Processing Systems, 37*.
+Press, O. (2024). SWE-agent: Agent-computer interfaces enable automated software
+engineering. In *Advances in Neural Information Processing Systems* (Vol. 37,
+pp. 50528–50652). Curran Associates, Inc. https://doi.org/10.52202/079017-1601
+
+Yao, S., Yu, D., Zhao, J., Shafran, I., Griffiths, T. L., Cao, Y., & Narasimhan,
+K. (2023). Tree of thoughts: Deliberate problem solving with large language
+models. In *Advances in Neural Information Processing Systems* (Vol. 36, pp.
+11809–11822). Curran Associates, Inc. https://doi.org/10.52202/075280-0517
 
 Yao, S., Zhao, J., Yu, D., Du, N., Shafran, I., Narasimhan, K., & Cao, Y.
-(2023). ReAct: Synergizing reasoning and acting in language models.
+(2023). ReAct: Synergizing reasoning and acting in language models. In
 *International Conference on Learning Representations*.
+https://openreview.net/forum?id=WE_vluYUL-X
 
 Yu, Y., Li, H., Chen, Z., Jiang, Y., Li, Y., Zhang, D., Liu, R., Suchow, J. W.,
 & Khashanah, K. (2024). FinMem: A performance-enhanced LLM trading agent with
-layered memory and character design. *arXiv:2311.13743*.
+layered memory and character design. *Proceedings of the AAAI Symposium Series*,
+*3*(1), 595–597. https://doi.org/10.1609/aaaiss.v3i1.31290
 
 Zhang, Q., Wornow, M., & Olukotun, K. (2025). Agentic plan caching: Test-time
-memory for fast and cost-efficient LLM agents. *Advances in Neural Information
-Processing Systems*.
+memory for fast and cost-efficient LLM agents. In *Advances in Neural
+Information Processing Systems* (Vol. 38). Curran Associates, Inc.
+https://doi.org/10.52202/085713-3451
 
 Zhang, Z., Bo, X., Ma, C., Li, R., Chen, X., Dai, Q., Zhu, J., Dong, Z., & Wen,
-J.-R. (2024). A survey on the memory mechanism of large language model based
-agents. *arXiv:2404.13501*.
+J.-R. (2024). *A survey on the memory mechanism of large language model based
+agents* (arXiv:2404.13501). arXiv. https://doi.org/10.48550/arXiv.2404.13501
 
 Zhang, Z., Sheng, Y., Zhou, T., Chen, T., Zheng, L., Cai, R., Song, Z., Tian,
 Y., Ré, C., Barrett, C., Wang, Z., & Chen, B. (2023). H2O: Heavy-hitter oracle
-for efficient generative inference of large language models. *Advances in
-Neural Information Processing Systems, 36*.
+for efficient generative inference of large language models. In *Advances in
+Neural Information Processing Systems* (Vol. 36, pp. 34661–34710). Curran
+Associates, Inc. https://doi.org/10.52202/075280-1506
 
-Zhao, A., Huang, D., Xu, Q., Lin, M., Liu, Y.-J., & Huang, G. (2024). ExpeL:
-LLM agents are experiential learners. *Proceedings of the AAAI Conference on
-Artificial Intelligence, 38*, 19632–19642.
+Zhao, A., Huang, D., Xu, Q., Lin, M., Liu, Y.-J., & Huang, G. (2024). ExpeL: LLM
+agents are experiential learners. *Proceedings of the AAAI Conference on
+Artificial Intelligence*, *38*(17), 19632–19642.
+https://doi.org/10.1609/aaai.v38i17.29936
 
 Zhong, W., Guo, L., Gao, Q., Ye, H., & Wang, Y. (2024). MemoryBank: Enhancing
-large language models with long-term memory. *Proceedings of the AAAI
-Conference on Artificial Intelligence, 38*, 19724–19731.
+large language models with long-term memory. *Proceedings of the AAAI Conference
+on Artificial Intelligence*, *38*(17), 19724–19731.
+https://doi.org/10.1609/aaai.v38i17.29946
 
-Zhou, S., Xu, F. F., Zhu, H., Zhou, X., Lo, R., Sridhar, A., … Neubig, G.
-(2024). WebArena: A realistic web environment for building autonomous agents.
-*International Conference on Learning Representations*.
+Zhou, S., Xu, F. F., Zhu, H., Zhou, X., Lo, R., Sridhar, A., Cheng, X., Ou, T.,
+Bisk, Y., Fried, D., Alon, U., & Neubig, G. (2024). WebArena: A realistic web
+environment for building autonomous agents. In *International Conference on
+Learning Representations* (pp. 15585–15606).
+https://proceedings.iclr.cc/paper_files/paper/2024/hash/4410c0711e9154a7a2d26f9b3816d1ef-Abstract-Conference.html

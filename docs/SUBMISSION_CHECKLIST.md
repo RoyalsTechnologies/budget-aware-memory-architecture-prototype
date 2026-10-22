@@ -31,6 +31,18 @@ The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-wa
 - Degree wording follows the template: "Master of Science in Computer Science".
 - All section and table cross-references resolve (validated by script). Chapter 4 tables 4.1–4.24 are sequential.
 - Every in-text citation is in the reference list, and every reference is cited.
+- **References follow APA 7th edition** (updated 2026-10-22):
+  - All 66 entries were checked against primary records (Crossref, arXiv, ACL Anthology, NeurIPS, PMLR, ICLR and AAAI proceedings). Each has full author lists (up to 20; for 21 or more, the first 19, an ellipsis and the last author), sentence-case titles, and a DOI or official URL.
+  - The Word builder sets a 0.5-inch hanging indent.
+  - In-text citations follow APA 8.20: initials where first authors share a surname (L. Wang, Z. Z. Wang, G. Wang; A. Yang, J. Yang; Q. Zhang, Z. Zhang), and a second author to separate the two Yao et al. (2023) papers. Multiple citations are alphabetical.
+  - Tree of Thoughts (Yao, Yu, et al., 2023) was cited but missing from the list; it is restored.
+  - Corrections from the published records: REALM's title has no "REALM:" prefix; HiAgent's title ends "large language model"; FinMem (2024) is the AAAI Symposium Series paper; agentic plan caching appeared at NeurIPS 2025.
+  - Preprints kept as consulted, although published versions now exist. Consider switching before submission if your supervisor prefers peer-reviewed versions:
+    - Kapoor et al. (TMLR 2025)
+    - Mem0 (ECAI 2025)
+    - A-MEM (NeurIPS 2025)
+    - Agent workflow memory (ICML 2025)
+    - Z. Zhang et al.'s memory survey (ACM TOIS 2025)
 - Abstract: 296 words.
 - Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 12).
 
