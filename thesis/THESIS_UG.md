@@ -56,11 +56,11 @@ an explicit control signal.
 
 **Aim:** To design and evaluate BA-HAM, a budget-aware hierarchical memory for tool-using agents, and to test whether it achieves substantial token savings while preserving agent success.
 
-**Method:** BA-HAM bounds the agent's context to the task, the latest tool result and a memory pack, and carries task-critical facts in a budgeted fact index within a five-tier store. A pre-registered live evaluation (216 episodes, Llama-3.3-70B, forex reporting tasks) compared it with Budgeted Retrieval, HiAgent and APC, each implemented to its paper after an audit found earlier versions unfaithful, under an identical agent loop. A deterministic store protocol (180 instances, 10 seeds) tests the selection mechanism.
+**Method:** BA-HAM bounds the agent's context to the task, the latest tool result and a memory pack, and carries task-critical facts in a budgeted fact index within a five-tier store. Pre-registered live runs on forex reporting tasks compared it with Budgeted Retrieval, HiAgent and APC, implemented to their papers after an audit found earlier versions unfaithful, under an identical agent loop on two models (Llama-3.3-70B, Qwen3-235B). A deterministic store protocol (180 instances, 10 seeds) tests the selection mechanism.
 
-**Result:** BA-HAM succeeded in 55.6 per cent of episodes, equal to Budgeted Retrieval and above HiAgent (40.7) and APC (37.0), and recalled earlier facts in every episode. It used 36 and 85 per cent fewer tokens than HiAgent and APC, at non-inferior success. Against Budgeted Retrieval, whose prompt is also bounded, it saved 5 per cent and recalled significantly more, but non-inferiority was not established. Registered ablations attributed the saving to the bounded context window and showed the fact index essential within it: without it, no episode succeeded. The plan cache and archive showed no measurable contribution. On the store, the original advantage depended on labels supplied by the benchmark, and a registered label-free repair matched Budgeted Retrieval's success with a final pack half the size.
+**Result:** In every comparison and on both models, BA-HAM used fewer tokens than every baseline: 36 to 40 per cent fewer than HiAgent, 81 to 85 per cent fewer than APC and 5 per cent fewer than Budgeted Retrieval. It recalled earlier facts in every episode, more often than Budgeted Retrieval and APC. Its success was comparable to theirs, but non-inferiority within 0.10 held in only four of nine comparisons. Without its fact index, the same windowed agent failed almost every task on both models. Substituting simplified reimplementations for the paper-faithful baselines changed BA-HAM's measured saving against every baseline, in both directions. On the store, the original advantage depended on labels the benchmark supplied; a registered label-free repair matched Budgeted Retrieval's success with half the final pack.
 
-**Conclusion:** Bounding the context and carrying task-critical facts in a budgeted index saves substantial tokens without lowering success, relative to memories that let the prompt grow.
+**Conclusion:** Budget-aware memory reliably saves tokens with perfect recall at comparable success, and how faithfully baselines are implemented changes such conclusions.
 
 **Keywords:** hierarchical agent memory; budget-aware retrieval; delayed
 recall; language-model agents; tool-using agents
@@ -220,7 +220,7 @@ implementations. The model is held fixed within any comparison, and
 architectural variation is confined to a single controller seam at which
 retrieval and writing occur.
 
-*Evaluation scope.* Two protocols are used. A deterministic store simulator isolates memory logic from broker and model sampling noise, permitting many seeds, regimes and horizons at negligible cost. Because it was built by the author of the system it evaluates, its dependence on its own formatting is tested directly rather than assumed to be absent. A live protocol exercises the same controller seam within a forex portfolio-reporting agent built on MetaTrader 5 tool interfaces. Two pre-registered live runs are reported. The second, run on a 70-billion-parameter model against baselines re-implemented to their published specifications, is the decisive test of the research question, and it takes precedence over the store protocol for any claim about practical value.
+*Evaluation scope.* Two protocols are used. A deterministic store simulator isolates memory logic from broker and model sampling noise, permitting many seeds, regimes and horizons at negligible cost. Because it was built by the author of the system it evaluates, its dependence on its own formatting is tested directly rather than assumed to be absent. A live protocol exercises the same controller seam within a forex portfolio-reporting agent built on MetaTrader 5 tool interfaces. Four pre-registered live runs are reported. The comparisons against baselines re-implemented to their published specifications, run on a 70-billion-parameter model and replicated on a second model, are the decisive test of the research question, and it takes precedence over the store protocol for any claim about practical value.
 
 *Domain scope.* The live environment is a forex portfolio-management and
 reporting workflow, chosen because it naturally requires that early facts —
@@ -278,9 +278,9 @@ behaviour.
 
 This thesis makes four contributions, each stated only as strongly as the evidence supports.
 
-*A registered live demonstration that budget-aware memory saves substantial tokens without lowering success.* In a pre-registered comparison on a 70-billion-parameter model, BA-HAM used 36 and 85 per cent fewer tokens than HiAgent and APC, implemented to their papers, at success that was not lower and with perfect delayed recall. Against Budgeted Retrieval, whose prompt is also bounded, it was as successful and recalled significantly more, at a small saving. Registered ablations locate the source: a bounded context window produces the saving, and a budgeted fact index keeps that window from costing recall; with the fact index removed, the windowed agent failed every task.
+*Registered evidence that budget-aware memory saves tokens with perfect recall at comparable success.* Across three registered comparisons on two models, BA-HAM used fewer tokens than HiAgent (36 to 40 per cent), APC (81 to 85 per cent) and Budgeted Retrieval (about 5 per cent), all implemented to their papers, and recalled the earlier facts in every episode. Its success was comparable to theirs; non-inferiority within 0.10 held in four of nine comparisons. Registered ablations locate the source: a bounded context window produces the saving, and a budgeted fact index makes the window workable. Without the fact index, the windowed agent failed almost every task on both models.
 
-*A method for making such comparisons fair, and evidence of why it is needed.* The study implements its baselines to the specifications of their papers, runs every architecture under an agent loop shown by test to treat them identically, and scores the model's own answer. It arrived at that method by auditing its own earlier comparators, finding them unfaithful, and repeating the registered test. On the store protocol it likewise tested its own benchmark, found that the original result depended on labels and cue words the benchmark supplied, and registered and tested a repair on a held-out format. Both episodes are reported in full, because benchmarks and comparators in this field are often written alongside the systems they evaluate.
+*A method for making such comparisons fair, and evidence of why it is needed.* The study implements its baselines to the specifications of their papers, runs every architecture under an agent loop shown by test to treat them identically, and scores the model's own answer. It arrived at that method by auditing its own earlier comparators, finding them unfaithful, and repeating the registered test. On the store protocol it likewise tested its own benchmark, found that the original result depended on labels and cue words the benchmark supplied, and registered and tested a repair on a held-out format. Both episodes are reported in full, because benchmarks and comparators in this field are often written alongside the systems they evaluate. A dedicated registered run then measured what unfaithful comparators do. With simplified reimplementations in place of the paper-faithful baselines, BA-HAM's measured token saving changed against every baseline: inflated about fifteen-fold against Budgeted Retrieval and twofold against HiAgent, and understated against APC. Its success gap against Budgeted Retrieval also changed significantly.
 
 *A control formulation and an architecture that realises it.* Long-horizon memory management is formulated as the minimisation of expected token consumption subject to a delayed-recall constraint, which makes the token allowance an explicit control signal. BA-HAM realises it with a bounded context window, a budgeted fact index and a single controller seam at which every competing memory can be substituted. The architecture also provides a plan cache, a compressed archive and further tiers; these are implemented and tested but showed no measurable contribution on the tasks studied, and are presented as provisions rather than as part of the demonstrated result.
 
@@ -305,7 +305,7 @@ metrics, and the statistical tests used to estimate contrasts. It also
 documents the pre-registration, reproducibility and artefact-integrity
 controls.
 
-Chapter Four reports and discusses the experimental results. It opens with the decisive result, the second pre-registered live run against paper-faithful baselines, with its context-window ablation and mechanism logs. It then reports the first registered live run and the audit of the comparators that made a second run necessary, followed by the deterministic store protocol — the ten-seed matrix, the quality–cost front, the test of the benchmark's own formatting with its registered label-free repair, the component knockout, the held-out controller comparison, weight sensitivity and the three-way comparison — and three earlier live checks. It closes with the answers to the research questions and the threats to validity.
+Chapter Four reports and discusses the experimental results. It opens with the decisive result: the registered live comparison against paper-faithful baselines, with its context-window ablation, window-only control, mechanism logs and replications on the same model and a second model. It then reports the first registered live run, the audit of the comparators that made a second run necessary, and the registered measurement of how much comparator fidelity changes the conclusions, followed by the deterministic store protocol — the ten-seed matrix, the quality–cost front, the test of the benchmark's own formatting with its registered label-free repair, the component knockout, the held-out controller comparison, weight sensitivity and the three-way comparison — and three earlier live checks. It closes with the answers to the research questions and the threats to validity.
 
 Chapter Five offers concluding remarks, revisits the contributions against
 the evidence obtained, and sets out future work.
@@ -641,7 +641,7 @@ Chapter Four.
 quality–cost trade-off is reported in Chapter Four and is a trade-off, not
 dominance on every metric. In the original configuration the safety gates and
 the fact index rely on keywords and labels supplied by the store benchmark
-(Section 3.1.1); a configuration without them is evaluated in Section 4.7.2.
+(Section 3.1.1); a configuration without them is evaluated in Section 4.8.2.
 
 Three specific gaps emerge from this comparison, and together they define the
 contribution of this thesis.
@@ -806,7 +806,7 @@ facts named in the request — is unchanged, and the reported condition is
 reproduced exactly by the same code. Because the neutral request still names
 the required facts, it removes the cue *wording* without removing any information; however, in 10 of the 180 instances a required fact string itself
 contains a cue word, and those instances therefore still read as recall
-requests. Results are reported in Section 4.7.
+requests. Results are reported in Section 4.8.
 
 ### 3.1.5 Pre-Registered Label-Free Configuration and Held-Out Format
 
@@ -842,7 +842,7 @@ followed by the facts.
 *Registered tests.* BA-HAM-LF is compared with Budgeted Retrieval (P1) and with BR-atomic (P2). Each test requires the interval for the token difference to lie wholly below zero and that for the success difference to lie wholly above −0.05, using Bonferroni-adjusted 98.75 per cent paired cluster-bootstrap intervals. The
 interpretation of every combination of outcomes was fixed in advance. Token
 cost is additionally split into the final pack and mid-horizon retrieval,
-because only the final pack is scored. Results are reported in Section 4.7.2.
+because only the final pack is scored. Results are reported in Section 4.8.2.
 
 ## 3.2 Task Construction and Instrumentation
 
@@ -1013,7 +1013,7 @@ recall. The *plan cache* holds reusable procedural templates. The
 *compressed archive* holds cold episodic material evicted from the episodic
 tier under capacity pressure.
 
-*Core and provisional components.* The evidence of Chapter Four separates these components into two groups. The *core* of the demonstrated result is BA-HAM's bounded context window (Section 3.3.1) together with the fact index in semantic memory, which carries task-critical facts across the steps the window no longer shows. The plan cache, the compressed archive and the working and episodic tiers as retrieval sources are *provisions*: they are implemented, tested and kept in every run, but none showed a measurable contribution on the tasks studied (Section 4.8). The two controllers sit between these groups. The utility ranking is not reached in the main configuration (Section 3.5.2), but it is what selects facts in the label-free configuration, where it produced the study's clearest selection effect (Section 4.7.2). The learned controller matched its teacher on held-out store tasks at slightly lower token cost and kept every hard constraint (Section 4.9); in the live agent it chose a single action throughout, and no registered run isolated its live contribution. These components are described here because they are part of the architecture as built and registered, not because the live result is shown to depend on them.
+*Core and provisional components.* The evidence of Chapter Four separates these components into two groups. The *core* of the demonstrated result is BA-HAM's bounded context window (Section 3.3.1) together with the fact index in semantic memory, which carries task-critical facts across the steps the window no longer shows. The plan cache, the compressed archive and the working and episodic tiers as retrieval sources are *provisions*: they are implemented, tested and kept in every run, but none showed a measurable contribution on the tasks studied (Section 4.9). The two controllers sit between these groups. The utility ranking is not reached in the main configuration (Section 3.5.2), but it is what selects facts in the label-free configuration, where it produced the study's clearest selection effect (Section 4.8.2). The learned controller matched its teacher on held-out store tasks at slightly lower token cost and kept every hard constraint (Section 4.10); in the live agent it chose a single action throughout, and no registered run isolated its live contribution. These components are described here because they are part of the architecture as built and registered, not because the live result is shown to depend on them.
 
 All agents, whether simulated or live, interact with the store through a single
 seam consisting of two operations: *retrieve*, which assembles a pack of
@@ -1222,11 +1222,11 @@ is stated as a limitation of scope, not as an implemented feature.
 
 ## 4.1 Overview and Reading Order
 
-This chapter leads with its answer. Section 4.2 reports the second pre-registered live run, which compared BA-HAM with Budgeted Retrieval, HiAgent and APC, each implemented to the specification of its paper, under an agent loop identical for every architecture and on a model able to complete the tasks. It is the decisive test of the research question, and it takes precedence over every other result for any claim about practical value. Its registered ablation of BA-HAM's context window, a registered control that removes BA-HAM's memory, and the logs of what each architecture's mechanisms did show where the result comes from.
+This chapter leads with its answer. Section 4.2 reports the second pre-registered live run, which compared BA-HAM with Budgeted Retrieval, HiAgent and APC, each implemented to the specification of its paper, under an agent loop identical for every architecture and on a model able to complete the tasks. Section 4.2.6 reports its replication on the same model and on a second model. Together they are the decisive test of the research question, and they take precedence over every other result for any claim about practical value. Its registered ablation of BA-HAM's context window, a registered control that removes BA-HAM's memory, and the logs of what each architecture's mechanisms did show where the result comes from.
 
-Sections 4.3 and 4.4 explain why a second run was needed. The first registered run (Section 4.3), on a smaller model, was floor-limited, and an audit made after it (Section 4.4) found that its comparators did not implement their papers and that its agent loop favoured BA-HAM. The corrections that audit prompted define the conditions of Section 4.2.
+Sections 4.3 and 4.4 explain why a second run was needed. The first registered run (Section 4.3), on a smaller model, was floor-limited, and an audit made after it (Section 4.4) found that its comparators did not implement their papers and that its agent loop favoured BA-HAM. The corrections that audit prompted define the conditions of Section 4.2, and Section 4.5 measures directly how much comparator fidelity changes the conclusions.
 
-Sections 4.5 to 4.11 report the deterministic store protocol. It isolates memory logic from model sampling and supports many seeds and interval estimates, but it is a simulator built by the author of the system it tests. Section 4.7 shows how far its original result depended on the benchmark's own formatting and reports a registered repair. Section 4.12 reports three earlier live checks that predate both registered runs. Section 4.13 answers the research questions, and Section 4.14 states the threats that qualify every claim.
+Sections 4.6 to 4.12 report the deterministic store protocol. It isolates memory logic from model sampling and supports many seeds and interval estimates, but it is a simulator built by the author of the system it tests. Section 4.8 shows how far its original result depended on the benchmark's own formatting and reports a registered repair. Section 4.13 reports three earlier live checks that predate both registered runs. Section 4.14 answers the research questions, and Section 4.15 states the threats that qualify every claim.
 
 ## 4.2 Second Registered Live Run: Paper-Faithful Baselines
 
@@ -1301,7 +1301,7 @@ The saving is substantial against HiAgent and APC and small against Budgeted Ret
 
 ### 4.2.4 Interpretation
 
-*Against HiAgent and APC, the claim is supported.* BA-HAM used 36 and 85 per cent fewer tokens and was at least as successful, with both registered hypotheses holding. HiAgent's mechanism operated as published: it stated subgoals and replaced completed ones with summaries. Its prompt nevertheless carries the current subgoal's actions and observations in full, which costs 56 per cent more per step than BA-HAM's window. APC's comparison needs a qualification. Its cache never hit, because most episodes failed and the paper's filter rejected most successful traces, which contained figures or account names. APC therefore ran as a large planner and an executor over the full transcript. This is what APC does on a suite of eighteen different tasks without repeated workflows, but it is not APC's best case, which is the repeated execution of similar tasks.
+*Against HiAgent and APC, the claim is supported in this run.* BA-HAM used 36 and 85 per cent fewer tokens and was at least as successful, with both registered hypotheses holding. Section 4.2.6 shows that the cost result replicated and the success result did not replicate consistently. HiAgent's mechanism operated as published: it stated subgoals and replaced completed ones with summaries. Its prompt nevertheless carries the current subgoal's actions and observations in full, which costs 56 per cent more per step than BA-HAM's window. APC's comparison needs a qualification. Its cache never hit, because most episodes failed and the paper's filter rejected most successful traces, which contained figures or account names. APC therefore ran as a large planner and an executor over the full transcript. This is what APC does on a suite of eighteen different tasks without repeated workflows, but it is not APC's best case, which is the repeated execution of similar tasks.
 
 *Against Budgeted Retrieval, BA-HAM's advantage is recall, not cost.* Both keep a short prompt: Budgeted Retrieval's holds the query, the latest observation and the retrieved passages, and per step the two cost almost the same (1,583 against 1,604 tokens). Most of the 5 per cent saving comes from step count, since Budgeted Retrieval failed to finish twice and ran to the step limit. What separates them is recall: Budgeted Retrieval lost the earlier balance or currency in a fifth of its episodes, BA-HAM in none. Success was identical, but 54 instances are too few to establish non-inferiority within 0.10 at this success rate.
 
@@ -1330,6 +1330,39 @@ Both hypotheses hold. Without its memory, the windowed agent succeeded in no epi
 
 Two qualifications apply. First, the window-only arm is minimal: it keeps only the latest tool result. The run shows that BA-HAM's window depends on its memory; it does not show that BA-HAM outperforms a wider window, such as the last five steps. Budgeted Retrieval, also windowed but holding retrieved passages, recalled the earlier facts in 80 per cent of episodes (Section 4.2.2), which is partial evidence on that question. Second, BA-HAM's success in this run (0.481) was lower than in the second run (0.556). The registered drift check finds no significant difference (−0.074, 95 per cent interval −0.185 to +0.037), which is consistent with sampling variation at temperature 0.7.
 
+### 4.2.6 Replication on the Same Model and on a Second Model
+
+The comparison of Section 4.2 was repeated twice, under further registrations. Stage 2 of the third registered run reran BA-HAM and the paper-faithful baselines on the same model, alongside the legacy baselines of Section 4.5. A fourth registered run repeated the comparison and the window-only control on a second model from a different family, Qwen3-235B-A22B (`docs/PREREGISTRATION_T1_T18_V4_SECOND_MODEL.md`), changing nothing else. In the fourth run, persistent rate limiting by the provider left eight cells failed after a permitted retry. These were excluded listwise: 7 of 54 instances (13 per cent), below the registered 20 per cent threshold, so 47 instances were analysed.
+
+**Table 4.7.** BA-HAM against the paper-faithful baselines in three registered comparisons: per-architecture success, delayed recall and tokens, and the registered verdicts (H1 cheaper; H2 success non-inferior within 0.10, on 99.17 per cent intervals). Sources: `docs/results/T1_T18_V2_report.md`, `T1_T18_V3_fidelity_report.md` and `T1_T18_V4_report.md`.
+
+| Run (model, instances) | Architecture | Success | Delayed recall | Tokens | H1 | H2 |
+|---|---|---|---|---|---|---|
+| Second run (Llama-3.3-70B, 54) | BA-HAM | 0.556 | 1.000 | 64,261 | | |
+| | Budgeted Retrieval | 0.556 | 0.796 | 67,622 | Holds | Fails |
+| | HiAgent | 0.407 | 0.981 | 100,971 | Holds | Holds |
+| | APC | 0.370 | 0.852 | 425,220 | Holds | Holds |
+| Third run, stage 2 (Llama-3.3-70B, 54) | BA-HAM | 0.407 | 1.000 | 64,169 | | |
+| | Budgeted Retrieval | 0.481 | 0.704 | 67,975 | Holds | Fails |
+| | HiAgent | 0.426 | 0.981 | 104,729 | Holds | Fails |
+| | APC | 0.426 | 0.833 | 413,869 | Holds | Fails |
+| Fourth run (Qwen3-235B-A22B, 47) | BA-HAM | 0.766 | 1.000 | 64,980 | | |
+| | Budgeted Retrieval | 0.277 | 0.596 | 68,082 | Holds | Holds |
+| | HiAgent | 0.553 | 0.809 | 108,259 | Holds | Holds |
+| | APC | 0.830 | 0.947 | 346,072 | Holds | Fails |
+
+The window-only control was also repeated on the second model. With its memory, BA-HAM succeeded in 0.759 of episodes and recalled the earlier facts in all of them. Without it, success fell to 0.074 and recall to 0.380, and both registered hypotheses held again.
+
+*What replicates.* Three results held in every comparison and on both models:
+
+- **Cost.** BA-HAM was cheaper than every paper-faithful baseline in all three comparisons; H1 held nine times out of nine. Its relative saving was stable: 4.6 to 5.6 per cent against Budgeted Retrieval, 36 to 40 per cent against HiAgent, and 81 to 85 per cent against APC.
+- **Recall.** BA-HAM recalled the earlier facts in every episode of every run. That is more often than Budgeted Retrieval (0.60 to 0.80) and APC (0.83 to 0.95), and at least as often as HiAgent (0.81 to 0.98).
+- **The memory is essential within the window,** on both models.
+
+*What does not replicate.* Success relative to the baselines varied between runs and between models. Non-inferiority within 0.10 held against HiAgent in two of three comparisons, and against APC and Budgeted Retrieval in one of three each. On the second model BA-HAM was markedly more successful than Budgeted Retrieval (+0.489) and HiAgent (+0.213), with intervals excluding zero, and about as successful as APC. On the same model as the second run, the third run found BA-HAM's success lower than before. The registered drift check gives −0.148, with a 95 per cent interval from −0.278 to −0.019, while the faithful baselines did not drift significantly.
+
+The defensible conclusion is narrower than the one the second run supported on its own. BA-HAM reliably uses fewer tokens and keeps perfect recall, and its success is comparable to that of paper-faithful baselines. Whether it is non-inferior depends on the run and the model. With 54 instances, the success intervals are about ±0.2 wide, too wide to settle a 0.10 margin consistently.
+
 ## 4.3 First Pre-Registered Live Run: Pilot and Confirmatory Results
 
 This section reports the first registered live run. It came before the audit of Section 4.4 and the second run of Section 4.2, and it used the legacy comparators and the earlier agent loop.
@@ -1338,7 +1371,7 @@ This section reports the first registered live run. It came before the audit of 
 
 A validation pilot ran two tasks across four architectures and both steering arms on a locally served 3-billion-parameter model with a 65,536-token window, with horizon enforcement on. All 16 episodes completed after resumption, and every one ran the full 40-step horizon, which no earlier live artefact had achieved.
 
-**Table 4.7.** Pilot validation, mean tokens per episode by steering arm.
+**Table 4.8.** Pilot validation, mean tokens per episode by steering arm.
 Pilot data are used for validation only and form no part of the confirmatory analysis.
 
 | Architecture | Steering on | Steering off |
@@ -1348,15 +1381,15 @@ Pilot data are used for validation only and form no part of the confirmatory ana
 | Budgeted Retrieval | 269,346 | 302,754 |
 | HiAgent | 287,601 | 322,168 |
 
-With two instances the pilot is descriptive only. It showed a three- to five-fold cost separation at the full horizon, in the same direction in both steering arms, and a quality measure near its floor: one of 16 episodes passed every check. It also exposed four agent-loop defects that would have invalidated a confirmatory run: silent prompt truncation, an early-finish path open to one architecture, a checklist miscount (Section 4.12.2), and insufficient retry budgets. Each was fixed, covered by a regression test and logged as a deviation before any confirmatory data existed.
+With two instances the pilot is descriptive only. It showed a three- to five-fold cost separation at the full horizon, in the same direction in both steering arms, and a quality measure near its floor: one of 16 episodes passed every check. It also exposed four agent-loop defects that would have invalidated a confirmatory run: silent prompt truncation, an early-finish path open to one architecture, a checklist miscount (Section 4.13.2), and insufficient retry budgets. Each was fixed, covered by a regression test and logged as a deviation before any confirmatory data existed.
 
 ### 4.3.2 Confirmatory Stage
 
-The confirmatory design crossed 4 architectures, 18 tasks, 3 seeds and 2 steering arms, giving 432 episodes, bound to a frozen protocol card. The BA-HAM evaluated was the original configuration with the BA-HAM-only assist of Section 4.14.5 disabled.
+The confirmatory design crossed 4 architectures, 18 tasks, 3 seeds and 2 steering arms, giving 432 episodes, bound to a frozen protocol card. The BA-HAM evaluated was the original configuration with the BA-HAM-only assist of Section 4.15.5 disabled.
 
 *Execution.* The run took place between 9 and 15 October 2026 on the same 3-billion-parameter model and completed all 432 episodes; every error row was retried under the registered resume rule, and no instance was excluded. The steering-on arm used two of its three counted resumes, and the steering-off arm three (five under a strict reading of two host-sleep resumes). Broker-session drops in the MetaTrader 5 bridge caused most interruptions. These and the remaining operating events are logged as deviations D11 to D15, with a full resume ledger, in the registration document. None altered the analysed data set.
 
-**Table 4.8.** Confirmatory run, per-architecture means with 95 per cent paired cluster-bootstrap intervals (54 instances, 2,000 replicates). Source: `outputs/prereg_t1_t18/confirmatory/analysis/report.md`.
+**Table 4.9.** Confirmatory run, per-architecture means with 95 per cent paired cluster-bootstrap intervals (54 instances, 2,000 replicates). Source: `outputs/prereg_t1_t18/confirmatory/analysis/report.md`.
 
 | Architecture | Success, steering on | Success, steering off | Tokens, steering on | Tokens, steering off |
 |---|---|---|---|---|
@@ -1367,7 +1400,7 @@ The confirmatory design crossed 4 architectures, 18 tasks, 3 seeds and 2 steerin
 
 Delayed recall was between 0.981 and 1.000 for every architecture. Section 4.4 shows why: the agent loop appended the observed balance and currency to every final answer before scoring, so this run's delayed recall measures the agent loop, not memory.
 
-**Table 4.9.** Confirmatory contrasts, BA-HAM minus baseline, with Bonferroni-adjusted 99.17 per cent intervals. H1 holds when the token interval lies wholly below zero; H2 holds when the lower bound of the success interval exceeds −0.10. Source as Table 4.8.
+**Table 4.10.** Confirmatory contrasts, BA-HAM minus baseline, with Bonferroni-adjusted 99.17 per cent intervals. H1 holds when the token interval lies wholly below zero; H2 holds when the lower bound of the success interval exceeds −0.10. Source as Table 4.9.
 
 | Arm | Baseline | Δ tokens | Δ success | H1 | H2 |
 |---|---|---|---|---|---|
@@ -1386,31 +1419,51 @@ Delayed recall was between 0.981 and 1.000 for every architecture. Section 4.4 s
 
 ## 4.4 Fidelity Audit of the Live Comparison
 
-After the first registered run, four independent audits compared each architecture used in the reported results with its source: HiAgent with Hu et al. (2025), APC with Zhang et al. (2025), Budgeted Retrieval with the retrieval literature it was described as following, and BA-HAM with its own specification in Chapter Three. Key findings were re-checked against the code and the run logs. The audit was made after the registered analysis and does not change its verdicts. It changes what those verdicts can be attributed to. Table 4.10 summarises it; the full record is `docs/ARCHITECTURE_FIDELITY_AUDIT_2026-10-15.md`.
+After the first registered run, four independent audits compared each architecture used in the reported results with its source: HiAgent with Hu et al. (2025), APC with Zhang et al. (2025), Budgeted Retrieval with the retrieval literature it was described as following, and BA-HAM with its own specification in Chapter Three. Key findings were re-checked against the code and the run logs. The audit was made after the registered analysis and does not change its verdicts. It changes what those verdicts can be attributed to. Table 4.11 summarises it; the full record is `docs/ARCHITECTURE_FIDELITY_AUDIT_2026-10-15.md`.
 
-**Table 4.10.** Principal audit findings for the architectures and agent loop used in the store protocol and the earlier live runs (Sections 4.3 and 4.5 to 4.12).
+**Table 4.11.** Principal audit findings for the architectures and agent loop used in the store protocol and the earlier live runs (Sections 4.3 and 4.6 to 4.13).
 
 | Component | Finding | Consequence |
 |---|---|---|
 | HiAgent (legacy) | The prompt kept the full transcript; subgoals were not stated by the model; summaries carried no observation content; retrieval was never requested by the model | Not HiAgent as published; it could not be cheaper than a full-transcript agent |
 | APC (legacy) | The plan cache was created per episode and discarded, so it never hit (0 of 4,383 live steps); no small-model adaptation | In effect a full-transcript agent with no memory |
-| Budgeted Retrieval (legacy) | Retrieved on every step; early stopping fired on about 1–2 per cent of store calls and never live; in the live agent it kept the full transcript plus a pack | Not adaptive; not budgeted live; store contrast inflated (Section 4.6) |
+| Budgeted Retrieval (legacy) | Retrieved on every step; early stopping fired on about 1–2 per cent of store calls and never live; in the live agent it kept the full transcript plus a pack | Not adaptive; not budgeted live; store contrast inflated (Section 4.7) |
 | BA-HAM | A rolling context window and tool-output compaction, applied to BA-HAM alone and not documented; BA-HAM-only finish nudges; the utility ranking never reached | The live token saving came from the window, not from memory selection |
 | Agent loop | Observed values were appended to every final answer before scoring; standing rules were stated in the goal that every architecture sees | Live delayed recall measured the agent loop, not memory; rule checks measured whether the model restated its goal |
 
-The consequences differ by protocol. On the store, the robustness test of Section 4.7.1 stands. The 420-token contrast with Budgeted Retrieval reverses sign when Budgeted Retrieval retrieves only at the final step (Section 4.6). The label-free results of Section 4.7.2 stand in direction with smaller margins: a final pack of 33.0 tokens against 48.6 for deduplicated Budgeted Retrieval, and a selection advantage over BR-atomic of about 5.7 points. In the live agent, the first run's H1 result is true as measured but is attributable to the BA-HAM-only context policy. Its H2 failure plausibly has the same cause: with steering off, BA-HAM ended with an explicit finish in 8 of 54 episodes against 49 to 53 for the comparators, and it repeated tool calls it could no longer see.
+The consequences differ by protocol. On the store, the robustness test of Section 4.8.1 stands. The 420-token contrast with Budgeted Retrieval reverses sign when Budgeted Retrieval retrieves only at the final step (Section 4.7). The label-free results of Section 4.8.2 stand in direction with smaller margins: a final pack of 33.0 tokens against 48.6 for deduplicated Budgeted Retrieval, and a selection advantage over BR-atomic of about 5.7 points. In the live agent, the first run's H1 result is true as measured but is attributable to the BA-HAM-only context policy. Its H2 failure plausibly has the same cause: with steering off, BA-HAM ended with an explicit finish in 8 of 54 episodes against 49 to 53 for the comparators, and it repeated tool calls it could no longer see.
 
 Three corrections followed, all made before the second registered run. First, BA-HAM's context window was declared part of its specification (Sections 3.3.1 and 3.5.1), because bounding what enters the prompt is how a memory architecture controls cost; its share of the saving is measured by a registered full-transcript ablation rather than assumed. The tool-output compaction and the BA-HAM-only aids were removed. Second, the three comparators were rebuilt to their papers (Section 3.5.2). Third, strict comparison mode (Section 3.2.4) scores the model's own answer under an agent loop that is identical for every architecture. Because these changes alter the live comparison, they required a new registered run: the one reported in Section 4.2.
 
-## 4.5 Ten-Seed Deterministic Store Matrix
+## 4.5 Measured Effect of Baseline Fidelity
 
-Sections 4.5 to 4.11 report the store protocol. It supports the live result in two ways: it measures the controller's selection under many seeds and regimes, and it shows, through its own failure and repair, how a benchmark written alongside a system can flatter it. Its results use the legacy comparators and are qualified by the audit of Section 4.4.
+The audit of Section 4.4 showed that the legacy comparators did not implement their papers. It could not show how much this mattered, because the first and second runs differed in four things at once: the comparators, the model, the agent loop, and BA-HAM's own context handling. Stage 2 of the third registered run isolates fidelity. It ran BA-HAM, the three paper-faithful baselines and the three legacy reimplementations side by side, on the second run's model and settings, in the same strict agent loop. All 378 episodes completed without error, and all 54 instances were used. Two hypotheses were registered for each baseline. D1 asks whether BA-HAM's relative token saving differs between the legacy and the faithful version. D2 asks whether its success difference does. Both were judged on 99.375 per cent intervals.
 
-Table 4.11 reports the completed deterministic matrix: 11 architectures, 180
+**Table 4.12.** BA-HAM against the legacy and the paper-faithful version of each baseline, run side by side (54 instances). Relative token saving and Δ success are BA-HAM minus the baseline; D1 and D2 are the legacy contrast minus the faithful one, with registered 99.375 per cent intervals. Source: `docs/results/T1_T18_V3_fidelity_report.md`.
+
+| Baseline | Saving vs legacy | Saving vs faithful | D1 | Δ success vs legacy | Δ success vs faithful | D2 |
+|---|---|---|---|---|---|---|
+| Budgeted Retrieval | 82.3% | 5.6% | +76.7 points [74.5, 78.7]: holds | −0.352 | −0.074 | −0.278 [−0.444, −0.130]: holds |
+| HiAgent | 81.3% | 38.7% | +42.5 points [38.1, 46.1]: holds | −0.111 | −0.019 | −0.093 [−0.315, +0.111]: does not hold |
+| APC | 76.6% | 84.5% | −7.9 points [−10.2, −5.7]: holds | +0.019 | −0.019 | +0.037 [−0.236, +0.292]: does not hold |
+
+The simplified reimplementations changed the cost conclusion for every baseline, and the success conclusion for one.
+
+- **Budgeted Retrieval and HiAgent.** The legacy versions kept the full transcript, and so cost 343,000 to 363,000 tokens per episode against 68,000 to 105,000 for the faithful versions. They inflated BA-HAM's saving roughly fifteen-fold against Budgeted Retrieval and twofold against HiAgent.
+- **APC.** The legacy version made none of the faithful version's planner calls and was cheaper than the faithful one; it understated BA-HAM's saving.
+- **Success.** The legacy Budgeted Retrieval kept every observation in context and succeeded far more often than the faithful one (0.759 against 0.481). It therefore made BA-HAM look significantly *worse* on success.
+
+The distortion therefore ran in both directions. It flattered BA-HAM on cost against two baselines and penalised it on success against one. This is a measured, within-study instance of a problem long documented in machine-learning evaluation: weak or reimplemented baselines change conclusions. Here it is measured for tool-using agent memory, on cost and success together, with only the fidelity of the comparators changed.
+
+## 4.6 Ten-Seed Deterministic Store Matrix
+
+Sections 4.6 to 4.12 report the store protocol. It supports the live result in two ways: it measures the controller's selection under many seeds and regimes, and it shows, through its own failure and repair, how a benchmark written alongside a system can flatter it. Its results use the legacy comparators and are qualified by the audit of Section 4.4.
+
+Table 4.13 reports the completed deterministic matrix: 11 architectures, 180
 task instances, 10 seeds and three budget regimes, pooling 5,940
 architecture–regime–instance rows, with horizons up to 32 steps. The table is a deterministic point summary that can be regenerated from the committed artefact.
 
-**Table 4.11.** Ten-seed deterministic store matrix, reported condition
+**Table 4.13.** Ten-seed deterministic store matrix, reported condition
 (labelled evidence, cued recall request). TR is token reduction against full
 context. Rows are ordered by cost-normalised success as defined in Section
 3.5.4. The first three BA-HAM rows are identical: the row labelled "learned" runs with the learned controller switched off, so it is the utility twin (Section 4.4), and
@@ -1436,7 +1489,7 @@ Four observations follow; the third is the most consequential for an accurate re
 First, quality is not at a ceiling on this protocol. Success ranges from 0.0000 to 1.0000 and delayed recall from 0.0000 to 1.0000, so the matrix can rank architectures by quality rather than merely separate their costs. This is precisely the property that the live protocol lacks.
 
 Second, under the reported condition, the budgeted operating point is substantially less costly. Hybrid BA-HAM attains success of 0.9630 and delayed recall of 0.9806 at 149.9 mean tokens, an 84.3 per cent reduction relative to full context, and satisfies the delayed-recall floor of 0.90 specified in Chapter
-Three. Section 4.7 shows that this saving depends on the benchmark's labelling of its evidence; it should not be read as a property of the controller alone.
+Three. Section 4.8 shows that this saving depends on the benchmark's labelling of its evidence; it should not be read as a property of the controller alone.
 
 Third, it does not dominate on raw success, and this is reported as a trade-off rather than concealed. Full context retains success 1.0000 at 952.8
 tokens, and summary-only retains 0.9917 at 701.6. The most instructive contrast
@@ -1451,17 +1504,17 @@ pooled into each per-architecture mean here rather than reported as a separate
 column; retention is reported only on protocols where a clean condition and a
 perturbation are explicitly separated, as set out in Chapter Three.
 
-## 4.6 Quality–Cost Front with Paired Interval Estimates
+## 4.7 Quality–Cost Front with Paired Interval Estimates
 
 Ranking by a cost-normalised scalar conceals the exchange identified above.
-Table 4.12 therefore reports paired contrasts with uncertainty, using the paired
+Table 4.14 therefore reports paired contrasts with uncertainty, using the paired
 cluster bootstrap specified in Section 3.5.5: the resampling unit is the task
 instance, all 180 instances are resampled identically for every architecture,
 all regimes of an instance are kept together, and 2,000 replicates are drawn.
 
 Hybrid BA-HAM lies on the cost–success front in every bootstrap replicate, and the same holds for the cost–recall front.
 
-**Table 4.12.** Paired contrasts on the ten-seed matrix: hybrid BA-HAM minus
+**Table 4.14.** Paired contrasts on the ten-seed matrix: hybrid BA-HAM minus
 comparator. Means with 95 per cent paired cluster-bootstrap intervals over 180
 task instances, 2,000 replicates. Negative token deltas indicate that BA-HAM uses fewer tokens.
 
@@ -1474,31 +1527,31 @@ task instances, 2,000 replicates. Negative token deltas indicate that BA-HAM use
 | BA-HAM, no controller | −710.2 [−818.1, −603.9] | −0.0306 [−0.0444, −0.0194] | −0.0162 [−0.0236, −0.0097] |
 | BA-HAM, no semantic index | −272.8 [−341.9, −210.8] | 0.1787 [0.1389, 0.2185] | 0.1443 [0.1143, 0.1750] |
 
-Under the reported condition, the intervals permit three distinct conclusions that the point estimates alone would obscure. As Section 4.7 shows, all three depend on that condition.
+Under the reported condition, the intervals permit three distinct conclusions that the point estimates alone would obscure. As Section 4.8 shows, all three depend on that condition.
 
 Against the strongest simple baseline, the saving is significant and the quality cost is not established. Relative to Budgeted Retrieval, hybrid BA-HAM uses 420 fewer tokens per episode, with an interval well clear of zero, while the interval for the success difference, [−0.0380, 0.0000], includes zero. The same pattern holds against Hybrid RAG, where both the success and recall intervals include zero. This was the central quantitative claim of the study as designed — *at
-statistically indistinguishable quality, the budgeted controller is substantially less costly than a well-tuned cap* — and it is this claim that does not survive the robustness test of Section 4.7. The audit of Section 4.4 finds a second, independent reason to discount it. Budgeted Retrieval retrieves on every step, and 492 of its 569.9 mean tokens are mid-horizon packs that are never scored. Run with retrieval at the final step only, Budgeted Retrieval uses 77.8 tokens at success 0.9815, fewer than hybrid BA-HAM's 149.9 at 0.9630. The 420-token contrast therefore measures when Budgeted Retrieval retrieves, not how well BA-HAM selects.
+statistically indistinguishable quality, the budgeted controller is substantially less costly than a well-tuned cap* — and it is this claim that does not survive the robustness test of Section 4.8. The audit of Section 4.4 finds a second, independent reason to discount it. Budgeted Retrieval retrieves on every step, and 492 of its 569.9 mean tokens are mid-horizon packs that are never scored. Run with retrieval at the final step only, Budgeted Retrieval uses 77.8 tokens at success 0.9815, fewer than hybrid BA-HAM's 149.9 at 0.9630. The 420-token contrast therefore measures when Budgeted Retrieval retrieves, not how well BA-HAM selects.
 
 Against full context and summary-only memory, the trade-off is substantive. The token savings are larger, but the success losses are also statistically supported, with intervals excluding zero. These results represent trade-offs rather than dominance, and are reported as such.
 
 Under the reported condition, the semantic fact index makes an essential contribution. The intact system's success rate is 0.1787 higher, and its delayed recall 0.1443 higher, than those of the version without the index, with intervals excluding zero, and it also uses 272.8 fewer tokens. Removing the index therefore lowers quality and raises cost.
-Section 4.7 shows that this advantage reverses when the evidence is not
+Section 4.8 shows that this advantage reverses when the evidence is not
 labelled.
 
 One limitation accompanies these numbers. The intervals describe variation across task instances in a deterministic simulator; they do *not* describe model-sampling variation, because the simulator has none. The live
 analogue of this analysis is the pre-registered protocol in Section 4.3.
 
-## 4.7 Robustness to Benchmark Labelling, and a Pre-Registered Fix
+## 4.8 Robustness to Benchmark Labelling, and a Pre-Registered Fix
 
-### 4.7.1 Dependence on the Benchmark's Own Formatting
+### 4.8.1 Dependence on the Benchmark's Own Formatting
 
-Sections 4.5 and 4.6 report the store matrix under the conditions for which it was designed. Section 3.1.4 identified properties of that design that favour
-the architecture under test. Two are tested here: first, observations label which clause is evidence and which is noise, and BA-HAM's fact extractor reads those labels; second, the recall request is worded with the cue words that BA-HAM's router detects. Table 4.13 reports the matrix with each property removed, analysed with the
-same paired cluster bootstrap as Table 4.12. Two further properties — trust set
+Sections 4.6 and 4.7 report the store matrix under the conditions for which it was designed. Section 3.1.4 identified properties of that design that favour
+the architecture under test. Two are tested here: first, observations label which clause is evidence and which is noise, and BA-HAM's fact extractor reads those labels; second, the recall request is worded with the cue words that BA-HAM's router detects. Table 4.15 reports the matrix with each property removed, analysed with the
+same paired cluster bootstrap as Table 4.14. Two further properties — trust set
 by matching the generator's own distractor words, and filler steps labelled as
-noise — were identified later and remain active in Table 4.13; Section 4.7.2 removes all four.
+noise — were identified later and remain active in Table 4.15; Section 4.8.2 removes all four.
 
-**Table 4.13.** Hybrid BA-HAM against Budgeted Retrieval under the four
+**Table 4.15.** Hybrid BA-HAM against Budgeted Retrieval under the four
 robustness conditions. Means over 180 instances × 3 regimes; contrasts are
 BA-HAM minus Budgeted Retrieval with 95 per cent paired cluster-bootstrap
 intervals. P(front) is the proportion of replicates in which BA-HAM lies on
@@ -1513,11 +1566,11 @@ the cost–success front.
 
 † On the front only because no lower-cost architecture has higher success; at a success rate of 0.056, this is not a meaningful operating point.
 
-The first row reproduces Tables 4.11 and 4.12 exactly, so the conditions change only the two named properties. Four findings follow.
+The first row reproduces Tables 4.13 and 4.14 exactly, so the conditions change only the two named properties. Four findings follow.
 
 *Without labels, the advantage over the strongest baseline disappears.* With evidence and noise in one undelimited list, hybrid BA-HAM uses 34 fewer tokens than Budgeted Retrieval (interval includes zero) at 0.115 lower success (interval excludes zero), and lies off the cost–success front in every replicate. Budgeted Retrieval is unaffected because it never reads the labels.
 
-*The fact index relied on the labels.* Under the reported condition, removing the index lowered success by 0.179 (Table 4.12). Without labels the sign reverses: the intact system is 0.019 *less* successful than the version without it (interval −0.029 to −0.011), because the store extractor finds facts by reading the "Evidence observed" clause. The knockout of Section 4.8 is qualified accordingly.
+*The fact index relied on the labels.* Under the reported condition, removing the index lowered success by 0.179 (Table 4.14). Without labels the sign reverses: the intact system is 0.019 *less* successful than the version without it (interval −0.029 to −0.011), because the store extractor finds facts by reading the "Evidence observed" clause. The knockout of Section 4.9 is qualified accordingly.
 
 *Recall routing is lexical and brittle.* With a neutrally worded request, hybrid BA-HAM succeeds on exactly 10 of 180 instances (0.0556): those whose required fact strings happen to contain a cue word. Otherwise its router takes the non-recall path and returns an empty pack. This overstates the fragility of the live agent, whose final step is signalled by its own horizon logic rather than by wording. The live token separation does not depend on store labels, because the live extractor reads atomic fields from JSON tool output.
 
@@ -1525,14 +1578,14 @@ The first row reproduces Tables 4.11 and 4.12 exactly, so the conditions change 
 
 An exploratory observation, found among several variants after the results were seen and offered only as a hypothesis: without labels, the variant without the plan cache stays on the front, at 221.5 fewer tokens than Budgeted Retrieval (−248.2 to −196.2) and 0.048 lower success (−0.065 to −0.032).
 
-### 4.7.2 A Label-Free Configuration on a Held-Out Format
+### 4.8.2 A Label-Free Configuration on a Held-Out Format
 
-Section 4.7.1 shows how the original configuration fails; it does not show whether budgeted control can succeed without these shortcuts. A configuration that reads neither benchmark labels nor keyword lists, BA-HAM-LF, was therefore
+Section 4.8.1 shows how the original configuration fails; it does not show whether budgeted control can succeed without these shortcuts. A configuration that reads neither benchmark labels nor keyword lists, BA-HAM-LF, was therefore
 designed, pre-registered and evaluated once on a held-out observation format,
 as specified in Section 3.1.5. The design, the format and its keyword-free
 test, the implementation and the single evaluation run were committed in that order, and the commit history records that sequence.
 
-**Table 4.14.** BA-HAM-LF on held-out format H, against Budgeted Retrieval and
+**Table 4.16.** BA-HAM-LF on held-out format H, against Budgeted Retrieval and
 Budgeted Retrieval over the same atomic segments (BR-atomic). Means over 180
 instances × 3 regimes. Token cost is split into the final pack, which is
 scored, and mid-horizon retrieval, which is not.
@@ -1545,9 +1598,9 @@ scored, and mid-horizon retrieval, which is not.
 | Summary-only | 1.0000 | 1.0000 | 619.7 | 75.8 | 543.9 |
 | Full context | 1.0000 | 1.0000 | 777.6 | 99.1 | 678.5 |
 
-The registered contrasts are reported in Table 4.15.
+The registered contrasts are reported in Table 4.17.
 
-**Table 4.15.** Registered contrasts on held-out format H: BA-HAM-LF minus
+**Table 4.17.** Registered contrasts on held-out format H: BA-HAM-LF minus
 comparator, with Bonferroni-adjusted 98.75 per cent paired cluster-bootstrap
 intervals over 180 instances.
 
@@ -1562,15 +1615,15 @@ Each test required the token interval to lie wholly below zero and the success i
 
 *Selection is a genuine controller effect.* Given the same segments and caps, BA-HAM-LF succeeds 9.6 points more often than BR-atomic, about 5.7 points once BR-atomic's duplicates are removed. Both are scored on their final pack alone, so the difference reflects the ranking — a relevance gate, a utility weighing relevance against token cost, and a novelty filter — rather than the scoring rule. It is the clearest evidence in the store protocol that the controller, not finer granularity alone, contributes.
 
-*The dependence on labels and wording is gone.* With the final step signalled explicitly, success was 0.988 whether the request was worded neutrally or with the old cue words. Under all four conditions of Section 4.7.1, BA-HAM-LF reached 0.99 to 1.00 at 17 to 22 mean tokens, where the original configuration ranged from 0.05 to 0.96.
+*The dependence on labels and wording is gone.* With the final step signalled explicitly, success was 0.988 whether the request was worded neutrally or with the old cue words. Under all four conditions of Section 4.8.1, BA-HAM-LF reached 0.99 to 1.00 at 17 to 22 mean tokens, where the original configuration ranged from 0.05 to 0.96.
 
-*What it does not establish.* The request still names the facts to be restated, so the result concerns efficiency at matched recall, not unprompted recall. BA-HAM-LF uses no trust signal and makes no robustness claim. Format H was written by the same author, after the failure analysis that motivated it. And BA-HAM-LF is a different configuration from the one in Tables 4.11 and 4.12, whose results it does not retroactively validate.
+*What it does not establish.* The request still names the facts to be restated, so the result concerns efficiency at matched recall, not unprompted recall. BA-HAM-LF uses no trust signal and makes no robustness claim. Format H was written by the same author, after the failure analysis that motivated it. And BA-HAM-LF is a different configuration from the one in Tables 4.13 and 4.14, whose results it does not retroactively validate.
 
-## 4.8 Component Knockout
+## 4.9 Component Knockout
 
-Table 4.16 reports the matched knockout on the delayed-recall store protocol: 12 tasks; horizons of 8, 16 and 32; three regimes; and 36 episodes per architecture, held out at seeds 10,000–10,011. The intact row is the utility controller with every tier present; each remaining row removes exactly one component.
+Table 4.18 reports the matched knockout on the delayed-recall store protocol: 12 tasks; horizons of 8, 16 and 32; three regimes; and 36 episodes per architecture, held out at seeds 10,000–10,011. The intact row is the utility controller with every tier present; each remaining row removes exactly one component.
 
-**Table 4.16.** Matched knockouts against the intact utility controller.
+**Table 4.18.** Matched knockouts against the intact utility controller.
 Ninety-five per cent half-widths: intact tokens ±2.4; no-controller recall ±0.16
 and tokens ±281.0; no-semantic recall ±0.16 and tokens ±2.6.
 
@@ -1604,18 +1657,18 @@ What "the controller" means here must be stated precisely. The audit of Section 
 
 These readings are conditional on labelled evidence. The knockout task family writes its observations in the same labelled form as the store suite
 ("step *n*. Evidence observed: …"), and the fact extractor reads that label.
-The knockout was not re-run without labels, but Section 4.7 shows that, on the store matrix, removing the labels reverses the fact index's contribution. The statement that the fact index is the principal mechanism of recall should therefore be read as applying only when the evidence is already marked as evidence. The controller's role as the principal mechanism of cost control survives in part: in the unlabelled
+The knockout was not re-run without labels, but Section 4.8 shows that, on the store matrix, removing the labels reverses the fact index's contribution. The statement that the fact index is the principal mechanism of recall should therefore be read as applying only when the evidence is already marked as evidence. The controller's role as the principal mechanism of cost control survives in part: in the unlabelled
 store matrix, the variant without the controller still uses 783.0 mean tokens
 against the hybrid's 417.2, but it is now the *more* successful of the two
 (0.9815 against 0.8667). Without labels, the controller still saves tokens, but at a cost in quality rather than without penalty.
 
 The implications for how the architecture is framed are taken up in Chapter Five. With labelled evidence, three parts of the design make an essential contribution: the controller, the semantic index, and the episodic and working substrate over which they operate. Without labels, only the controller's cost effect remains, and it now comes at a cost in quality. The plan cache and archive are architectural provisions whose benefit would have to be demonstrated on workloads involving substantial plan reuse or much longer horizons, which this suite does not contain.
 
-## 4.9 Held-Out Controller Comparison
+## 4.10 Held-Out Controller Comparison
 
-Table 4.17 addresses the learnability question on the same held-out protocol: 12 delayed-recall tasks; horizons of 8, 16 and 32; three regimes; and 36 episodes per controller, trained on seeds 0–11 and evaluated on seeds 10,000–10,011.
+Table 4.19 addresses the learnability question on the same held-out protocol: 12 delayed-recall tasks; horizons of 8, 16 and 32; three regimes; and 36 episodes per controller, trained on seeds 0–11 and evaluated on seeds 10,000–10,011.
 
-**Table 4.17.** Held-out learned controller versus utility twin. Final fallback
+**Table 4.19.** Held-out learned controller versus utility twin. Final fallback
 is the scoring retrieve; mid-horizon fallback is every earlier retrieve.
 
 | Controller | Success | Delayed recall | Tokens | Mid fallback | Final fallback | Archive overflow |
@@ -1634,9 +1687,9 @@ The fourth reading is the most important, and it is unfavourable to the learned 
 independent mid-horizon controller, nor that it outperforms its teacher. The
 utility twin remains the primary interpretable controller.
 
-Table 4.18 repeats the comparison on live MetaTrader 5 defence tasks.
+Table 4.20 repeats the comparison on live MetaTrader 5 defence tasks.
 
-**Table 4.18.** Live MetaTrader 5, learned controller versus utility twin.
+**Table 4.20.** Live MetaTrader 5, learned controller versus utility twin.
 Temperature 0; repeat ids 0 and 1 produced identical quality and near-identical token counts, so the table represents two tasks rather than four independent draws.
 
 | Task | Controller | Success | Delayed recall | Tokens | Steps | Tokens/step |
@@ -1649,7 +1702,7 @@ Temperature 0; repeat ids 0 and 1 produced identical quality and near-identical 
 The learned policy again matches the teacher on quality and is slightly less costly, by 12 tokens on the short task and about 921 on the long sweep. Both controllers fail the final success check on fx002, scoring 6 of 7 checks. This is a
 live *match*, not a live quality ranking. The audit of Section 4.4 adds a further qualification: in the live agent the learned policy chose the same action on every decision (the mixed route, width one, refresh the fact index), and its maintenance choice has no effect because the hard constraints refresh the index anyway. The live match is therefore a match between the teacher and a constant policy.
 
-## 4.10 Weight Sensitivity
+## 4.11 Weight Sensitivity
 
 Each of the salience, relevance, cost and risk influences in the utility score
 was perturbed by up to ±20 per cent on the supporting store. Cost-normalised
@@ -1658,12 +1711,12 @@ architecture remained on the efficient side of the comparison throughout.
 
 The explanation is simpler than robustness. The audit of Section 4.4 found that in the main configuration the utility score is never computed, because the routing shortcuts of Section 3.5.2 decide every retrieval before ranking is reached. Perturbing the weights therefore cannot change the main configuration's packs, so its insensitivity reflects that the weights are not used on that path. The result shows that the operating point does not depend on the weights; it does not show that the weights are well chosen. This is a store-level check and not a live sensitivity study.
 
-## 4.11 Three-Way Store Comparison
+## 4.12 Three-Way Store Comparison
 
-Table 4.19 compares the three mechanism-level architectures on the store
+Table 4.21 compares the three mechanism-level architectures on the store
 protocol, where HiAgent and APC can be evaluated without live-model noise.
 
-**Table 4.19.** Supporting store, three-way mechanism comparison. Ceiling
+**Table 4.21.** Supporting store, three-way mechanism comparison. Ceiling
 effects apply to the first two rows.
 
 | Architecture | ASR | DR(*d*) | Avg. tokens |
@@ -1679,17 +1732,17 @@ factual delayed-recall family rather than a defect of the implementation: a
 procedural store does not index instance-specific evidence, exactly as argued
 in Section 2.8. This table does not replace the ten-seed matrix, in which
 neither HiAgent nor APC appears. It also uses the labelled observation format, so the
-qualification established in Section 4.7 applies to it in full.
+qualification established in Section 4.8 applies to it in full.
 
-## 4.12 Earlier Live Checks
+## 4.13 Earlier Live Checks
 
 The three live results in this section predate both registered runs. They used the legacy comparators and the earlier agent loop, so Section 4.4 qualifies all of them. They are reported because they show the controller seam operating in a real tool loop and because the token decomposition first located BA-HAM's saving in the per-step size of its prompt.
 
-### 4.12.1 Live Protocol Check
+### 4.13.1 Live Protocol Check
 
-Table 4.20 reports a single task, run as one matched pass of four architectures on the live MetaTrader 5 loop.
+Table 4.22 reports a single task, run as one matched pass of four architectures on the live MetaTrader 5 loop.
 
-**Table 4.20.** Live protocol check. Rows are ordered by token count on a single pass; this ordering is *not* a quality ranking, because every architecture scores
+**Table 4.22.** Live protocol check. Rows are ordered by token count on a single pass; this ordering is *not* a quality ranking, because every architecture scores
 1.00 on both quality measures.
 
 | Architecture | Success | Delayed recall | Tokens | Steps | Tokens/step |
@@ -1718,14 +1771,14 @@ structure can be expensive when chunk context is carried forward; and APC shows
 that a procedural store placed in a factual reporting task does not by itself
 produce a smaller prompt.
 
-### 4.12.2 Experiment T1–T18
+### 4.13.2 Experiment T1–T18
 
-Table 4.21 reports the eighteen-task suite. The four architectures share seed 0,
+Table 4.23 reports the eighteen-task suite. The four architectures share seed 0,
 the balanced regime, a clean condition, temperature 0, and a single large
 hosted model. Token counts use the punctuation-aware approximation recorded in
 each manifest, because the provider did not return usage data.
 
-**Table 4.21.** Experiment T1–T18, single seed. Success and delayed recall are
+**Table 4.23.** Experiment T1–T18, single seed. Success and delayed recall are
 means across the eighteen tasks; tokens, steps and checks are sums.
 
 | Architecture | Passed | ASR | DR(*d*) | Tokens | Steps | Tokens/step |
@@ -1758,12 +1811,12 @@ The designed horizon was not reached: every completed task finished in three to 
 eighteen tasks, not a long-horizon result.
 
 A further fairness asymmetry in this and the other completed live artefacts is
-disclosed in Section 4.14.5, and Section 4.4 reports why the comparators in this table do not represent their papers.
+disclosed in Section 4.15.5, and Section 4.4 reports why the comparators in this table do not represent their papers.
 
-### 4.12.3 Decomposition of the Live Token Saving
+### 4.13.3 Decomposition of the Live Token Saving
 
 Because a shorter loop bills fewer calls, total tokens confound memory
-behaviour with step count. Table 4.22 therefore splits each comparator's excess
+behaviour with step count. Table 4.24 therefore splits each comparator's excess
 tokens over BA-HAM on matched tasks into a step-count effect and a per-step
 size effect, using the exact midpoint decomposition
 
@@ -1771,7 +1824,7 @@ size effect, using the exact midpoint decomposition
 
 where *S* denotes steps and *p* tokens per step.
 
-**Table 4.22.** Midpoint decomposition of the T1–T18 token gap (comparator minus
+**Table 4.24.** Midpoint decomposition of the T1–T18 token gap (comparator minus
 BA-HAM) on matched tasks. Shares are fractions of the gap.
 
 | Comparator | Matched | Steps (BA-HAM/cmp) | Tokens/step (BA-HAM/cmp) | Token gap | Step effect | Size effect |
@@ -1792,11 +1845,11 @@ against 0.74 for Budgeted Retrieval and 0.80 for HiAgent, and its
 useful-memory ratio is 0.039. BA-HAM saves principally by *omitting* context —
 empty or index-only packs — rather than by packing better-chosen items. This finding qualifies the result: the decomposition rules out early finishing, but it does not demonstrate that the omitted context was unneeded. The audit of Section 4.4 identifies the cause of the per-step difference. The agent loop gave BA-HAM alone a rolling window over the transcript and compacted its tool output, while every comparator replayed the full transcript. The size effect is therefore a property of that context policy rather than of BA-HAM's memory selection.
 
-## 4.13 Answers to the Research Questions
+## 4.14 Answers to the Research Questions
 
-*RQ1 (Control).* In the live agent the answer depends on the baseline. The second registered run (Section 4.2) shows a better operating point against HiAgent and APC, implemented to their papers: 36 and 85 per cent fewer tokens, at success that was higher as a point estimate and is shown non-inferior. Against Budgeted Retrieval, whose prompt is also bounded, it shows equal success, significantly better delayed recall and a 5 per cent saving, but not non-inferiority. The first registered run (Section 4.3), on a model too small to complete the tasks and with comparators that did not implement their papers, did not establish non-inferiority against any baseline. On the deterministic store, the original configuration's advantage over Budgeted Retrieval depended on evidence labels and cue words the benchmark supplies (Section 4.7.1); a label-free configuration, registered in advance and tested once on a held-out format, matched Budgeted Retrieval's success with a final pack half the size, although most of its token saving came from declining retrieval before the final step, which the store protocol scores as free (Section 4.7.2). The answer to RQ1 is therefore affirmative against hierarchical and plan-caching memory, and against bounded retrieval in recall but not in cost.
+*RQ1 (Control).* In the live agent, budget-aware memory reaches a better cost–recall operating point than every paper-faithful baseline, at a success level comparable to theirs. Across three registered comparisons on two models (Sections 4.2 and 4.2.6), BA-HAM was always cheaper: by 36 to 40 per cent against HiAgent, 81 to 85 per cent against APC and about 5 per cent against Budgeted Retrieval. It always recalled the earlier facts, more often than Budgeted Retrieval and APC. Non-inferior success within 0.10 held in four of nine comparisons: twice against HiAgent and once each against APC and Budgeted Retrieval. The first registered run (Section 4.3), on a model too small to complete the tasks and with comparators that did not implement their papers, did not establish non-inferiority against any baseline. On the deterministic store, the original configuration's advantage over Budgeted Retrieval depended on evidence labels and cue words the benchmark supplies (Section 4.8.1); a label-free configuration, registered in advance and tested once on a held-out format, matched Budgeted Retrieval's success with a final pack half the size, although most of its token saving came from declining retrieval before the final step, which the store protocol scores as free (Section 4.8.2). The answer to RQ1 is therefore affirmative for cost and recall against every baseline, and qualified for success: comparable, but not consistently shown non-inferior.
 
-*RQ2 (Mechanism).* In the live agent, two components account for the result. The registered ablation of Section 4.2.3 attributes almost all of the token saving to BA-HAM's context window, and the fact index supplies the delayed recall that the window would otherwise lose: recall stayed at 1.000 with only the latest tool result in context, whereas Budgeted Retrieval, also windowed but without a fact index, recalled less. The registered window-only control of Section 4.2.5 measures this directly: with its memory switched off, the same windowed agent succeeded in no episode and recalled the earlier facts in none. Whether the other architectures would obtain the same saving from the same window was not tested. The other storage components show no measurable contribution: in the live agent only the fact index is read, and on the store the plan cache and archive produced null knockouts (Section 4.8). The learned controller acted live as a constant policy, and its live contribution was not isolated. On the store, the original configuration's fact index helped only while evidence was labelled, and the knockout's "controller" is a routing rule that withholds retrieval until the final step (Section 4.4). The label-free comparison with Budgeted Retrieval over the same segments isolates a selection effect of about 5.7 to 9.6 points (Section 4.7.2). The mechanism that survives both protocols is therefore a bounded context made safe by a budgeted fact index, not the five-tier structure as such.
+*RQ2 (Mechanism).* In the live agent, two components account for the result. The registered ablation of Section 4.2.3 attributes almost all of the token saving to BA-HAM's context window, and the fact index supplies the delayed recall that the window would otherwise lose: recall stayed at 1.000 with only the latest tool result in context, whereas Budgeted Retrieval, also windowed but without a fact index, recalled less. The registered window-only control of Section 4.2.5 measures this directly: with its memory switched off, the same windowed agent succeeded in no episode and recalled the earlier facts in none, and on the second model its success fell from 0.759 to 0.074. Whether the other architectures would obtain the same saving from the same window was not tested. The other storage components show no measurable contribution: in the live agent only the fact index is read, and on the store the plan cache and archive produced null knockouts (Section 4.9). The learned controller acted live as a constant policy, and its live contribution was not isolated. On the store, the original configuration's fact index helped only while evidence was labelled, and the knockout's "controller" is a routing rule that withholds retrieval until the final step (Section 4.4). The label-free comparison with Budgeted Retrieval over the same segments isolates a selection effect of about 5.7 to 9.6 points (Section 4.8.2). The mechanism that survives both protocols is therefore a bounded context made safe by a budgeted fact index, not the five-tier structure as such.
 
 *RQ3 (Learnability).* This question is answered affirmatively but narrowly, on a labelled task family. The learned policy
 occupies the same operating point as its interpretable teacher on held-out
@@ -1813,29 +1866,29 @@ same seam and a public-benchmark adapter is implemented, but no coding or
 public-benchmark results matrix is reported, so transfer beyond forex is not
 claimed.
 
-## 4.14 Threats to Validity
+## 4.15 Threats to Validity
 
-### 4.14.1 Evidence Maturity
+### 4.15.1 Evidence Maturity
 
 The evidence supports a systems-and-evaluation claim and does not support a
 broad empirical-superiority claim. As an artefact, the work offers a clear problem formulation, an inspectable implementation, a shared controller seam,
 mechanism-matched baselines, delayed-recall metrics, ablations with intervals,
 and a live tool-loop demonstration. As an empirical argument, its breadth is moderate. The store protocol's original principal result depended on the benchmark's own formatting, and the registered repair was
-evaluated on a held-out format written by the same author. The first registered live run used comparators that did not implement their papers. The decisive evidence is a single registered live run, on one model and one domain, with 54 instances per architecture.
+evaluated on a held-out format written by the same author. The first registered live run used comparators that did not implement their papers. The decisive evidence is three registered comparisons, on two models but one domain, with 47 to 54 instances each, and its success results varied between runs.
 
-### 4.14.2 Internal Validity
+### 4.15.2 Internal Validity
 
 The benchmark was built alongside the system it evaluates. This was the most serious threat in the study, and it was confirmed rather than merely
 anticipated. The original configuration read four things the store generator
 supplies: evidence and noise labels, recall cue words, distractor keywords that
 set trust, and step instructions that name filler steps. Removing the first two
 eliminated its advantage over Budgeted Retrieval and collapsed recall routing
-(Section 4.7.1). Weight sensitivity (Section 4.10) does not address this,
+(Section 4.8.1). Weight sensitivity (Section 4.11) does not address this,
 because the dependence lies in what the system reads, not in how items are
 weighted. Results for the original configuration should be read as holding
 under labelled, cue-worded tasks only.
 
-The registered repair (Section 4.7.2) addresses the threat in three ways: the configuration reads none of the four inputs, the test format was fixed before implementation and checked automatically to carry none of them, and the
+The registered repair (Section 4.8.2) addresses the threat in three ways: the configuration reads none of the four inputs, the test format was fixed before implementation and checked automatically to carry none of them, and the
 evaluation ran once. It does not remove the threat entirely. The held-out
 format was written by the same author, after the failure analysis that
 motivated the repair, so it is held out from the implementation but not
@@ -1851,7 +1904,7 @@ The ceiling on the live protocol check is the principal internal threat to any
 live quality claim: with every architecture at 1.00, that table cannot rank
 accuracy, and its token column is a single-run point estimate. A second threat
 is the confounding of total tokens with step count, addressed by reporting
-tokens per step on every row and by the explicit decomposition in Section 4.12.3,
+tokens per step on every row and by the explicit decomposition in Section 4.13.3,
 which shows the step effect working *against* BA-HAM. A third is prompt
 sensitivity: sharing the goal, tools, scoring and step cap across conditions
 reduces but does not eliminate it.
@@ -1868,9 +1921,9 @@ reading, and its last 203 episodes ran on the patched server. In addition, a
 commit made during the run (D15) added optional arguments to the store
 simulator; the live evaluation path does not load that module, so the live
 episodes executed the registered behaviour. These events may add noise, but no
-mechanism is evident by which they would favour one architecture over another. The second run's events — hung provider requests, provider errors and a power loss — affected every architecture's process alike, and every affected cell was retried under the registered rule.
+mechanism is evident by which they would favour one architecture over another. The second run's events — hung provider requests, provider errors and a power loss — affected every architecture's process alike, and every affected cell was retried under the registered rule. The fourth run lost 7 of 54 instances to persistent provider rate limiting, excluded listwise as registered. The third run found BA-HAM's success lower than in the second (drift −0.148, 95 per cent interval −0.278 to −0.019). For these reasons, success claims rest on all three comparisons rather than on any one.
 
-### 4.14.3 Construct Validity
+### 4.15.3 Construct Validity
 
 The store protocol measures retrieval rather than use. A store episode is scored on
 the retrieved pack alone, by substring match against the required fact strings,
@@ -1892,13 +1945,13 @@ therefore sensitive to check design; the value-binding described in Section
 3.2.1 exists precisely because an earlier, laxer scheme could be satisfied
 without the underlying figures.
 
-### 4.14.4 External Validity
+### 4.15.4 External Validity
 
 The live task file was lost and rebuilt, so T1–T3 are authentic originals while
 T4–T18 are reconstructions matching the taxonomy, probes and per-task check
 counts of the reported run but not its original wording. The reported T1–T18
 table comes from the original file and the pre-registered re-run uses the
-rebuilt file, so the two are not directly comparable. A further consequence must be stated explicitly: because the original file no longer exists, Table 4.21
+rebuilt file, so the two are not directly comparable. A further consequence must be stated explicitly: because the original file no longer exists, Table 4.23
 cannot be regenerated. Its numbers are retained from the stored run outputs and
 checked against them by the consistency guard, but no one, including the
 author, can reproduce the run that produced them.
@@ -1908,12 +1961,12 @@ is short, finishing in seven to ten steps under a 50-step cap; every completed
 T1–T18 task finished in three to five steps, so the designed delays were not
 realised; and horizon length is substantively varied only in the deterministic suite, up to 32 steps, which is not a public long-horizon agent benchmark. The
 domain is a single financial-reporting workflow, and no coding or
-public-benchmark matrix is reported. The second registered run used one model from one provider and a mock broker serving deterministic market data. Generalisation beyond this setting is
+public-benchmark matrix is reported. The registered comparisons used two models from one provider and a mock broker serving deterministic market data. Generalisation beyond this setting is
 therefore not established.
 
-### 4.14.5 Baseline Validity
+### 4.15.5 Baseline Validity
 
-The legacy comparators used in the store protocol and the earlier live runs (Sections 4.3 and 4.5 to 4.12) did not implement the mechanisms that define them (Section 4.4). An earlier claim that every deviation of the legacy HiAgent favoured HiAgent was wrong: its summaries carried no observation content and its prompt kept the full transcript. The paper-faithful comparators of the second run were checked by tests and by two rounds of independent audits. Their remaining departures from the papers are listed in `docs/BASELINES_PAPER_FAITHFUL_SPEC.md`. Two matters of fit remain. APC is a cross-task procedural cache, and on eighteen distinct tasks its cache never hit, so it was evaluated without the reuse it is designed for. HiAgent's published evaluation used different models and tasks, so its absolute cost here is not comparable with the paper's.
+The legacy comparators used in the store protocol and the earlier live runs (Sections 4.3 and 4.6 to 4.13) did not implement the mechanisms that define them (Section 4.4). An earlier claim that every deviation of the legacy HiAgent favoured HiAgent was wrong: its summaries carried no observation content and its prompt kept the full transcript. The paper-faithful comparators of the second run were checked by tests and by two rounds of independent audits. Their remaining departures from the papers are listed in `docs/BASELINES_PAPER_FAITHFUL_SPEC.md`. Two matters of fit remain. APC is a cross-task procedural cache, and on eighteen distinct tasks its cache never hit, so it was evaluated without the reuse it is designed for. HiAgent's published evaluation used different models and tasks, so its absolute cost here is not comparable with the paper's.
 
 One fairness asymmetry in the completed live artefacts is disclosed explicitly.
 Those runs were produced with a BA-HAM-only assist: the goal rule was pinned in
@@ -1926,7 +1979,7 @@ fair run either disables the gate or applies it equally; the confirmatory run
 disabled both, as its protocol card records. The deterministic
 matrix is unaffected, because neither mechanism exists in the simulator. Strict comparison mode removes every such aid from the second registered run.
 
-### 4.14.6 Learned-Controller Validity
+### 4.15.6 Learned-Controller Validity
 
 The learned controller is a compact discrete policy, not a novel reinforcement
 learning algorithm. Quality saturates on its evaluation family, so no recall
@@ -1935,15 +1988,15 @@ decisions remain the teacher's. In the live agent it chose the same action on ev
 a fallback rate below unity, would be prerequisites for any claim that the
 policy outperforms its teacher.
 
-### 4.14.7 Domain and Safety
+### 4.15.7 Domain and Safety
 
 The forex environment is a convenient live tool loop, not a financial product.
 Orders are disabled, the completed tasks are short, and memory gating does not constitute governance. A high-stakes deployment would require monitoring and human approval before consequential tool calls, which this study does not
 implement.
 
-## 4.15 Chapter Summary
+## 4.16 Chapter Summary
 
-The study's decisive result is the second registered live run: 216 episodes on a 70-billion-parameter model, against Budgeted Retrieval, HiAgent and APC implemented to their papers, under an agent loop identical for every architecture. BA-HAM succeeded on 55.6 per cent of episodes, equal to Budgeted Retrieval and above HiAgent (40.7) and APC (37.0), and recalled the earlier facts in every episode. It used 36 per cent fewer tokens than HiAgent and 85 per cent fewer than APC, with non-inferior success, so the claim of substantial savings at preserved success is supported against both. Against Budgeted Retrieval, whose prompt is also bounded, the saving was 5 per cent and non-inferiority was not established, but delayed recall was significantly better. A registered ablation attributed almost all of the saving to BA-HAM's context window, and a registered window-only control showed that the fact index is what makes that window work: with the memory switched off, no episode succeeded.
+The study's decisive evidence is three registered live comparisons on two models: two runs on Llama-3.3-70B and one on Qwen3-235B, against Budgeted Retrieval, HiAgent and APC implemented to their papers, under an agent loop identical for every architecture. In every comparison BA-HAM used fewer tokens than every baseline (36 to 40 per cent fewer than HiAgent, 81 to 85 per cent fewer than APC and about 5 per cent fewer than Budgeted Retrieval), and it recalled the earlier facts in every episode, more often than Budgeted Retrieval and APC. Its success was comparable to the baselines' but varied between runs and models; non-inferiority within 0.10 held in four of nine comparisons. A registered ablation attributed almost all of the saving to BA-HAM's context window. A registered window-only control, repeated on both models, showed that the fact index is what makes that window work: without it, the agent failed almost every task. A further registered run measured the effect of comparator fidelity. Simplified reimplementations changed BA-HAM's measured saving against every baseline and its success gap against one, in both directions.
 
 That result was reached by correcting an earlier comparison. The first registered run, 432 episodes on a 3-billion-parameter model, found BA-HAM three to five and a half times cheaper but did not establish non-inferior success. An audit then showed that its comparators did not implement their papers and that its saving came from a context window given to BA-HAM alone. The comparators were rebuilt, the agent loop was made identical for every architecture, BA-HAM's window was declared part of its specification and ablated, and the second run was registered.
 
@@ -1965,15 +2018,15 @@ but, respectively, discard exact values or ignore instance facts entirely; retri
 an explicit allowance — and tested whether that reformulation yields a better
 operating point.
 
-The artefact, BA-HAM, bounds what enters the agent's prompt to the task, the latest tool result and a memory pack, and carries task-critical facts across the steps that window no longer shows in a budgeted fact index. It sits within a five-tier store with a controller at a single retrieve-and-write seam shared by every competing memory, so that comparisons isolate memory architecture rather than orchestration. The decisive evaluation is a pre-registered live run of 216 episodes on a 70-billion-parameter model, against Budgeted Retrieval, HiAgent and APC implemented to their papers, under an agent loop identical for every architecture. It was preceded by a first registered run of 432 episodes on a smaller model and by an audit that found that run's comparators unfaithful to their papers. A deterministic store protocol of 180 task instances across 10 seeds supports the account; because its benchmark was written alongside the system, the study tested the benchmark itself and, when the original store result did not survive, registered and tested a label-free repair on a held-out format.
+The artefact, BA-HAM, bounds what enters the agent's prompt to the task, the latest tool result and a memory pack, and carries task-critical facts across the steps that window no longer shows in a budgeted fact index. It sits within a five-tier store with a controller at a single retrieve-and-write seam shared by every competing memory, so that comparisons isolate memory architecture rather than orchestration. The decisive evaluation is three pre-registered live comparisons on two models, against Budgeted Retrieval, HiAgent and APC implemented to their papers, under an agent loop identical for every architecture, with a window-only control and a measurement of comparator fidelity. It was preceded by a first registered run of 432 episodes on a smaller model and by an audit that found that run's comparators unfaithful to their papers. A deterministic store protocol of 180 task instances across 10 seeds supports the account; because its benchmark was written alongside the system, the study tested the benchmark itself and, when the original store result did not survive, registered and tested a label-free repair on a held-out format.
 
 ## 5.2 Contributions Revisited Against the Evidence
 
 The four contributions claimed in Section 1.5 are revisited here against the measured evidence.
 
-*A registered live demonstration.* This contribution is supported against two of the three baselines. Against HiAgent and APC, implemented to their papers, BA-HAM used 36 and 85 per cent fewer tokens, its success was higher as a point estimate and is shown non-inferior, and it recalled the earlier facts in every episode. Against Budgeted Retrieval it was as successful and recalled significantly more, but the saving was 5 per cent and non-inferiority was not established with 54 instances. The registered ablation locates the saving in the bounded context window, and the registered window-only control shows that the fact index is what makes that window work: without it, the agent failed every task. Whether other memories would gain as much from the same window is the main question the evidence leaves open.
+*Registered evidence of savings with perfect recall.* This contribution is supported for cost and recall, and qualified for success. In every comparison and on both models, BA-HAM was cheaper than every paper-faithful baseline and recalled the earlier facts in every episode. Its success was comparable to theirs, but non-inferiority within 0.10 held in only four of nine comparisons, and BA-HAM's own success varied between runs. The registered ablation locates the saving in the bounded context window, and the window-only control, repeated on both models, shows that the fact index is what makes that window work. Whether other memories would gain as much from the same window is the main question the evidence leaves open.
 
-*A method for fair comparison.* This contribution is supported, and it is the one most likely to be useful beyond this study. The audit showed concretely how a comparison drifts when comparators are written by the author of the system they are compared with: the earlier HiAgent and APC lost the mechanisms that define them, and the agent loop gave BA-HAM alone a bounded context. The store protocol showed the same drift in a benchmark. In both cases the remedy was the same — remove the advantage, register the repair, and test again — and in both cases the repeated test produced a narrower but better-supported result.
+*A method for fair comparison.* This contribution is supported, and it is the one most likely to be useful beyond this study. The audit showed concretely how a comparison drifts when comparators are written by the author of the system they are compared with: the earlier HiAgent and APC lost the mechanisms that define them, and the agent loop gave BA-HAM alone a bounded context. The store protocol showed the same drift in a benchmark. In both cases the remedy was the same — remove the advantage, register the repair, and test again — and in both cases the repeated test produced a narrower but better-supported result. The fidelity run of Section 4.5 then measured the effect directly. Holding everything else fixed, simplified comparators changed BA-HAM's measured saving against every baseline, by up to 77 percentage points, and its success gap against one. This within-study measurement for tool-using agent memory is, to the author's knowledge, not previously reported.
 
 *A control formulation and an architecture that realises it.* The formulation, minimising expected token consumption subject to a delayed-recall floor, is supported: the second live run satisfied it end to end, with delayed recall at 1.000 at 64,261 tokens per episode against 100,971 for HiAgent and 425,220 for APC, and the label-free configuration satisfied it on the held-out store format. The architecture is supported as an implementation and as an evaluation instrument, since its seam carried every comparator. It is only partly supported as a design: the result rests on the bounded window and the fact index; the plan cache and archive showed no measurable contribution; the utility ranking contributed where it ran, in the label-free configuration, but is not reached in the main one; and the learned controller's live contribution was not isolated.
 
@@ -1981,10 +2034,10 @@ The four contributions claimed in Section 1.5 are revisited here against the mea
 
 ## 5.3 Limitations
 
-The limitations are stated in Section 4.14 and summarised here in order of
+The limitations are stated in Section 4.15 and summarised here in order of
 consequence.
 
-1. *The decisive live evidence is one registered run.* It used one model, one provider, one domain and a mock broker, with 54 instances per architecture. That is too few to establish non-inferiority against Budgeted Retrieval, whose success was identical.
+1. *Success non-inferiority is not consistently established.* Across three registered comparisons on two models, it held in four of nine, and BA-HAM's own success varied significantly between runs on the same model. With 47 to 54 instances, success intervals are about ±0.2, too wide to settle a 0.10 margin consistently. The evidence also comes from one domain, one provider and a mock broker.
 2. *The memory's necessity is shown only against a minimal window.* The window-only control keeps only the latest tool result. It shows that BA-HAM's window depends on its memory, not that BA-HAM outperforms a wider sliding window. The comparators were not run with BA-HAM's window, so how much of the saving any memory architecture would obtain from it is unknown.
 3. *APC was evaluated without reuse.* On eighteen distinct tasks its cache never hit, so the comparison does not test APC on the repeated workflows it is designed for.
 4. *Live rule checks test restatement, not memory*, because standing rules are stated in the goal that every architecture sees.
@@ -2001,11 +2054,11 @@ consequence.
 
 The open questions are listed in order of priority. The first three can be answered with the existing agent loop and registration procedure at small cost.
 
-*Compare with wider windows and measure baseline fidelity.* The window-only control (Section 4.2.5) showed that BA-HAM's memory is essential to its window. The next control is a wider sliding window, for example the last five steps, with and without the memory, to show whether the fact index still adds value when more history is visible. The second stage of the same registration, which compares the paper-faithful baselines with the simplified reimplementations under identical conditions, is registered and awaits execution. Running each baseline under BA-HAM's window would be a further control, but it departs from the baselines' papers and would have to be reported as a variant rather than as the published architecture.
+*Compare with wider windows.* The window-only control (Section 4.2.5) showed that BA-HAM's memory is essential to its window. The next control is a wider sliding window, for example the last five steps, with and without the memory, to show whether the fact index still adds value when more history is visible. Running each baseline under BA-HAM's window would be a further control, but it departs from the baselines' papers and would have to be reported as a variant rather than as the published architecture.
 
-*Establish non-inferiority against Budgeted Retrieval.* The two architectures had identical success, but 54 instances could not exclude a difference of 0.10. On the observed variance, about 240 instances (eighteen tasks with thirteen seeds) would be needed; BA-HAM and Budgeted Retrieval are inexpensive to run, so this is a modest registered experiment.
+*Settle success with more instances.* Success differences varied between runs and models, and 47 to 54 instances could not settle a 0.10 margin consistently. On the observed variance, about 240 instances per comparison (eighteen tasks with thirteen seeds) would be needed. BA-HAM, Budgeted Retrieval and HiAgent are inexpensive to run, so this is a modest registered experiment.
 
-*Replicate on a second model.* Every live result rests on one model from one provider. Repeating the registered comparison on a second open model of similar size would show whether the ranking is a property of the architectures or of the model.
+*Broaden the models and providers.* The comparison has been replicated on a second model from a different family, but both ran through one provider. Further models, including closed ones, and providers would test how far the cost and recall results, which held on both models, generalise.
 
 *Test robustness in the live agent.* A tool-layer perturbation suite is implemented (`src/baham/perturbations.py`) that adds noisy, stale and poisoned content to tool output identically for every architecture, but it has not been run. Registering it before any defence is built, and moving standing rules from the goal message into tool observations, would turn the live rule checks into a test of memory and give the study the robustness evidence it currently lacks.
 
@@ -2019,7 +2072,7 @@ The open questions are listed in order of priority. The first three can be answe
 
 ## 5.5 Final Statement
 
-This thesis asked whether budget-aware memory management can achieve substantial token savings while preserving agent success. Its answer, from a pre-registered live comparison against memory architectures implemented as their papers describe them, is a qualified yes. Against HiAgent and APC, BA-HAM used 36 and 85 per cent fewer tokens with no loss of success and with perfect delayed recall. Against Budgeted Retrieval, whose prompt is also bounded, it was as successful and recalled more, at a small saving. Most of the saving comes from bounding what enters the prompt; the contribution of BA-HAM's memory is to make that bound safe, by carrying the facts the agent will need in a budgeted index rather than in a growing transcript. Without that memory, the same bounded agent failed every task.
+This thesis asked whether budget-aware memory management can achieve substantial token savings while preserving agent success. Its answer, from registered live comparisons on two models against memory architectures implemented as their papers describe them, is a qualified yes. BA-HAM always used fewer tokens: 36 to 40 per cent fewer than HiAgent, 81 to 85 per cent fewer than APC and a little fewer than Budgeted Retrieval. It recalled the facts it needed in every episode. Its success was comparable to the baselines', although not consistently shown to be no worse. Most of the saving comes from bounding what enters the prompt; the contribution of BA-HAM's memory is to make that bound safe, by carrying the facts the agent will need in a budgeted index rather than in a growing transcript. Without that memory, the same bounded agent failed almost every task.
 
 The answer was reached by correcting two earlier ones. On the benchmark developed alongside it, the approach first appeared to dominate, until a test of that benchmark showed that the advantage rested on labels and cue words the system had been written to read. In the first live comparison it again appeared far cheaper, until an audit showed that the comparators had lost the mechanisms that define them and that the agent loop favoured BA-HAM. Each time, the advantage was removed, a repair was registered, and the test was repeated, and each time the result that survived was narrower and better supported.
 
