@@ -294,13 +294,13 @@ def title_page(logo_xml: str) -> str:
               bold=True, size=30, spacing_after=360),
             c("BY", size=24, spacing_after=240),
             c("ALEXANDER ADADE", bold=True, size=26, spacing_after=120),
-            c("(ID: ____________)", size=24, spacing_after=360),
+            c("(ID: 22424693)", size=24, spacing_after=360),
             c("A THESIS SUBMITTED TO THE SCHOOL OF GRADUATE STUDIES IN PARTIAL "
               "FULFILLMENT OF THE AWARD OF DEGREE OF MASTER OF SCIENCE IN COMPUTER SCIENCE",
               size=24, spacing_after=360),
             c("DEPARTMENT OF COMPUTER SCIENCE", bold=True, size=26,
               spacing_after=360),
-            c("MONTH, YEAR", size=24),
+            c("OCTOBER, 2026", size=24),
         ]
     )
 
