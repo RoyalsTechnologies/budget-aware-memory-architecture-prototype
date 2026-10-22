@@ -11,6 +11,12 @@ from .retrieval import hybrid_relevance
 from .scoring import relevance, terms
 
 
+# Fixed coefficients of the utility score (thesis Section 3.4.1). The regime
+# supplies the cost and risk weights; these two are constants, exposed by name so
+# the weight-sensitivity check can perturb them (scripts/regenerate_store_claims.py).
+UTILITY_SALIENCE_WEIGHT = 1.0
+UTILITY_RELEVANCE_WEIGHT = 1.8
+
 EVIDENCE_MARKER = "Evidence observed:"
 NOISE_MARKER = "Additional noisy or conflicting observation:"
 ARCHIVE_FACTS_MARKER = "Compressed archive facts:"
@@ -778,8 +784,8 @@ class MemoryStore:
             elif is_plan:
                 kind_bonus = 0.85
             utility = (
-                (1.0 * item.salience)
-                + (1.8 * rel)
+                (UTILITY_SALIENCE_WEIGHT * item.salience)
+                + (UTILITY_RELEVANCE_WEIGHT * rel)
                 + safety
                 + tier_bonus[item.tier]
                 + kind_bonus

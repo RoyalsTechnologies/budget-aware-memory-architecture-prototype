@@ -1052,7 +1052,7 @@ tool observation is already in the prompt, and earlier observations reach the
 model only through the fact index when a recall is required. When neither shortcut
 applies, items are scored by the utility function, the fact index is pinned
 when present, and the remainder is packed by utility and novelty until the
-budget is exhausted. In the main configuration one of the two shortcuts always applies, so the utility ranking is not reached; the fidelity audit's instrumented store run reached it on none of 1,158 retrieval calls. The main configuration therefore returns the fact index on every step whose query reads as a recall request and an empty pack otherwise. On the knockout task family of Section 4.9, whose mid-horizon steps carry no recall cue, that means an empty pack until the final step; in the ten-seed matrix about half of the non-final steps read as recall requests and receive the fact index. The utility ranking does operate in the label-free configuration of Section 3.1.5, which ranks candidate facts by salience, relevance and token cost.
+budget is exhausted. In the main configuration one of the two shortcuts always applies, so the utility ranking is not reached; a count over the ten-seed store matrix found it reached on none of 5,790 retrieval calls (`scripts/regenerate_store_claims.py`). The main configuration therefore returns the fact index on every step whose query reads as a recall request and an empty pack otherwise. On the knockout task family of Section 4.9, whose mid-horizon steps carry no recall cue, that means an empty pack until the final step; in the ten-seed matrix about half of the non-final steps read as recall requests and receive the fact index. The utility ranking does operate in the label-free configuration of Section 3.1.5, which ranks candidate facts by salience, relevance and token cost.
 
 *Learned controller.* The learned variant selects a multi-discrete action
 consisting of a retrieval route, a width *k* ∈ {1,2,3} and a maintenance
@@ -1712,35 +1712,25 @@ live *match*, not a live quality ranking. The audit of Section 4.4 adds a furthe
 
 ## 4.11 Weight Sensitivity
 
-Each of the salience, relevance, cost and risk influences in the utility score
-was perturbed by up to ±20 per cent on the supporting store. Cost-normalised
-success varied by less than 3.4 per cent across those perturbations, and the
-architecture remained on the efficient side of the comparison throughout.
+Each of the four utility weights — salience, relevance, cost and risk — was scaled by 0.8 and by 1.2 on the ten-seed store matrix, and the matrix was rerun for BA-HAM hybrid (`scripts/regenerate_store_claims.py`; results in `docs/results/store_claims.md`). Success, delayed recall, tokens and cost-normalised success were identical to the unperturbed run in all eight cases, a change of exactly zero.
 
-The explanation is simpler than robustness. The audit of Section 4.4 found that in the main configuration the utility score is never computed, because the routing shortcuts of Section 3.5.2 decide every retrieval before ranking is reached. Perturbing the weights therefore cannot change the main configuration's packs, so its insensitivity reflects that the weights are not used on that path. The result shows that the operating point does not depend on the weights; it does not show that the weights are well chosen. This is a store-level check and not a live sensitivity study.
+The reason is not robustness. In the main configuration the utility score is never computed: a count over the same matrix found that none of 5,790 retrieval calls reached the scoring loop, because the routing shortcuts of Section 3.5.2 decide every retrieval first. Perturbing the weights therefore cannot change the main configuration's packs. The result shows that the operating point does not depend on the weights; it says nothing about whether the weights are well chosen. The weights matter only where ranking runs, as in the label-free configuration of Section 4.8.2. An earlier draft reported a variation of "less than 3.4 per cent"; that figure came from an early prototype and could not be reproduced, so it is withdrawn.
 
 ## 4.12 Three-Way Store Comparison
 
-Table 4.21 compares the three mechanism-level architectures on the store
-protocol, where HiAgent and APC can be evaluated without live-model noise.
+Table 4.21 compares BA-HAM with the legacy HiAgent and APC on the same ten-seed store matrix as Table 4.13, where they can be evaluated without live-model noise.
 
-**Table 4.21.** Supporting store, three-way mechanism comparison. Ceiling
-effects apply to the first two rows.
+**Table 4.21.** Ten-seed store matrix (180 instances × 3 regimes, labelled evidence, cued request): BA-HAM hybrid against the legacy HiAgent and APC. Means over 540 rows. Source: `docs/results/store_claims.json` (`scripts/regenerate_store_claims.py`).
 
 | Architecture | ASR | DR(*d*) | Avg. tokens |
 |---|---|---|---|
-| BA-HAM | 1.0000 | 1.0000 | 473.07 |
-| HiAgent | 0.9694 | 0.9722 | 1,256.93 |
-| APC | 0.0370 | 0.0370 | 238.15 |
+| BA-HAM hybrid | 0.9630 | 0.9806 | 149.87 |
+| HiAgent (legacy) | 0.9815 | 0.9852 | 1,032.99 |
+| APC (legacy) | 0.0370 | 0.0370 | 53.82 |
 
-BA-HAM reaches the protocol ceiling on both quality measures at a mean of 473.07 tokens. HiAgent is close on quality and spends 1,256.93 tokens, consistent with
-carrying chunked subgoal context forward. APC is inexpensive and scores 0.0370
-on both measures, which is the *predicted* signature of a plan cache on a
-factual delayed-recall family (this store APC is the legacy implementation, which the audit of Section 4.4 found unfaithful): a
-procedural store does not index instance-specific evidence, exactly as argued
-in Section 2.8. This table does not replace the ten-seed matrix, in which
-neither HiAgent nor APC appears. It also uses the labelled observation format, so the
-qualification established in Section 4.8 applies to it in full.
+On the store, the legacy HiAgent is slightly more successful than BA-HAM (0.9815 against 0.9630) at about seven times its tokens, consistent with carrying chunked subgoal context forward. BA-HAM's position is the same trade-off as in Table 4.13: a small loss of success for a large token saving. APC is inexpensive and scores 0.0370 on both measures. This is the predicted signature of a plan cache on a factual delayed-recall family: a procedural store does not index instance-specific evidence, as argued in Section 2.8. This store APC is also the legacy implementation, which the audit of Section 4.4 found unfaithful.
+
+An earlier draft of this table, taken from an early prototype, reported BA-HAM at 1.0000 success and HiAgent at 0.9694. Those numbers could not be reproduced with the current code and are withdrawn. The table uses the labelled observation format and the legacy comparators, so the qualifications of Sections 4.4 and 4.8 apply in full.
 
 ## 4.13 Earlier Live Checks
 

@@ -1,0 +1,105 @@
+{
+  "three_way": {
+    "baham_hybrid": {
+      "n_rows": 540,
+      "success": 0.9629629629629629,
+      "delayed_recall": 0.9805555555555555,
+      "tokens": 149.86851851851853,
+      "cns": 0.023167843393000948
+    },
+    "hiagent": {
+      "n_rows": 540,
+      "success": 0.9814814814814815,
+      "delayed_recall": 0.9851851851851852,
+      "tokens": 1032.9944444444445,
+      "cns": 0.0016548437534874435
+    },
+    "agentic_plan_caching": {
+      "n_rows": 540,
+      "success": 0.037037037037037035,
+      "delayed_recall": 0.037037037037037035,
+      "tokens": 53.81666666666667,
+      "cns": 0.0003736059880497854
+    }
+  },
+  "weight_sensitivity": {
+    "baseline": {
+      "n_rows": 540,
+      "success": 0.9629629629629629,
+      "delayed_recall": 0.9805555555555555,
+      "tokens": 149.86851851851853,
+      "cns": 0.023167843393000948
+    },
+    "perturbed": {
+      "saliencex0.8": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "saliencex1.2": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "relevancex0.8": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "relevancex1.2": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "costx0.8": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "costx1.2": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "riskx0.8": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      },
+      "riskx1.2": {
+        "n_rows": 540,
+        "success": 0.9629629629629629,
+        "delayed_recall": 0.9805555555555555,
+        "tokens": 149.86851851851853,
+        "cns": 0.023167843393000948,
+        "cns_change_pct": 0.0
+      }
+    },
+    "max_abs_cns_change_pct": 0.0
+  },
+  "utility_reach": {
+    "retrieve_calls": 5790,
+    "calls_reaching_scoring": 0
+  }
+}

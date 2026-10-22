@@ -14,14 +14,16 @@ Deliverable: `~/Documents/BA-HAM_Thesis_UG_SUBMISSION_20261022.docx`, built from
 5. **In Word:** select all and press F9, choosing "update entire table", to build the table of contents, list of figures and list of tables. Then check page numbering, margins and fonts against the School of Graduate Studies format.
 6. **Similarity check** (Turnitin or the department's equivalent), if your department requires it before submission.
 
-## Should check (claims without a stored artefact)
+## Resolved: claims that had no stored artefact (2026-10-22)
 
-A pre-submission audit verified almost every number in the thesis against its result files. It could not find a stored artefact for the claims below, which predate the recent work. Either regenerate them, or confirm them from your own records.
+All four were checked against the current code. The results are in `docs/results/store_claims.md` and can be reproduced with `scripts/regenerate_store_claims.py`.
 
-- Section 4.11, weight sensitivity: "Cost-normalised success varied by less than 3.4 per cent" under ±20% perturbations.
-- Table 4.21, three-way store comparison: BA-HAM 473.07 tokens; HiAgent 0.9694 / 1,256.93; APC 0.0370 / 238.15.
-- Section 4.10, "trained on seeds 0–11": the stored training manifest records seed 0 with 12 tasks and 80 episodes. Check that "seeds 0–11" describes the task seeds.
-- Section 3.5.2, "none of 1,158 retrieval calls": this comes from the fidelity audit's instrumented run, not from a stored artefact.
+- **Table 4.21, the three-way store comparison.** The old prototype numbers could not be reproduced and were replaced. The regenerated table shows legacy HiAgent slightly *more* successful than BA-HAM on the store (0.9815 against 0.9630) at about seven times the tokens. The thesis text is updated to match, and states that the old numbers were withdrawn.
+- **Section 4.11, weight sensitivity.** The "<3.4%" figure could not be reproduced. A ±20% perturbation of every weight changes nothing (0.00%), because the utility score is never computed on the main path. The thesis now reports this and withdraws the old figure.
+- **Section 3.5.2, utility-ranking reach.** A full count over the ten-seed matrix found 0 of 5,790 retrieval calls reach the scoring loop. This replaces the audit's figure of 1,158.
+- **Section 4.10, "trained on seeds 0–11".** Confirmed. The 12 training tasks use task seeds 0–11 (`rl/tasks.py`: `seed + i`); the manifest records only the base seed.
+
+The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-way and weight-sensitivity numbers. Correct it before any paper submission.
 
 ## Prepared, for reference
 
