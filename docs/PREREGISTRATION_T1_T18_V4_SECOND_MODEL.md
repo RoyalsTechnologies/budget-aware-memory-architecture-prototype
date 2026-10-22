@@ -57,7 +57,10 @@ As in v2 §7.
 
 ## 8. Deviations
 
-None yet.
+Run: launched 2026-10-21 15:27 UTC at commit a21c7eb; finished 2026-10-22 04:51 UTC. Ledger: `docs/results/T1_T18_V4_resume_ledger.txt`.
+
+- **V1 (counted resume #1).** The author paused the run at 20:46 UTC to leave the machine, stopping all shards. Completed cells were kept, and the run resumed at 22:04 UTC.
+- **V2 (provider rate limiting).** Ten cells failed with HTTP 429: "qwen/qwen3-235b-a22b-2507 is temporarily rate-limited upstream". A provider-outage resume, not counted, recovered two of them. Eight error rows remain, all at seed 2: APC on t09, t13, t14, t15 and t18, and HiAgent on t16, t17 and t18. Under §6 they exclude 7 of 54 instances listwise (13%), below the 20% threshold, so the run is valid with 47 instances. Each instance is excluded from every comparison, so the exclusion cannot favour any architecture. No further retry was made, because the limit persisted for hours.
 
 ## Estimated cost
 
