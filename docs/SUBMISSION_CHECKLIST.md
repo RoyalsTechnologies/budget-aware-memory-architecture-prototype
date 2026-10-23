@@ -25,10 +25,10 @@ Deliverable: `~/Documents/BA-HAM_Thesis_UG_SUBMISSION_20261022.docx`, built from
 
 All four were checked against the current code. The results are in `docs/results/store_claims.md` and can be reproduced with `scripts/regenerate_store_claims.py`.
 
-- **Table A.2 (formerly Table 4.21), the three-way store comparison.** The old prototype numbers could not be reproduced and were replaced. The regenerated table shows legacy HiAgent slightly *more* successful than BA-HAM on the store (0.9815 against 0.9630) at about seven times the tokens. The thesis text is updated to match, and states that the old numbers were withdrawn.
-- **Section 4.11, weight sensitivity.** The "<3.4%" figure could not be reproduced. A ±20% perturbation of every weight changes nothing (0.00%), because the utility score is never computed on the main path. The thesis now reports this and withdraws the old figure.
+- **Table A.4 (formerly Table 4.21), the three-way store comparison.** The old prototype numbers could not be reproduced and were replaced. The regenerated table shows legacy HiAgent slightly *more* successful than BA-HAM on the store (0.9815 against 0.9630) at about seven times the tokens. The thesis text is updated to match, and states that the old numbers were withdrawn.
+- **Section 4.10, weight sensitivity.** The "<3.4%" figure could not be reproduced. A ±20% perturbation of every weight changes nothing (0.00%), because the utility score is never computed on the main path. The thesis now reports this and withdraws the old figure.
 - **Section 3.5.2, utility-ranking reach.** A full count over the ten-seed matrix found 0 of 5,790 retrieval calls reach the scoring loop. This replaces the audit's figure of 1,158.
-- **Section 4.10, "trained on seeds 0–11".** Confirmed. The 12 training tasks use task seeds 0–11 (`rl/tasks.py`: `seed + i`); the manifest records only the base seed.
+- **Section 4.9, "trained on seeds 0–11".** Confirmed. The 12 training tasks use task seeds 0–11 (`rl/tasks.py`: `seed + i`); the manifest records only the base seed.
 
 The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-way and weight-sensitivity numbers. Correct it before any paper submission.
 
@@ -54,7 +54,13 @@ The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-wa
 - Academic register (2026-10-22):
   - The body prose was revised for academic tone: em dashes removed, run-in labels and bold-lead lists turned into connected paragraphs, rhetorical flourishes removed.
   - A script confirmed that every number, citation, cross-reference, table, heading and inline path is unchanged. Two independent reviews checked that no claim became stronger or weaker and that no caveat was lost.
-- Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 12).
+- Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 13).
+- Third round of corrections (2026-10-23):
+  - **Moved:** the first registered run to Appendix A.1. Its verdicts are summarised in Section 4.11 and enter the answer to RQ1.
+  - **Added:** a per-regime store analysis (Table 4.12; `scripts/store_per_regime.py`), which shows that the budget regime moves BA-HAM's operating point on the store. Regime control was not tested live (Limitation 12).
+  - **Aligned:** Section 1.2's questions with RQ1 to RQ3.
+  - **Table 4.7:** gained the success intervals for all nine comparisons.
+  - **Fixed:** the examiner's eight inconsistencies (held-out instances, Figure 3.2 temperature, knockout seeds, Table 2.1 gates, the τ-bench citation, mock-client wording, and the direction of the fidelity effect).
 - Examiner corrections (2026-10-23):
   - **Added:** a formal objective (Section 3.5.1); a design-science framework (Figure 3.1); an architecture figure (Figure 3.2); an objectives-to-research-questions table (Table 1.1); a table of the registered runs (Table 3.3); a forest plot and a cost–success plot (Figures 4.1 and 4.2); a retrospective power analysis; run-to-run variability (`scripts/baham_run_to_run.py`).
   - **Moved:** superseded results to Appendix A, and repository paths to an artefact index (Appendix B).

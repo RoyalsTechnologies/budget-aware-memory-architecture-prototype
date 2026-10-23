@@ -9,7 +9,7 @@
   core/.style={tier, fill=black!18, very thick},
   arr/.style={-{Stealth[length=2.4mm]}, thick}]
   % agent loop (left)
-  \node[box, minimum width=4.2cm, minimum height=1.0cm] (llm) {\textbf{Language model}\\ \footnotesize (frozen; temperature 0.7)};
+  \node[box, minimum width=4.2cm, minimum height=1.0cm] (llm) {\textbf{Language model}\\ \footnotesize (frozen; settings fixed per run)};
   \node[box, below=1.1cm of llm, minimum width=4.2cm, minimum height=1.0cm] (tools) {\textbf{Tool surface}\\ \footnotesize MetaTrader 5 or mock client};
   \node[box, above=1.1cm of llm, text width=4.4cm] (prompt) {\textbf{Prompt at each step}\\[2pt]
      \footnotesize system prompt\\ \footnotesize task and goal\\ \footnotesize latest tool result only (\emph{context window})\\
