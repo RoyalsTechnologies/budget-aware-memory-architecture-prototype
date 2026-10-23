@@ -193,32 +193,30 @@ behaviour.
    efficiency and robustness trade-off that they jointly expose.
 2. To formulate agent memory management as a constrained optimisation problem
    that minimises expected token consumption subject to a delayed-recall floor,
-   and to specify a five-tier store and a budget-aware controller designed to
-   satisfy that formulation.
-3. To implement two controllers over one shared store and action space: an
-   interpretable multi-objective utility policy, and a learned discrete policy
-   trained by behaviour cloning and REINFORCE with utility fallback and
-   enforced hard constraints.
-4. To evaluate the architecture against Budgeted Retrieval, summary-only
-   memory, full context, HiAgent hierarchical working memory and APC plan
-   caching under shared goals, tools, budget regimes and scoring, with the
-   live comparators implemented to the specifications of their papers.
-5. To quantify the quality–cost trade-off with paired interval estimates, and
-   to isolate the contribution of each component through a matched knockout
-   ablation.
-6. To determine whether the learned controller matches the interpretable
-   teacher on held-out delayed-recall tasks without violating hard index and
+   and to design and implement a five-tier store with two controllers over one
+   shared action space that are designed to satisfy it: an interpretable
+   multi-objective utility policy, and a learned discrete policy trained by
+   behaviour cloning and REINFORCE, with utility fallback and enforced hard
+   constraints.
+3. To evaluate the architecture fairly against Budgeted Retrieval, HiAgent
+   hierarchical working memory and APC plan caching, together with full-context,
+   summary-only and no-memory reference conditions, using baselines implemented
+   to the specifications of their papers, an identical agent loop and
+   pre-registered hypotheses, and to measure how far the fidelity of the
+   comparators changes the conclusions.
+4. To quantify the quality–cost trade-off with paired interval estimates and to
+   isolate the contribution of each component through registered ablations and
+   a matched knockout.
+5. To determine whether the learned controller matches the interpretable
+   teacher on held-out delayed-recall tasks without violating the hard index and
    archive constraints.
-7. To demonstrate transfer of the same controller seam to a live tool-using
-   agent, and to document a reproduction path recording model, temperature,
-   tokenizer, seeds and protocol provenance.
-8. To compare the architectures fairly, using baselines implemented to their
-   papers, an identical agent loop and pre-registered hypotheses, and to
-   measure how far the fidelity of the comparators changes the conclusions.
+6. To demonstrate the same controller seam in a live tool-using agent, and to
+   document a reproduction path recording model, temperature, tokenizer, seeds
+   and protocol provenance.
 
 ### 1.4.3 Research Questions
 
-The objectives are pursued through four research questions, which are answered in Section 4.13.
+The objectives are pursued through four research questions, which are answered in Section 4.13. RQ1 to RQ3 correspond, in order, to the three questions of Section 1.2, and RQ4 asks whether the result carries over from the simulator to a working agent.
 
 - RQ1 (Control). Does budget-aware memory use fewer tokens than retrieval-augmented, hierarchical and plan-caching memories implemented as their papers describe them, while maintaining delayed recall and task success, with success required to lie within a pre-registered non-inferiority margin of 0.10?
 - RQ2 (Mechanism). Which components of the architecture account for its cost and recall: the bounded context window, the memory that reaches the model inside it, the controller, the plan cache or the archive?
@@ -232,13 +230,11 @@ Table 1.1 maps each objective to the research question it serves, to the registe
 | Objective | Research question | Registered tests | Evidence |
 |---|---|---|---|
 | 1. Analyse memory paradigms and their trade-off | Context for RQ1–RQ4 | None | Chapter Two |
-| 2. Formulate the constrained problem; specify the store and controller | RQ1, RQ2 | None | Sections 3.4, 3.5.1 and 3.5.2 |
-| 3. Implement the utility and learned controllers | RQ3 | None | Sections 3.5.2 and 3.5.3 |
-| 4. Evaluate against the baselines | RQ1 | H1, H2 (confirmatory in the first, second and fourth runs; secondary in the third); P1, P2 (store) | Sections 4.2, 4.3 and 4.8.2 |
-| 5. Quantify the trade-off; isolate components | RQ1, RQ2 | Window ablation (second run); W1, W2 (third and fourth runs) | Sections 4.2.3, 4.2.5, 4.6, 4.7 and 4.9 |
-| 6. Test the learned controller on held-out tasks | RQ3 | None (held-out evaluation) | Section 4.10 |
-| 7. Demonstrate transfer; document reproduction | RQ4 | None | Sections 3.6, 4.2 and 4.3; Appendices A.3 and B |
-| 8. Compare fairly; measure the effect of fidelity | RQ1 (validity) | H3 (first run); D1, D2 (third run) | Sections 4.4 and 4.5 |
+| 2. Formulate the constrained problem; design the store and its two controllers | RQ1–RQ3 | None | Sections 3.4, 3.5.1, 3.5.2 and 3.5.3 |
+| 3. Evaluate fairly against paper-faithful baselines; measure the effect of fidelity | RQ1 | H1, H2 (confirmatory in the first, second and fourth runs; secondary in the third); H3 (first run); D1, D2 (third run); P1, P2 (store) | Sections 4.2 to 4.5 and 4.8.2 |
+| 4. Quantify the trade-off; isolate components | RQ1, RQ2 | Window ablation (second run); W1, W2 (third and fourth runs) | Sections 4.2.3, 4.2.5, 4.6, 4.7 and 4.9 |
+| 5. Test the learned controller on held-out tasks | RQ3 | None (held-out evaluation) | Section 4.10 |
+| 6. Demonstrate the seam in a live agent; document reproduction | RQ4 | None | Sections 3.6, 4.2 and 4.3; Appendices A.3 and B |
 
 ## 1.5 Research Contribution
 

@@ -18,7 +18,7 @@ Deliverable: `~/Documents/BA-HAM_Thesis_UG_SUBMISSION_20261022.docx`, built from
 
 1. **Literature search description (Section 2.1).** The new paragraph says the literature was found by searching the ACL Anthology, arXiv and the NeurIPS, ICML, ICLR and AAAI proceedings (2017 to 2026), then following citations from the surveys and the baseline papers. Confirm this matches what you did, and correct it if not.
 2. **Title.** An examiner suggested that "hierarchical" overstates what the evidence supports. The result rests on a bounded window plus a budgeted fact index and an action ledger. Discuss with your supervisor whether to keep the registered title.
-3. **Objectives.** An examiner suggested merging the eight objectives into five or six (Objectives 4 and 8 overlap). They are left as approved; change them only with your supervisor's agreement.
+3. **Objectives (done 2026-10-23).** The eight objectives were merged into six. The design and implementation objectives (old 2 and 3) are now one, and so are evaluation and fair comparison (old 4 and 8). Table 1.1 is updated to match, and RQ1 to RQ3 are mapped to the three questions of Section 1.2. Show the revised list (Section 1.4.2) to your supervisor.
 4. **Withdrawn prototype numbers.** The thesis no longer mentions the withdrawn figures: the "<3.4%" weight sensitivity and the earlier three-way table. Tell your supervisor about the change in your cover note; the details are below.
 
 ## Resolved: claims that had no stored artefact (2026-10-22)
