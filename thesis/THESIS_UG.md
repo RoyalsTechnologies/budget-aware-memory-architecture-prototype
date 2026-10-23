@@ -55,7 +55,7 @@ Signature: ............................................  Date: .................
 
 **Method:** BA-HAM bounds the agent's context to the task, the latest tool result and a memory pack, and carries task-critical facts in a budgeted fact index within a five-tier store. Pre-registered agent runs on forex reporting tasks compared it with Budgeted Retrieval, HiAgent and APC under an identical agent loop on two models (Llama-3.3-70B, Qwen3-235B), with the baselines implemented to their papers after an audit found earlier versions unfaithful. A deterministic store protocol (180 instances, 10 seeds) isolates memory selection from model noise.
 
-**Result:** In every comparison and on both models, BA-HAM used fewer tokens than every baseline: 36 to 40 per cent fewer than HiAgent, 81 to 85 per cent fewer than APC and, mostly through fewer steps, 5 per cent fewer than Budgeted Retrieval. It recalled both probed facts in every episode, more often than Budgeted Retrieval and APC. Its success was comparable to theirs, but non-inferiority within 0.10 held in only four of six confirmatory tests and none of three secondary ones. Without its memory, the same windowed agent failed almost every task. Simplified reimplementations of the baselines overstated BA-HAM's saving against two and understated it against the third. On the store, the original advantage depended on labels the benchmark supplied; a registered label-free repair matched Budgeted Retrieval's success with a smaller final pack.
+**Result:** In every comparison and on both models, BA-HAM used fewer tokens than every baseline: 36 to 40 per cent fewer than HiAgent, 81 to 85 per cent fewer than APC and about 5 per cent fewer than Budgeted Retrieval. It recalled both probed facts in every episode, more often than Budgeted Retrieval and APC. Its success was comparable to theirs, but non-inferiority within 0.10 held in only four of six confirmatory tests and none of three secondary ones. Without its memory, the same windowed agent failed almost every task. Simplified reimplementations of the baselines overstated BA-HAM's saving against two and understated it against the third. On the store, the original advantage depended on labels the benchmark supplied; a registered label-free repair matched Budgeted Retrieval's success with a smaller final pack.
 
 **Conclusion:** Budget-aware memory reliably saves tokens with perfect recall of the probed facts at comparable success, and the fidelity of baseline implementations changes such conclusions.
 
@@ -110,6 +110,7 @@ styles so that the field updates correctly.)*
 | Abbreviation | Expansion |
 |---|---|
 | APC | Agentic Plan Caching |
+| API | Application Programming Interface |
 | ASR | Agent Success Rate |
 | BA-HAM | Budget-Aware Hierarchical Agent Memory |
 | BA-HAM-LF | Label-free BA-HAM configuration |
@@ -120,15 +121,19 @@ styles so that the field updates correctly.)*
 | D1, D2 | Registered fidelity hypotheses (Section 4.4) |
 | DR(d) | Delayed Recall at memory distance *d* |
 | DSR | Design Science Research |
+| FP8 | 8-bit floating-point number format |
 | H1, H2, H3 | Registered cost, success and steering hypotheses |
+| JSON | JavaScript Object Notation |
 | LLM | Large Language Model |
 | P1, P2 | Registered label-free tests (Section 4.7.2) |
 | RAG | Retrieval-Augmented Generation |
+| RPyC | Remote Python Call (a Python remote-procedure-call library) |
 | RQ | Research question |
 | RR | Robustness Retention |
 | RSI | Relative Strength Index |
 | T1–T18 | The eighteen live forex tasks |
 | TR | Token Reduction |
+| UTC | Coordinated Universal Time |
 | W1, W2 | Registered window-only hypotheses (Section 4.2.5) |
 ---
 
@@ -267,7 +272,7 @@ Chapter Five concludes, revisits the contributions against the evidence, and sta
 
 This review situates the proposed architecture among the principal families of memory management for language-model agents. Several surveys map the same design space from complementary angles, covering autonomous agent architectures (L. Wang et al., 2024), augmented language models (Mialon et al., 2023), retrieval-augmented generation (Gao et al., 2024) and agent memory specifically (Z. Zhang et al., 2024). The present review is organised by *mechanism* instead of by publication venue or chronology, because the central argument of this thesis concerns what a mechanism decides to keep, and at what cost, rather than which system reported the highest score on a particular benchmark.
 
-The literature was identified by searches of the ACL Anthology, arXiv and the proceedings of NeurIPS, ICML, ICLR and AAAI for work published between 2017 and 2026, using combinations of the terms agent memory, long-horizon agents, context management, retrieval-augmented generation, prompt compression and token budget. The searches were extended by following the citations of the surveys named above and of the papers that define the three baselines. A work was included when it proposes or evaluates a mechanism that decides what an agent retains, compresses or retrieves, or when it supplies a method used in the evaluation, such as non-inferiority testing or pre-registration.
+The literature was identified by searches of the ACL Anthology, arXiv and the proceedings of NeurIPS, ICML, ICLR and AAAI for work published between 2017 and 2026, using combinations of the terms agent memory, long-horizon agents, context management, retrieval-augmented generation, prompt compression and token budget. The searches were extended by following the citations of the surveys named above and of the papers that define the three baselines, which also brought in the earlier foundational work in cognitive psychology, information retrieval and statistics that is cited. A work was included when it proposes or evaluates a mechanism that decides what an agent retains, compresses or retrieves, or when it supplies a method used in the evaluation, such as non-inferiority testing or pre-registration.
 
 The review adopts the stance of design science (Hevner et al., 2004), under which an artefact is justified by the problem it addresses and by a comparative evaluation against alternatives, and novelty of taxonomy alone is insufficient. Each family below is accordingly examined for the specific property this thesis measures: whether an exact fact introduced early in an episode survives to a later step that must restate it, and what context budget that survival consumes. The families are then compared on common dimensions in Section 2.13, which identifies the gap the artefact addresses.
 
@@ -625,7 +630,7 @@ All agents, simulated or live, use the store through one seam of two operations:
 
 Two guarantees are enforced on every write, outside the model's action stream: the fact index is refreshed if semantic memory is enabled, and the oldest episodic items are archived if the episodic tier exceeds its capacity. A sampled maintenance action cannot disable either guarantee, which is the structural difference between BA-HAM and designs that delegate bookkeeping to the model (Packer et al., 2023).
 
-The research target is a constrained optimisation. Let π denote a memory policy, which decides at each step which stored items enter the prompt and which maintenance operations run, and τ an episode drawn from the task distribution T. Write C(π, τ) for the total tokens consumed in the episode, counting the prompt and completion tokens of every model call, auxiliary calls included, and DR(π, τ) for its delayed recall, the fraction of the required early facts that appear correctly in the final deliverable (Section 3.5.4). The target is
+The research target is a constrained optimisation. Let π denote a memory policy, which decides at each step which stored items enter the prompt and which maintenance operations run, and τ an episode drawn from the task distribution T. Write C(π, τ) for the total tokens consumed in the episode and DR(π, τ) for its delayed recall, the fraction of the required early facts that are recovered (Section 3.5.4). In the live agent, C counts the prompt and completion tokens of every model call, auxiliary calls included, and DR is scored on the final deliverable; in the store protocol, where no model is called, C counts the tokens of every retrieved pack and DR is scored on the final pack. The target is
 
 > π\* = arg min over π of E[C(π, τ)], subject to E[DR(π, τ)] ≥ δ and G(π, τ) = 1 for every τ,
 
@@ -709,7 +714,7 @@ The first is pre-registration. Following the practice of registering hypotheses 
 
 The second is a deviation log, in which every change made after registration is recorded with a date and a reason. Changes made before any confirmatory result was read are logged as such, and operating events written up only after the run are marked accordingly. The deviations before the first run are predominantly corrections to agent-loop infrastructure found in a validation pilot: a context window that silently truncated long prompts, an early-finish path that let one architecture leave the horizon before the others, a phase checklist that miscounted a multi-instrument tool clause, and retry budgets for a rate-limited inference endpoint. Each was corrected, covered by a regression test and disclosed in the log.
 
-The third is artefact integrity. Alongside unit and integration tests and static type checking, the implementation has a consistency guard that recomputes fifteen results tables of a research manuscript prepared from this work from their committed source artefacts and fails if any cell has drifted. The manuscript covers results up to the second registered run; the thesis tables for the later runs (Tables 4.6, 4.7 and 4.9) were checked against their result files by a separate audit before submission but are not yet guarded by that test.
+The third is artefact integrity. Alongside unit and integration tests and static type checking, the implementation has a consistency guard that recomputes fifteen results tables of a research manuscript prepared from this work from their committed source artefacts and fails if any cell has drifted. The manuscript covers results up to the second registered run; the thesis tables for the later runs (Tables 4.6, 4.7 and 4.9) and the exploratory per-regime table (Table 4.12) were checked against their result files or generating scripts before submission but are not yet guarded by that test.
 
 The fourth is determinism and disclosure. The deterministic protocol is exactly reproducible; the live protocol is not, because model sampling is stochastic at the temperature used, so its seeds, temperature and model identifier are recorded per run. Single-pass live checks are labelled as point estimates, whereas the registered runs report bootstrap intervals over task–seed instances.
 
