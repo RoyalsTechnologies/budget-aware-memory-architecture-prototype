@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 TEMPLATE = Path.home() / "Downloads" / "Thesis or Project template_v2 (1).docx"
 SOURCE = HERE / "THESIS_UG.md"
 OUT = HERE / "BA-HAM_Thesis_UG.docx"
-FIGURE = HERE / "figures" / "figure2_1.png"
+FIGURES = HERE / "figures"
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 NS = (
@@ -26,7 +26,7 @@ NS = (
     'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
     'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"'
 )
-FIG_RID = "rId900"
+FIG_RID_BASE = 900
 A4 = '<w:pgSz w:w="11906" w:h="16838"/>'
 MARGINS = (
     '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
@@ -183,19 +183,19 @@ def md_table(rows: list[list[str]]) -> str:
     )
 
 
-def image_para(cx_px: int, cy_px: int) -> str:
+def image_para(cx_px: int, cy_px: int, rid: str, idx: int, name: str) -> str:
     display_in = 5.7
     cx = int(display_in * 914400)
     cy = int(cx * cy_px / cx_px)
     return (
         '<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
         f'<wp:inline distT="0" distB="0" distL="0" distR="0">'
-        f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="901" name="Figure 2.1"/>'
+        f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{900 + idx}" name="{name}"/>'
         "<a:graphic><a:graphicData "
         'uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
-        '<pic:pic><pic:nvPicPr><pic:cNvPr id="901" name="figure2_1.png"/>'
+        '<pic:pic><pic:nvPicPr><pic:cNvPr id="{900 + idx}" name="{name}"/>'
         "<pic:cNvPicPr/></pic:nvPicPr>"
-        f'<pic:blipFill><a:blip r:embed="{FIG_RID}"/><a:stretch><a:fillRect/>'
+        f'<pic:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/>'
         "</a:stretch></pic:blipFill>"
         "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/>"
         f'<a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
@@ -220,7 +220,7 @@ def blocks(md: str):
             i += 1
             continue
         if s.startswith("!["):
-            out.append(("image", ""))
+            out.append(("image", re.search(r"\]\((.+?)\)", s).group(1)))
             i += 1
             continue
         if s.startswith("#"):
@@ -237,7 +237,7 @@ def blocks(md: str):
                 i += 1
             out.append(("table", rows))
             continue
-        m = re.match(r"\*\*(Table|Figure) (\d+)\.(\d+)\.\*\*\s*(.*)", s)
+        m = re.match(r"\*\*(Table|Figure) (\d+|[A-Z])\.(\d+)\.\*\*\s*(.*)", s)
         if m:
             buf = [m.group(4)]
             i += 1
@@ -329,7 +329,7 @@ def main() -> None:
     bl = bl[start:]
 
     in_body = in_refs = False
-    fig_w, fig_h = png_size(FIGURE) if FIGURE.exists() else (1931, 990)
+    images: list[Path] = []
 
     for kind, val in bl:
         if kind == "h1":
@@ -340,7 +340,7 @@ def main() -> None:
                 # body's arabic numbering is carried by the final sectPr.
                 body.append(section_break(sect("lowerRoman", 2, footer_rid="rId10")))
                 in_body = True
-            elif val in FRONT_TITLES or val.startswith("CHAPTER"):
+            elif val in FRONT_TITLES or val.startswith(("CHAPTER", "APPENDIX")):
                 body.append(page_break())
             elif val == "REFERENCES":
                 body.append(page_break())
@@ -350,10 +350,11 @@ def main() -> None:
                 body.append(field(' TOC \\o "1-3" \\h \\z \\u ',
                                   "Right-click here and choose Update Field."))
             elif val == "LIST OF FIGURES":
-                body.append(field(' TOC \\h \\z \\c "Figure2" ',
-                                  "Right-click here and choose Update Field."))
+                for seq in ("Figure2", "Figure3", "Figure4"):
+                    body.append(field(f' TOC \\h \\z \\c "{seq}" ',
+                                      "Right-click here and choose Update Field."))
             elif val == "LIST OF TABLES":
-                for seq in ("Table2", "Table3", "Table4"):
+                for seq in ("Table1", "Table2", "Table3", "Table4", "TableA", "TableB"):
                     body.append(field(f' TOC \\h \\z \\c "{seq}" ',
                                       "Right-click here and choose Update Field."))
         elif kind == "h2":
@@ -373,7 +374,11 @@ def main() -> None:
         elif kind == "table":
             body.append(md_table(val))
         elif kind == "image":
-            body.append(image_para(fig_w, fig_h))
+            path = HERE / val
+            images.append(path)
+            w, h = png_size(path)
+            body.append(image_para(w, h, f"rId{FIG_RID_BASE + len(images)}",
+                                   len(images), path.name))
         elif kind == "caption":
             body.append(caption(*val))
 
@@ -384,13 +389,12 @@ def main() -> None:
     )
 
     rels = tpl.read("word/_rels/document.xml.rels").decode("utf-8")
-    if FIGURE.exists() and FIG_RID not in rels:
-        rels = rels.replace(
-            "</Relationships>",
-            f'<Relationship Id="{FIG_RID}" Type="http://schemas.openxmlformats.org/'
-            'officeDocument/2006/relationships/image" Target="media/figure2_1.png"/>'
-            "</Relationships>",
-        )
+    extra = "".join(
+        f'<Relationship Id="rId{FIG_RID_BASE + i}" Type="http://schemas.openxmlformats.org/'
+        f'officeDocument/2006/relationships/image" Target="media/{path.name}"/>'
+        for i, path in enumerate(images, start=1)
+    )
+    rels = rels.replace("</Relationships>", extra + "</Relationships>")
 
     if OUT.exists():
         OUT.unlink()
@@ -401,8 +405,8 @@ def main() -> None:
             out.writestr(item, tpl.read(item.filename))
         out.writestr("word/document.xml", document)
         out.writestr("word/_rels/document.xml.rels", rels)
-        if FIGURE.exists():
-            out.writestr("word/media/figure2_1.png", FIGURE.read_bytes())
+        for path in images:
+            out.writestr(f"word/media/{path.name}", path.read_bytes())
     print(f"wrote {OUT}  ({OUT.stat().st_size:,} bytes)")
 
 

@@ -1,0 +1,34 @@
+% Data: Table 4.7 (per-architecture success and mean tokens per episode).
+\documentclass[border=10pt]{standalone}
+\usepackage{pgfplots}
+\usepackage{sansmath}
+\pgfplotsset{compat=1.18}
+\begin{document}
+\sansmath
+\begin{tikzpicture}
+\begin{axis}[
+  width=13cm, height=8.4cm, font=\sffamily\small,
+  xmode=log, xmin=50000, xmax=600000,
+  xtick={50000,100000,200000,400000}, xticklabels={{50,000},{100,000},{200,000},{400,000}},
+  ymin=0.2, ymax=0.9,
+  xlabel={Mean tokens per episode (log scale)}, ylabel={Success},
+  legend style={font=\sffamily\footnotesize, at={(0.5,-0.2)}, anchor=north, draw=black!40, legend columns=4},
+  legend cell align=left, axis lines*=box, tick align=outside]
+  \addplot[only marks, mark=*, mark size=2.8pt] coordinates {(64261,0.556) (64169,0.407) (64980,0.766)};
+  \addplot[only marks, mark=square*, mark size=2.6pt, black!55] coordinates {(67622,0.556) (67975,0.481) (68082,0.277)};
+  \addplot[only marks, mark=triangle*, mark size=3.2pt, black!75] coordinates {(100971,0.407) (104729,0.426) (108259,0.553)};
+  \addplot[only marks, mark=diamond*, mark size=3.2pt, black!40] coordinates {(425220,0.370) (413869,0.426) (346072,0.830)};
+  \legend{BA-HAM, Budgeted Retrieval, HiAgent, APC}
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:56000,0.79) {Q};
+  \node[font=\sffamily\scriptsize, anchor=east] at (axis cs:61500,0.556) {L2};
+  \node[font=\sffamily\scriptsize, anchor=east] at (axis cs:61500,0.407) {L3};
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:113000,0.553) {Q};
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:113000,0.42) {L2, L3};
+  \node[font=\sffamily\scriptsize, anchor=east] at (axis cs:330000,0.830) {Q};
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:440000,0.398) {L2, L3};
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:71500,0.277) {Q};
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:71500,0.481) {L3};
+  \node[font=\sffamily\scriptsize, anchor=west] at (axis cs:71500,0.575) {L2};
+\end{axis}
+\end{tikzpicture}
+\end{document}

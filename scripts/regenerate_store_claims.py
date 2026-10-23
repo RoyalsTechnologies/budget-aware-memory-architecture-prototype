@@ -3,13 +3,13 @@
 Pre-submission audit (2026-10-22) found three thesis claims whose numbers dated
 from an early prototype and could not be reproduced from any stored output:
 
-1. Table 4.21, the three-way store comparison (BA-HAM, HiAgent, APC).
+1. Table A.2 (formerly Table 4.21), the three-way store comparison (BA-HAM, HiAgent, APC).
 2. Section 4.11, weight sensitivity of the utility score (±20%).
 3. Section 3.5.2, how often the utility ranking is reached in the main
    configuration.
 
 This script recomputes all three with the current code, on the same
-deterministic store matrix as Tables 4.13–4.14 (10 seeds, 180 instances,
+deterministic store matrix as Tables 4.12–4.13 (10 seeds, 180 instances,
 three regimes, labelled evidence, cued request), and writes
 ``outputs/store_claims/`` (JSON and Markdown).
 

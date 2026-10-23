@@ -1,0 +1,25 @@
+\documentclass[border=12pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  box/.style={draw, rounded corners=3pt, fill=black!6, align=center,
+              minimum width=3.9cm, minimum height=1.55cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.6mm]}, thick}]
+  \node[box] (p) {\textbf{1. Identify problem}\\ and motivate\\[1pt] \footnotesize Ch.\ 1; Sec.\ 2.13};
+  \node[box, right=0.75cm of p] (o) {\textbf{2. Define objectives}\\ of a solution\\[1pt] \footnotesize Sec.\ 1.4; Table 1.1};
+  \node[box, right=0.75cm of o] (d) {\textbf{3. Design and}\\ \textbf{development}\\[1pt] \footnotesize Secs.\ 3.4--3.5};
+  \node[box, below=1.9cm of d] (dm) {\textbf{4. Demonstration}\\ in a live tool loop\\[1pt] \footnotesize Sec.\ 3.1.2; App.\ A.3};
+  \node[box, left=0.75cm of dm] (e) {\textbf{5. Evaluation}\\ registered runs, store\\[1pt] \footnotesize Ch.\ 4};
+  \node[box, left=0.75cm of e] (c) {\textbf{6. Communication}\\ thesis and artefacts\\[1pt] \footnotesize Ch.\ 5; App.\ B};
+  \draw[arr] (p) -- (o);
+  \draw[arr] (o) -- (d);
+  \draw[arr] (d) -- (dm);
+  \draw[arr] (dm) -- (e);
+  \draw[arr] (e) -- (c);
+  \draw[arr, dashed] (e.north) -- ($(e.north)+(0,0.6)$) -| ($(d.south west)!0.3!(d.south)$);
+  \node[anchor=east, font=\sffamily\footnotesize, align=right] at ($(e.north)+(-0.2,0.62)$)
+    {iterate: comparator audit (Sec.\ 4.4)\\ and benchmark test (Sec.\ 4.8.1)};
+\end{tikzpicture}
+\end{document}

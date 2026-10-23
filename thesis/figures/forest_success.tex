@@ -1,0 +1,65 @@
+% Data: Table 4.3 (second run, 99.17%), docs/results/T1_T18_V3_fidelity_report.md
+% (third run, stage 2, faithful baselines, 99.375%, secondary) and docs/results/T1_T18_V4_report.md (fourth run, 99.17%).
+\documentclass[border=10pt]{standalone}
+\usepackage{pgfplots}
+\usepackage{sansmath}
+\pgfplotsset{compat=1.18}
+\begin{document}
+\sansmath
+\begin{tikzpicture}
+\begin{axis}[
+  width=13cm, height=9.6cm, font=\sffamily\small,
+  xmin=-0.42, xmax=0.78, ymin=0.3, ymax=12.4,
+  xlabel={Difference in success, BA-HAM minus baseline (adjusted interval)},
+  ytick={1,2,3,5,6,7,9,10,11},
+  yticklabels={APC, HiAgent, Budgeted Retrieval, APC, HiAgent, Budgeted Retrieval, APC, HiAgent, Budgeted Retrieval},
+  xtick={-0.4,-0.3,-0.2,-0.1,0,0.1,0.2,0.3,0.4,0.5,0.6,0.7},
+  xticklabel style={/pgf/number format/fixed, /pgf/number format/precision=1},
+  axis lines*=box, tick align=outside, clip=false]
+  \draw[dashed, thick] (axis cs:-0.10,0.3) -- (axis cs:-0.10,12.4);
+  \draw[black!45] (axis cs:0,0.3) -- (axis cs:0,12.4);
+  \node[font=\sffamily\scriptsize, anchor=south] at (axis cs:-0.10,12.4) {margin $-0.10$};
+  \draw[black!25] (axis cs:-0.42,4) -- (axis cs:0.78,4);
+  \draw[black!25] (axis cs:-0.42,8) -- (axis cs:0.78,8);
+  \node[font=\sffamily\scriptsize\bfseries, anchor=east] at (axis cs:0.765,11.85) {Second run: Llama-3.3-70B, confirmatory (99.17\%)};
+  \node[font=\sffamily\scriptsize\bfseries, anchor=east] at (axis cs:0.765,7.85) {Third run, stage 2: Llama-3.3-70B, secondary (99.375\%)};
+  \node[font=\sffamily\scriptsize\bfseries, anchor=east] at (axis cs:0.765,3.85) {Fourth run: Qwen3-235B, confirmatory (99.17\%)};
+  \draw[thick] (axis cs:-0.204,11) -- (axis cs:0.222,11);
+  \draw[thick] (axis cs:-0.204,10.82) -- (axis cs:-0.204,11.18);
+  \draw[thick] (axis cs:0.222,10.82) -- (axis cs:0.222,11.18);
+  \filldraw[thick, fill=white] (axis cs:0.0,11) circle (2.7pt);
+  \draw[thick] (axis cs:-0.012,10) -- (axis cs:0.315,10);
+  \draw[thick] (axis cs:-0.012,9.82) -- (axis cs:-0.012,10.18);
+  \draw[thick] (axis cs:0.315,9.82) -- (axis cs:0.315,10.18);
+  \filldraw[thick, fill=black] (axis cs:0.148,10) circle (2.7pt);
+  \draw[thick] (axis cs:-0.056,9) -- (axis cs:0.407,9);
+  \draw[thick] (axis cs:-0.056,8.82) -- (axis cs:-0.056,9.18);
+  \draw[thick] (axis cs:0.407,8.82) -- (axis cs:0.407,9.18);
+  \filldraw[thick, fill=black] (axis cs:0.185,9) circle (2.7pt);
+  \draw[thick] (axis cs:-0.278,7) -- (axis cs:0.125,7);
+  \draw[thick] (axis cs:-0.278,6.82) -- (axis cs:-0.278,7.18);
+  \draw[thick] (axis cs:0.125,6.82) -- (axis cs:0.125,7.18);
+  \filldraw[thick, fill=white] (axis cs:-0.074,7) circle (2.7pt);
+  \draw[thick] (axis cs:-0.222,6) -- (axis cs:0.185,6);
+  \draw[thick] (axis cs:-0.222,5.82) -- (axis cs:-0.222,6.18);
+  \draw[thick] (axis cs:0.185,5.82) -- (axis cs:0.185,6.18);
+  \filldraw[thick, fill=white] (axis cs:-0.019,6) circle (2.7pt);
+  \draw[thick] (axis cs:-0.273,5) -- (axis cs:0.222,5);
+  \draw[thick] (axis cs:-0.273,4.82) -- (axis cs:-0.273,5.18);
+  \draw[thick] (axis cs:0.222,4.82) -- (axis cs:0.222,5.18);
+  \filldraw[thick, fill=white] (axis cs:-0.019,5) circle (2.7pt);
+  \draw[thick] (axis cs:0.319,3) -- (axis cs:0.681,3);
+  \draw[thick] (axis cs:0.319,2.82) -- (axis cs:0.319,3.18);
+  \draw[thick] (axis cs:0.681,2.82) -- (axis cs:0.681,3.18);
+  \filldraw[thick, fill=black] (axis cs:0.489,3) circle (2.7pt);
+  \draw[thick] (axis cs:0.007,2) -- (axis cs:0.426,2);
+  \draw[thick] (axis cs:0.007,1.82) -- (axis cs:0.007,2.18);
+  \draw[thick] (axis cs:0.426,1.82) -- (axis cs:0.426,2.18);
+  \filldraw[thick, fill=black] (axis cs:0.213,2) circle (2.7pt);
+  \draw[thick] (axis cs:-0.277,1) -- (axis cs:0.128,1);
+  \draw[thick] (axis cs:-0.277,0.82) -- (axis cs:-0.277,1.18);
+  \draw[thick] (axis cs:0.128,0.82) -- (axis cs:0.128,1.18);
+  \filldraw[thick, fill=white] (axis cs:-0.064,1) circle (2.7pt);
+\end{axis}
+\end{tikzpicture}
+\end{document}

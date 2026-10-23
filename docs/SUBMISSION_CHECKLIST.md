@@ -14,11 +14,18 @@ Deliverable: `~/Documents/BA-HAM_Thesis_UG_SUBMISSION_20261022.docx`, built from
 5. **In Word:** select all and press F9, choosing "update entire table", to build the table of contents, list of figures and list of tables. Then check page numbering, margins and fonts against the School of Graduate Studies format.
 6. **Similarity check** (Turnitin or the department's equivalent), if your department requires it before submission.
 
+## Decisions for the author before submission (added 2026-10-23)
+
+1. **Literature search description (Section 2.1).** The new paragraph says the literature was found by searching the ACL Anthology, arXiv and the NeurIPS, ICML, ICLR and AAAI proceedings (2017 to 2026), then following citations from the surveys and the baseline papers. Confirm this matches what you did, and correct it if not.
+2. **Title.** An examiner suggested that "hierarchical" overstates what the evidence supports. The result rests on a bounded window plus a budgeted fact index and an action ledger. Discuss with your supervisor whether to keep the registered title.
+3. **Objectives.** An examiner suggested merging the eight objectives into five or six (Objectives 4 and 8 overlap). They are left as approved; change them only with your supervisor's agreement.
+4. **Withdrawn prototype numbers.** The thesis no longer mentions the withdrawn figures: the "<3.4%" weight sensitivity and the earlier three-way table. Tell your supervisor about the change in your cover note; the details are below.
+
 ## Resolved: claims that had no stored artefact (2026-10-22)
 
 All four were checked against the current code. The results are in `docs/results/store_claims.md` and can be reproduced with `scripts/regenerate_store_claims.py`.
 
-- **Table 4.21, the three-way store comparison.** The old prototype numbers could not be reproduced and were replaced. The regenerated table shows legacy HiAgent slightly *more* successful than BA-HAM on the store (0.9815 against 0.9630) at about seven times the tokens. The thesis text is updated to match, and states that the old numbers were withdrawn.
+- **Table A.2 (formerly Table 4.21), the three-way store comparison.** The old prototype numbers could not be reproduced and were replaced. The regenerated table shows legacy HiAgent slightly *more* successful than BA-HAM on the store (0.9815 against 0.9630) at about seven times the tokens. The thesis text is updated to match, and states that the old numbers were withdrawn.
 - **Section 4.11, weight sensitivity.** The "<3.4%" figure could not be reproduced. A ±20% perturbation of every weight changes nothing (0.00%), because the utility score is never computed on the main path. The thesis now reports this and withdraws the old figure.
 - **Section 3.5.2, utility-ranking reach.** A full count over the ten-seed matrix found 0 of 5,790 retrieval calls reach the scoring loop. This replaces the audit's figure of 1,158.
 - **Section 4.10, "trained on seeds 0–11".** Confirmed. The 12 training tasks use task seeds 0–11 (`rl/tasks.py`: `seed + i`); the manifest records only the base seed.
@@ -43,11 +50,16 @@ The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-wa
     - A-MEM (NeurIPS 2025)
     - Agent workflow memory (ICML 2025)
     - Z. Zhang et al.'s memory survey (ACM TOIS 2025)
-- Abstract: 294 words. It is written as continuous prose. If the School of Graduate Studies requires a structured abstract, restore the labels Context, Aim, Method, Result and Conclusion; the wording can stay.
+- Abstract: 300 words, in the template's structured form (Context, Aim, Method, Result, Conclusion).
 - Academic register (2026-10-22):
   - The body prose was revised for academic tone: em dashes removed, run-in labels and bold-lead lists turned into connected paragraphs, rhetorical flourishes removed.
   - A script confirmed that every number, citation, cross-reference, table, heading and inline path is unchanged. Two independent reviews checked that no claim became stronger or weaker and that no caveat was lost.
 - Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 12).
+- Examiner corrections (2026-10-23):
+  - **Added:** a formal objective (Section 3.5.1); a design-science framework (Figure 3.1); an architecture figure (Figure 3.2); an objectives-to-research-questions table (Table 1.1); a table of the registered runs (Table 3.3); a forest plot and a cost–success plot (Figures 4.1 and 4.2); a retrospective power analysis; run-to-run variability (`scripts/baham_run_to_run.py`).
+  - **Moved:** superseded results to Appendix A, and repository paths to an artefact index (Appendix B).
+  - **Condensed:** the body to about 23,000 words.
+  - **References:** five verified references added on memory benchmarks, observation masking and non-inferiority, and three preprints updated to their published versions.
 
 ## Draft AI-use disclosure (adapt to the university's policy)
 

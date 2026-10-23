@@ -1,0 +1,41 @@
+\documentclass[border=12pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  box/.style={draw, rounded corners=3pt, fill=white, align=center, inner sep=4pt},
+  tier/.style={draw, fill=black!6, align=center, minimum width=5.4cm, minimum height=0.72cm, inner sep=2pt},
+  core/.style={tier, fill=black!18, very thick},
+  arr/.style={-{Stealth[length=2.4mm]}, thick}]
+  % agent loop (left)
+  \node[box, minimum width=4.2cm, minimum height=1.0cm] (llm) {\textbf{Language model}\\ \footnotesize (frozen; temperature 0.7)};
+  \node[box, below=1.1cm of llm, minimum width=4.2cm, minimum height=1.0cm] (tools) {\textbf{Tool surface}\\ \footnotesize MetaTrader 5 or mock client};
+  \node[box, above=1.1cm of llm, text width=4.4cm] (prompt) {\textbf{Prompt at each step}\\[2pt]
+     \footnotesize system prompt\\ \footnotesize task and goal\\ \footnotesize latest tool result only (\emph{context window})\\
+     \footnotesize memory pack (\emph{fact index})\\ \footnotesize action ledger};
+  \draw[arr] (prompt) -- (llm);
+  \draw[arr] (llm) -- node[right, font=\sffamily\footnotesize]{tool call} (tools);
+  % seam (middle)
+  \node[box, right=1.6cm of llm, minimum width=3.6cm, minimum height=2.3cm, very thick] (seam) {\textbf{Controller seam}\\[3pt]
+     \footnotesize \texttt{retrieve}(query, budget)\\ \footnotesize \texttt{write}(observation)\\[3pt]
+     \footnotesize utility controller\\ \footnotesize learned controller\\ \footnotesize (with utility fallback)};
+  \draw[arr] (tools.east) -| node[pos=0.25, below, font=\sffamily\footnotesize]{observation} ($(seam.south)+(-0.6,0)$);
+  \draw[arr] ($(seam.north)+(-1.0,0)$) |- node[pos=0.75, above, font=\sffamily\footnotesize]{memory pack} (prompt.east);
+  \node[box, above=0.9cm of seam, xshift=1.5cm, text width=3.4cm] (budget) {\textbf{Budget regime}\\ \footnotesize strict, balanced, generous: width and token caps, gates, weights};
+  \draw[arr] (budget.south) -- (budget.south |- seam.north);
+  % store (right)
+  \node[core, right=1.5cm of seam, yshift=1.45cm] (sem) {Semantic memory: \textbf{fact index}};
+  \node[core, below=0.12cm of sem] (epi) {Episodic memory (\textbf{action ledger})};
+  \node[tier, below=0.12cm of epi] (work) {Working memory};
+  \node[tier, below=0.12cm of work, densely dashed] (plan) {Plan cache (provision)};
+  \node[tier, below=0.12cm of plan, densely dashed] (arch) {Compressed archive (provision)};
+  \begin{scope}[on background layer]
+    \node[draw, rounded corners=4pt, fill=black!2, inner sep=7pt, fit=(sem)(arch),
+          label={[font=\sffamily\small\bfseries]above:Five-tier store}] (store) {};
+  \end{scope}
+  \draw[arr, {Stealth[length=2.4mm]}-{Stealth[length=2.4mm]}] (seam.east) -- (seam.east -| store.west);
+  \node[below=0.25cm of store, align=center, font=\sffamily\footnotesize, text width=5.4cm] (guar)
+     {Enforced on every write: fact-index refresh; archiving on episodic overflow};
+\end{tikzpicture}
+\end{document}
