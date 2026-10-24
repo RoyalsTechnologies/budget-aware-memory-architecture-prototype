@@ -54,7 +54,7 @@ The IEEE manuscript (`manuscript/main.tex`) still carries the withdrawn three-wa
 - Academic register (2026-10-22):
   - The body prose was revised for academic tone: em dashes removed, run-in labels and bold-lead lists turned into connected paragraphs, rhetorical flourishes removed.
   - A script confirmed that every number, citation, cross-reference, table, heading and inline path is unchanged. Two independent reviews checked that no claim became stronger or weaker and that no caveat was lost.
-- Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 13).
+- Test suite: 440 pass. One known failure: a store table's numbers differ on Python 3.12 only (Limitation 14).
 - Third round of corrections (2026-10-23):
   - **Moved:** the first registered run to Appendix A.1. Its verdicts are summarised in Section 4.11 and enter the answer to RQ1.
   - **Added:** a per-regime store analysis (Table 4.12; `scripts/store_per_regime.py`), which shows that the budget regime moves BA-HAM's operating point on the store. Regime control was not tested live (Limitation 12).
