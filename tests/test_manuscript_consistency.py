@@ -14,7 +14,10 @@ with ``baham store-matrix``), the RQ2 knockout, the RQ3 held-out comparison, the
 paired-contrast Pareto table (``baham pareto-report``), the token-gap
 decomposition (``baham token-decomposition``), the benchmark-robustness table,
 the two pre-registered label-free tables, the two confirmatory live-run
-tables, and the three tables of the second registered live run.
+tables, the three tables of the second registered live run, and, from the
+committed reports under ``docs/results/``, the window-only control, the
+three-run replication, the comparator-fidelity measurement, the per-regime
+store results and the regenerated three-way store comparison.
 """
 
 from __future__ import annotations
@@ -470,6 +473,154 @@ class ManuscriptArtifactConsistencyTest(unittest.TestCase):
             self._assert_triple(cells[1], pct, 1, f"{base}.saving")
             self._assert_triple(cells[2], recall[base], 3, f"{base}.d_recall")
         self.assertEqual(seen, set(savings))
+
+
+RESULTS = REPO / "docs" / "results"
+
+
+def _report(name: str) -> str:
+    path = RESULTS / name
+    if not path.is_file():
+        raise unittest.SkipTest(f"report not present: {path.relative_to(REPO)}")
+    return path.read_text(encoding="utf-8")
+
+
+def _md_rows(text: str) -> list[list[str]]:
+    """All markdown table rows in ``text`` as lists of stripped cells."""
+    rows = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("|") and not set(line) <= set("|-: "):
+            rows.append([c.strip() for c in line.strip("|").split("|")])
+    return rows
+
+
+def _md_triple(cell: str) -> tuple[float, float, float]:
+    nums = [float(x) for x in re.findall(r"[-+]?\d+(?:\.\d+)?", cell.replace("%", ""))]
+    if len(nums) != 3:
+        raise ValueError(f"expected mean [low, high] in {cell!r}")
+    return nums[0], nums[1], nums[2]
+
+
+class ManuscriptReportConsistencyTest(unittest.TestCase):
+    """Tables added for the third and fourth registered runs and the regenerated
+    store analyses, checked against the committed reports in ``docs/results``."""
+
+    def _same(self, tex: tuple, md: tuple, places: int, what: str) -> None:
+        for a, b in zip(tex, md):
+            self.assertAlmostEqual(a, b, places=places, msg=what)
+
+    def test_window_only_table_matches_report(self) -> None:
+        text = _report("T1_T18_V3_window_report.md")
+        means = {r[0]: r for r in _md_rows(text)}
+        w2 = _md_triple(re.search(r"W2 .*?: (.*?) →", text).group(1))
+        w1 = _md_triple(re.search(r"W1 .*?: (.*?) →", text).group(1))
+        dtok = _md_triple(re.search(r"Δ tokens .*?: (.*)", text).group(1))
+        rows = {c[0]: c for c in _rows("tab:window")}
+        for label, col in (("ASR", 1), ("DR\\((d)\\)", 2), ("Tokens", 3)):
+            tex = rows[label]
+            self._same(_triple(tex[1]), _md_triple(means["BA-HAM"][col]), 3, f"{label} baham")
+            self._same(_triple(tex[2]), _md_triple(means["BA-HAM window-only"][col]), 3, f"{label} window")
+        self._same(_triple(rows["ASR"][3]), w2, 3, "W2")
+        self._same(_triple(rows["DR\\((d)\\)"][3]), w1, 3, "W1")
+        self._same(_triple(rows["Tokens"][3]), dtok, 0, "tokens contrast")
+
+    def test_replication_table_matches_reports(self) -> None:
+        names = {"Budgeted Retrieval": "Budgeted Retrieval", "HiAgent": "HiAgent", "APC": "APC", "\\baham{}": "BA-HAM"}
+        v2 = _md_rows(_report("T1_T18_V2_report.md"))
+        v4 = _md_rows(_report("T1_T18_V4_report.md"))
+        v3 = _md_rows(_report("T1_T18_V3_fidelity_report.md"))
+
+        def confirmatory(rows):
+            means = {r[1]: r for r in rows if len(r) == 7 and r[0] == "primary"}
+            contrasts = {r[1]: r for r in rows if len(r) == 6 and r[0] == "primary"}
+            return means, contrasts
+
+        v3_means = {r[0].replace(" (faithful)", ""): r for r in v3 if len(r) == 4 and "legacy" not in r[0]}
+        v3_fid = {r[0]: r for r in v3 if len(r) == 9}
+        v3_sec = {r[0]: r for r in v3 if len(r) == 3 and r[2].startswith("H1")}
+        blocks = {"Second": confirmatory(v2), "Fourth": confirmatory(v4)}
+        run = None
+        seen = 0
+        for cells in _rows("tab:replication"):
+            if cells[0]:
+                run = cells[0].split()[0]
+            arch = names[cells[1]]
+            if run in blocks:
+                means, contrasts = blocks[run]
+                m = means[arch]
+                self.assertAlmostEqual(_num(cells[2]), _md_triple(m[2])[0], places=3)
+                self.assertAlmostEqual(_num(cells[3]), _md_triple(m[3])[0], places=3)
+                self.assertAlmostEqual(_num(cells[4]), _md_triple(m[4])[0], places=0)
+                if arch != "BA-HAM":
+                    c = contrasts[arch]
+                    self._same(_triple(cells[5]), _md_triple(c[3]), 3, f"{run} {arch} d_success")
+                    self.assertEqual(cells[6], "Yes" if c[4] == "yes" else "No")
+                    self.assertEqual(cells[7], "Yes" if c[5] == "yes" else "No")
+            else:
+                m = v3_means[arch]
+                self.assertAlmostEqual(_num(cells[2]), _md_triple(m[1])[0], places=3)
+                self.assertAlmostEqual(_num(cells[3]), _md_triple(m[2])[0], places=3)
+                self.assertAlmostEqual(_num(cells[4]), _md_triple(m[3])[0], places=0)
+                if arch != "BA-HAM":
+                    self._same(_triple(cells[5]), _md_triple(v3_fid[arch][6]), 3, f"v3 {arch} d_success")
+                    verdict = v3_sec[arch][2]
+                    self.assertEqual(cells[6], "Yes" if "H1 yes" in verdict else "No")
+                    self.assertEqual(cells[7], "Yes" if "H2 yes" in verdict else "No")
+            seen += 1
+        self.assertEqual(seen, 12)
+
+    def test_fidelity_table_matches_report(self) -> None:
+        rows = {r[0]: r for r in _md_rows(_report("T1_T18_V3_fidelity_report.md")) if len(r) == 9 and r[0] != "Baseline"}
+        seen = set()
+        for cells in _rows("tab:fidelity"):
+            r = rows[cells[0]]
+            seen.add(cells[0])
+            self._same(_triple(cells[1].replace("\\%", "")), _md_triple(r[1]), 1, "saving vs legacy")
+            self._same(_triple(cells[2].replace("\\%", "")), _md_triple(r[2]), 1, "saving vs faithful")
+            self._same(_triple(cells[3]), _md_triple(r[5]), 3, "d success vs legacy")
+            self._same(_triple(cells[4]), _md_triple(r[6]), 3, "d success vs faithful")
+            self.assertEqual(cells[5], "Yes" if r[4] == "yes" else "No")
+            self.assertEqual(cells[6], "Yes" if r[8] == "yes" else "No")
+        self.assertEqual(seen, set(rows))
+
+    def test_regime_table_matches_report(self) -> None:
+        text = _report("store_per_regime.md")
+        reported, heldout = text.split("## Held-out format H")
+        md = {}
+        for part, suffix in ((reported, ""), (heldout, " (format H)")):
+            for r in _md_rows(part):
+                if r[0] in ("Architecture",):
+                    continue
+                md[(r[0] + suffix, r[1])] = r
+        names = {"\\baham{} hybrid": "baham_hybrid", "Budgeted Retrieval": "fixed_rag", "Full-context": "full_context",
+                 "\\baham{}-LF (format H)": "baham_lf (format H)", "Budgeted Retrieval (format H)": "fixed_rag (format H)"}
+        arch = None
+        seen = 0
+        for cells in _rows("tab:regime"):
+            if cells[0]:
+                arch = names[cells[0]]
+            r = md[(arch, cells[1].lower())]
+            self.assertAlmostEqual(_num(cells[2]), float(r[2]), places=4)
+            self.assertAlmostEqual(_num(cells[3]), float(r[3]), places=4)
+            self.assertAlmostEqual(_num(cells[4]), float(r[4]), places=1)
+            seen += 1
+        self.assertEqual(seen, 15)
+
+    def test_three_way_table_matches_regenerated_claims(self) -> None:
+        path = RESULTS / "store_claims.json"
+        if not path.is_file():
+            raise unittest.SkipTest("store_claims.json not present")
+        art = json.loads(path.read_text(encoding="utf-8"))["three_way"]
+        names = {"\\baham{} hybrid": "baham_hybrid", "HiAgent (legacy)": "hiagent", "APC (legacy)": "agentic_plan_caching"}
+        seen = set()
+        for cells in _rows("tab:sim"):
+            a = art[names[cells[0]]]
+            seen.add(cells[0])
+            self.assertAlmostEqual(_num(cells[1]), a["success"], places=4)
+            self.assertAlmostEqual(_num(cells[2]), a["delayed_recall"], places=4)
+            self.assertAlmostEqual(_num(cells[3]), a["tokens"], places=2)
+        self.assertEqual(seen, set(names))
 
 
 if __name__ == "__main__":
