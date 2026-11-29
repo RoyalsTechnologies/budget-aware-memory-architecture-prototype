@@ -56,7 +56,7 @@ Departures, each forced by the setting:
    caps the packed memory block (the papers use a fixed passage count and no
    token budget). Consequence (re-audit B1): at the strict and balanced
    budgets top-k is effectively top-1 for structured passages. With the
-   approximate tokenizer (``approx:word_punct``; tiktoken is not installed) a
+   approximate tokenizer (``approx:word_punct``, the default; see ``BAHAM_TOKENIZER``) a
    whole account / price / RSI passage counts about 80-115 of the 130
    balanced tokens (mock-MT5 payloads: account 98, each price 110, RSI 80),
    and strict (75 tokens, k = 2) splits items so one or two fragments fit.

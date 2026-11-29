@@ -19,6 +19,7 @@ from typing import Any
 
 from .agent import SimulatedAgent
 from .budgets import get_budget
+from .costing import tokenizer_id
 from .experiment_protocol import evaluation_manifest, write_manifest
 from .models import Architecture, BudgetRegime, Task
 from .rl.eval import HELD_OUT_SEED_OFFSET
@@ -256,6 +257,7 @@ def _write_ablation_artifacts(out: Path, result: AblationResult) -> None:
         "held_out_seed_offset": result.held_out_seed_offset,
         "episodes_per_architecture": result.episodes_per_architecture,
         "scoring": "delayed_recall_store_protocol",
+        "tokenizer": tokenizer_id(),
         "summaries": [asdict(item) for item in result.summaries],
         "by_horizon": {
             horizon: [asdict(item) for item in items]

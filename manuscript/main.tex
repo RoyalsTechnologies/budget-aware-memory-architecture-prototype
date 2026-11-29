@@ -475,7 +475,7 @@ Architectures & BA-HAM, Budgeted Retrieval, HiAgent, APC \\
 Interface & Shared memory-controller seam \\
 Model & Runtime \texttt{AGENT\_MODEL} (recorded in \texttt{manifest.json}) \\
 Temperature & \(0\) \\
-Tokenizer & Provider \texttt{usage.total\_tokens} if present; else \texttt{tiktoken} \texttt{cl100k\_base} or a punctuation-aware fallback \\
+Tokenizer & Provider \texttt{usage.total\_tokens} if present; else a punctuation-aware word count (\texttt{tiktoken} \texttt{cl100k\_base} only on explicit opt-in) \\
 Prompt template & \texttt{forex\_system\_prompt} (SHA-256 recorded) \\
 Scoring & Final-answer checks; label checks bind to observed balance, currency, and RSI values when logs exist \\
 Completed live artifact & \texttt{outputs/step50\_live/} (one matched pass; no seed repeats) \\
@@ -694,7 +694,7 @@ Relative token reduction against a baseline is
 \end{equation}
 
 \begin{itemize}
-  \item \textbf{Token cost:} total input plus output context tokens. Prefer provider \texttt{usage.total\_tokens}; otherwise \texttt{tiktoken} \texttt{cl100k\_base} or the punctuation-aware fallback. The source is recorded on the run.
+  \item \textbf{Token cost:} total input plus output context tokens. Prefer provider \texttt{usage.total\_tokens}; otherwise a punctuation-aware word count, which produced every model-free table here (\texttt{tiktoken} \texttt{cl100k\_base} is used only on explicit opt-in and yields different absolute counts). The source is recorded on the run.
   \item \textbf{Tokens per step:} total tokens divided by completed steps. This column separates cheaper prompts from a shorter loop.
   \item \textbf{Shared-horizon split:} when per-step traces exist, tokens through the shortest completed step count in the matched cell (\texttt{tokens\_at\_shared\_horizon}) and the remainder (\texttt{tail\_tokens}). The completed \texttt{step50\_live} artifact predates those traces.
   \item \textbf{Cost-normalized success:} Equation~\eqref{eq:cns}, used only as a system-efficiency diagnostic, not as a replacement for ASR, DR\((d)\), and RR.

@@ -460,7 +460,7 @@ Simulator store budgets (`budgets.py`): Strict 75 / Balanced 130 / Generous 210 
 On both the forex agent and the supporting simulator:
 * **Task Success:** Required facts or checks recovered in the final answer.
 * **Delayed Recall:** Early-step facts restated at the end.
-* **Token Cost:** Context tokens (`tiktoken` or provider `usage.total_tokens`).
+* **Token Cost:** Context tokens (provider `usage.total_tokens`, else a punctuation-aware word count; `tiktoken` only on explicit opt-in).
 * **Tokens / step:** Total tokens divided by completed steps. Separates cheaper prompts from a shorter loop.
 * **Tokens @ H:** Prefix sum of per-step tokens through the shortest completed run in a matched comparison (shared horizon \(H\)). Extra-step tokens are the tail after \(H\). Both need per-step traces; the completed `step50_live` artifact predates those traces.
 * **Cost-Normalized Success (CNS):** $\text{Success} / \max(1, \text{Token Cost})$.

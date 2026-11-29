@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from functools import lru_cache
 from typing import Any
@@ -8,29 +9,52 @@ _WORD_RE = re.compile(r"\w+|[^\w\s]", re.UNICODE)
 
 TOKEN_COST_RULE = (
     "provider usage.total_tokens if present, else local tokenizer "
-    "(tiktoken cl100k_base when installed, otherwise punctuation-aware approximation)"
+    "(punctuation-aware approximation by default; tiktoken cl100k_base only "
+    "when BAHAM_TOKENIZER=tiktoken)"
 )
+
+TOKENIZER_ENV = "BAHAM_TOKENIZER"
+APPROX_TOKENIZER = "approx:word_punct"
+TIKTOKEN_TOKENIZER = "tiktoken:cl100k_base"
+
+
+def _tokenizer_choice() -> str:
+    """Which local tokenizer to use: ``approx`` (default) or ``tiktoken``.
+
+    The choice is explicit, never inferred from what happens to be installed.
+    Every committed results table was produced with the approximation, and the
+    same experiment gives different token counts under tiktoken (the RQ2
+    knockout reads 21.8 vs 61.0 mean tokens), so auto-detecting the package made
+    reported numbers depend on the environment they were regenerated in.
+    """
+    raw = os.getenv(TOKENIZER_ENV, "approx").strip().lower() or "approx"
+    if raw in {"approx", APPROX_TOKENIZER}:
+        return "approx"
+    if raw in {"tiktoken", TIKTOKEN_TOKENIZER}:
+        return "tiktoken"
+    raise ValueError(f"{TOKENIZER_ENV} must be 'approx' or 'tiktoken', got {raw!r}")
 
 
 @lru_cache(maxsize=1)
-def _encoding():
-    """Return an optional tiktoken encoding when available.
-
-    The project remains dependency-light: if tiktoken is not installed, we use a
-    punctuation-aware approximation that is closer to tokenizer behavior than a
-    simple whitespace word count.
-    """
+def _tiktoken_encoding():
+    """Load cl100k_base, failing loudly instead of silently falling back."""
     try:
         import tiktoken  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            f"{TOKENIZER_ENV}=tiktoken was requested but tiktoken is not installed"
+        ) from exc
+    return tiktoken.get_encoding("cl100k_base")
 
-        return tiktoken.get_encoding("cl100k_base")
-    except Exception:
-        return None
+
+def _encoding():
+    """Return the tiktoken encoding when explicitly selected, else ``None``."""
+    return _tiktoken_encoding() if _tokenizer_choice() == "tiktoken" else None
 
 
 def tokenizer_id() -> str:
-    """Stable identifier for the local fallback tokenizer."""
-    return "tiktoken:cl100k_base" if _encoding() is not None else "approx:word_punct"
+    """Stable identifier for the local tokenizer in use."""
+    return TIKTOKEN_TOKENIZER if _tokenizer_choice() == "tiktoken" else APPROX_TOKENIZER
 
 
 def resolve_step_tokens(text: str, usage: dict[str, Any] | None) -> tuple[int, str]:
