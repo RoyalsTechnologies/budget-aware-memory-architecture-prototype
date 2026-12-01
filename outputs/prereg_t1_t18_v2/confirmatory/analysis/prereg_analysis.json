@@ -1,0 +1,195 @@
+{
+  "arms": [
+    "primary"
+  ],
+  "instances_total": 54,
+  "instances_used": 54,
+  "instances_excluded": 0,
+  "replicates": 2000,
+  "seed": 0,
+  "margin": 0.1,
+  "adjusted_level": 0.991667,
+  "per_arch": [
+    {
+      "arm": "primary",
+      "architecture": "baham",
+      "success": {
+        "mean": 0.5555555555555556,
+        "low": 0.42592592592592593,
+        "high": 0.6851851851851852
+      },
+      "delayed_recall": {
+        "mean": 1.0,
+        "low": 1.0,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 64260.851851851854,
+        "low": 63156.604629629626,
+        "high": 65649.56111111112
+      },
+      "tokens_per_step": {
+        "mean": 1583.037037037037,
+        "low": 1570.5496898148147,
+        "high": 1596.2962916666665
+      },
+      "errors": 0
+    },
+    {
+      "arm": "primary",
+      "architecture": "budgeted_retrieval",
+      "success": {
+        "mean": 0.5555555555555556,
+        "low": 0.42592592592592593,
+        "high": 0.6851851851851852
+      },
+      "delayed_recall": {
+        "mean": 0.7962962962962963,
+        "low": 0.6851851851851852,
+        "high": 0.9074074074074074
+      },
+      "tokens": {
+        "mean": 67621.61111111111,
+        "low": 66173.64537037037,
+        "high": 69359.89537037036
+      },
+      "tokens_per_step": {
+        "mean": 1604.1075925925925,
+        "low": 1594.5062685185187,
+        "high": 1614.671259259259
+      },
+      "errors": 0
+    },
+    {
+      "arm": "primary",
+      "architecture": "hiagent_paper",
+      "success": {
+        "mean": 0.4074074074074074,
+        "low": 0.2777777777777778,
+        "high": 0.5370370370370371
+      },
+      "delayed_recall": {
+        "mean": 0.9814814814814815,
+        "low": 0.9444444444444444,
+        "high": 1.0
+      },
+      "tokens": {
+        "mean": 100970.66666666667,
+        "low": 98362.63518518518,
+        "high": 103963.02546296296
+      },
+      "tokens_per_step": {
+        "mean": 2464.8355555555554,
+        "low": 2415.947111111111,
+        "high": 2524.3133333333335
+      },
+      "errors": 0
+    },
+    {
+      "arm": "primary",
+      "architecture": "apc_paper",
+      "success": {
+        "mean": 0.37037037037037035,
+        "low": 0.24074074074074073,
+        "high": 0.5
+      },
+      "delayed_recall": {
+        "mean": 0.8518518518518519,
+        "low": 0.7592592592592593,
+        "high": 0.9351851851851852
+      },
+      "tokens": {
+        "mean": 425219.5,
+        "low": 403777.3962962963,
+        "high": 448928.23981481476
+      },
+      "tokens_per_step": {
+        "mean": 10450.676111111112,
+        "low": 10019.719527777776,
+        "high": 10918.949222222222
+      },
+      "errors": 0
+    }
+  ],
+  "contrasts": [
+    {
+      "arm": "primary",
+      "baseline": "budgeted_retrieval",
+      "d_tokens": {
+        "mean": -3360.759259259259,
+        "low": -4221.471759259259,
+        "high": -2587.4662037037047
+      },
+      "d_tokens_adj": {
+        "mean": -3360.759259259259,
+        "low": -4571.744367283951,
+        "high": -2269.3027777777775
+      },
+      "d_success": {
+        "mean": 0.0,
+        "low": -0.16666666666666666,
+        "high": 0.16666666666666666
+      },
+      "d_success_adj": {
+        "mean": 0.0,
+        "low": -0.2037037037037037,
+        "high": 0.2222222222222222
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": false
+    },
+    {
+      "arm": "primary",
+      "baseline": "hiagent_paper",
+      "d_tokens": {
+        "mean": -36709.81481481482,
+        "low": -39180.64444444444,
+        "high": -34562.384259259255
+      },
+      "d_tokens_adj": {
+        "mean": -36709.81481481482,
+        "low": -40279.075077160494,
+        "high": -33799.56304012345
+      },
+      "d_success": {
+        "mean": 0.14814814814814814,
+        "low": 0.037037037037037035,
+        "high": 0.25925925925925924
+      },
+      "d_success_adj": {
+        "mean": 0.14814814814814814,
+        "low": -0.012422839506173382,
+        "high": 0.3148148148148148
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    },
+    {
+      "arm": "primary",
+      "baseline": "apc_paper",
+      "d_tokens": {
+        "mean": -360958.64814814815,
+        "low": -383893.50138888886,
+        "high": -340080.4898148148
+      },
+      "d_tokens_adj": {
+        "mean": -360958.64814814815,
+        "low": -391509.20547839504,
+        "high": -332380.4138888889
+      },
+      "d_success": {
+        "mean": 0.18518518518518517,
+        "low": 0.018518518518518517,
+        "high": 0.35185185185185186
+      },
+      "d_success_adj": {
+        "mean": 0.18518518518518517,
+        "low": -0.05555555555555555,
+        "high": 0.4074074074074074
+      },
+      "h1_cost_supported": true,
+      "h2_noninferior": true
+    }
+  ],
+  "steering": []
+}

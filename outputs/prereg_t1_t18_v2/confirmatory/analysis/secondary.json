@@ -1,0 +1,118 @@
+{
+  "instances_used": 54,
+  "instances_used_ablation": 54,
+  "replicates": 2000,
+  "seed": 0,
+  "level": 0.991667,
+  "savings": [
+    {
+      "reference": "baham",
+      "baseline": "budgeted_retrieval",
+      "relative_saving": {
+        "mean": 0.049699485179924174,
+        "low": 0.03429764655544931,
+        "high": 0.06635584205280509
+      },
+      "substantial": false
+    },
+    {
+      "reference": "baham",
+      "baseline": "hiagent_paper",
+      "relative_saving": {
+        "mean": 0.36356910404488574,
+        "low": 0.3459404797923644,
+        "high": 0.3842851258153577
+      },
+      "substantial": true
+    },
+    {
+      "reference": "baham",
+      "baseline": "apc_paper",
+      "relative_saving": {
+        "mean": 0.8488760467197486,
+        "low": 0.838963680140105,
+        "high": 0.8582422780817781
+      },
+      "substantial": true
+    }
+  ],
+  "recall": [
+    {
+      "baseline": "budgeted_retrieval",
+      "d_recall": {
+        "mean": 0.2037037037037037,
+        "low": 0.06165123456790069,
+        "high": 0.35185185185185186
+      },
+      "noninferior": true
+    },
+    {
+      "baseline": "hiagent_paper",
+      "d_recall": {
+        "mean": 0.018518518518518517,
+        "low": 0.0,
+        "high": 0.07407407407407407
+      },
+      "noninferior": true
+    },
+    {
+      "baseline": "apc_paper",
+      "d_recall": {
+        "mean": 0.14814814814814814,
+        "low": 0.0400848765432096,
+        "high": 0.2839891975308644
+      },
+      "noninferior": true
+    }
+  ],
+  "ablation": {
+    "instances_used": 54,
+    "d_tokens": {
+      "mean": 345412.6666666667,
+      "low": 313695.2464506173,
+      "high": 378394.5115740741
+    },
+    "d_success": {
+      "mean": -0.07407407407407407,
+      "low": -0.2531635802469141,
+      "high": 0.10501543209876571
+    },
+    "d_recall": {
+      "mean": 0.0,
+      "low": 0.0,
+      "high": 0.0
+    }
+  },
+  "ablation_savings": [
+    {
+      "reference": "baham_no_window",
+      "baseline": "budgeted_retrieval",
+      "relative_saving": {
+        "mean": -5.0583223585929,
+        "low": -5.536934312877696,
+        "high": -4.5898550355397
+      },
+      "substantial": false
+    },
+    {
+      "reference": "baham_no_window",
+      "baseline": "hiagent_paper",
+      "relative_saving": {
+        "mean": -3.057351823485222,
+        "low": -3.3958197179305625,
+        "high": -2.7248594434168396
+      },
+      "substantial": false
+    },
+    {
+      "reference": "baham_no_window",
+      "baseline": "apc_paper",
+      "relative_saving": {
+        "mean": 0.03655989784448144,
+        "low": -0.04047400656943588,
+        "high": 0.11429242645767529
+      },
+      "substantial": false
+    }
+  ]
+}
